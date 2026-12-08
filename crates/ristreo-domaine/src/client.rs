@@ -70,8 +70,62 @@ impl Client {
             .map(|a| &a.adresse)
     }
 
+    /// Complète les champs vides avec ceux d'`autre` et ajoute les adresses d'un usage absent ;
+    /// ne remplace jamais une valeur déjà saisie (import CSV, « Compléter la fiche existante »).
+    pub fn completer(&mut self, autre: &Client) {
+        let vide = |c: &Option<String>| c.as_deref().is_none_or(|v| v.trim().is_empty());
+        for (champ, valeur) in [
+            (&mut self.siren, &autre.siren),
+            (&mut self.num_tva, &autre.num_tva),
+            (&mut self.email, &autre.email),
+            (&mut self.telephone, &autre.telephone),
+            (&mut self.notes, &autre.notes),
+            (&mut self.adresse_electronique, &autre.adresse_electronique),
+        ] {
+            if vide(champ) && !vide(valeur) {
+                champ.clone_from(valeur);
+            }
+        }
+        for a in &autre.adresses {
+            if !self.adresses.iter().any(|b| b.usage == a.usage) {
+                self.adresses.push(a.clone());
+            }
+        }
+    }
+
     /// Pays de l'adresse de facturation (France si aucune adresse).
     pub fn pays(&self) -> &str {
         self.adresse_facturation().map_or("FR", |a| a.pays.as_str())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn client_completer_ne_remplace_aucun_champ_rempli() {
+        let mut c = Client {
+            nom: "A".into(),
+            email: Some("a@exemple.fr".into()),
+            telephone: Some(" ".into()),
+            ..Client::default()
+        };
+        let autre = Client {
+            nom: "B".into(),
+            email: Some("b@exemple.fr".into()),
+            telephone: Some("0102030405".into()),
+            siren: Some("123456789".into()),
+            adresses: vec![AdresseClient::default()],
+            ..Client::default()
+        };
+        c.completer(&autre);
+        assert_eq!(c.nom, "A");
+        assert_eq!(c.email.as_deref(), Some("a@exemple.fr"));
+        assert_eq!(c.telephone.as_deref(), Some("0102030405"));
+        assert_eq!(c.siren.as_deref(), Some("123456789"));
+        assert_eq!(c.adresses.len(), 1);
+        c.completer(&autre);
+        assert_eq!(c.adresses.len(), 1);
     }
 }

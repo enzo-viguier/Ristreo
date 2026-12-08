@@ -1,0 +1,23 @@
+# Lot 0009 (migration 0009) : plateforme agréée, e-reporting, statuts du cycle de vie (J4). Ne jamais modifier ce fichier : ajouter un nouveau lot.
+# FACTURE §0 et §9.2 : émission électronique et e-reporting ([V]) ; l'e-reporting des GE/ETI n'est pas daté par FACTURE ([C]).
+date.emission_electronique.pme_micro	2000-01-01		V	2027-09-01
+date.emission_electronique.eti_ge	2000-01-01		V	2026-09-01
+date.ereporting.pme_micro	2000-01-01		V	2027-09-01
+date.ereporting.eti_ge	2000-01-01		C	2026-09-01
+# FACTURE §9.3 : périodicité des données de paiement, en mois ([V]). Réel simplifié et transactions : non donnés par FACTURE, à ajouter dans l'écran Règles.
+ereporting.paiements.periodicite_mois.franchise	2000-01-01		V	2
+ereporting.paiements.periodicite_mois.reel_normal	2000-01-01		V	1
+ereporting.paiements.exclu.option_debits	2000-01-01		V	oui
+ereporting.paiements.exclu.autoliquidation	2000-01-01		V	oui
+# FACTURE §9.3 : statuts du cycle de vie, liste non confirmée ([C]). Libellés internes, pas des codes DGFiP.
+libelle.statut_pa.deposee	2000-01-01		C	Déposée
+libelle.statut_pa.rejetee	2000-01-01		C	Rejetée
+libelle.statut_pa.refusee	2000-01-01		C	Refusée
+libelle.statut_pa.encaissee	2000-01-01		C	Encaissée
+libelle.statut_pa.acceptee	2000-01-01		C	Acceptée
+libelle.statut_pa.autre	2000-01-01		C	Autre statut
+# Alertes (rédaction Ristréo, [C]).
+alerte.pa.simulee	2000-01-01		C	Plateforme simulée : rien n'est transmis à l'administration.
+alerte.ereporting.particuliers	2000-01-01		C	Les encaissements des particuliers ne sont pas enregistrés (périmètre v1) : leurs données de paiement ne sont pas transmises.
+alerte.ereporting.periodicite_transactions	2000-01-01		C	Périodicité des transactions non renseignée par les règles : vérifiez la période choisie.
+alerte.pa.depot_conseille	2000-01-01		V	Facture entre entreprises : le dépôt sur la plateforme agréée est la transmission légale ; l'e-mail n'en est qu'une copie.

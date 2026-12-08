@@ -1,0 +1,315 @@
+//! FACTURE §9 : flux vers la plateforme agréée, dates d'obligation, encaissements et e-reporting.
+#![allow(clippy::unwrap_used)]
+
+mod commun;
+
+use commun::*;
+use ristreo_domaine::*;
+
+fn association(tva: Option<&str>) -> Client {
+    Client {
+        type_client: TypeClient::Association,
+        num_tva: tva.map(Into::into),
+        ..pro_fr()
+    }
+}
+
+/// Facture émise par la SAS le 02/11/2026 : 1 000 € HT de service à 20 %, 500 € HT de bien à 5,5 %.
+fn facture_emise(client: Client, lignes: Vec<Ligne>) -> DocumentFige {
+    let doc = emis(
+        facture(date(2026, 11, 2), client, lignes),
+        3,
+        "F2026-000003",
+        Statut::Validee,
+    );
+    fige_emis(&sas(), &doc)
+}
+
+fn mixte() -> Vec<Ligne> {
+    vec![
+        service("1000"),
+        ligne("Sac de café", "1", "500", Some("5.5"), Nature::Bien),
+    ]
+}
+
+#[test]
+fn fac91_facture_b2b_france_en_facturation_electronique_franchise_comprise() {
+    // La franchise du vendeur ne change pas le flux : il dépend du client.
+    assert_eq!(
+        flux(&pro_fr(), TypeDocument::Facture),
+        Flux::FacturationElectronique
+    );
+    assert_eq!(
+        flux(&pro_fr(), TypeDocument::Avoir),
+        Flux::FacturationElectronique
+    );
+    assert_eq!(
+        flux(&association(Some("FR00123456789")), TypeDocument::Facture),
+        Flux::FacturationElectronique
+    );
+}
+
+#[test]
+fn fac91_particulier_etranger_et_association_sans_tva_en_ereporting() {
+    for client in [particulier(), pro_belge(), association(None)] {
+        assert_eq!(
+            flux(&client, TypeDocument::Facture),
+            Flux::EReportingTransaction
+        );
+    }
+}
+
+#[test]
+fn fac91_secteur_public_hors_perimetre_et_devis_jamais_depose() {
+    let public = Client {
+        type_client: TypeClient::Public,
+        ..pro_fr()
+    };
+    assert_eq!(flux(&public, TypeDocument::Facture), Flux::HorsPerimetre);
+    assert_eq!(flux(&pro_fr(), TypeDocument::Devis), Flux::Aucun);
+}
+
+#[test]
+fn fac92_depot_obligatoire_pme_31_08_2027_et_01_09_2027() {
+    let r = regles();
+    assert!(!depot_obligatoire(&sas(), date(2027, 8, 31), &r).unwrap());
+    assert!(depot_obligatoire(&sas(), date(2027, 9, 1), &r).unwrap());
+    assert!(!depot_obligatoire(&micro_franchise(), date(2027, 8, 31), &r).unwrap());
+    assert!(depot_obligatoire(&micro_franchise(), date(2027, 9, 1), &r).unwrap());
+}
+
+#[test]
+fn fac92_depot_obligatoire_eti_31_08_2026_et_01_09_2026() {
+    let eti = Entreprise {
+        taille: Taille::Eti,
+        ..sas()
+    };
+    let r = regles();
+    assert!(!depot_obligatoire(&eti, date(2026, 8, 31), &r).unwrap());
+    assert!(depot_obligatoire(&eti, date(2026, 9, 1), &r).unwrap());
+}
+
+#[test]
+fn fac93_ereporting_facultatif_31_08_2027_obligatoire_01_09_2027() {
+    let r = regles();
+    assert!(!ereporting_obligatoire(&sas(), date(2027, 8, 31), &r).unwrap());
+    assert!(ereporting_obligatoire(&sas(), date(2027, 9, 1), &r).unwrap());
+}
+
+#[test]
+fn fac93_paiements_franchise_tous_les_2_mois_reel_normal_mensuel() {
+    let r = regles();
+    let p = periode_paiements(&micro_franchise(), date(2027, 10, 15), &r).unwrap();
+    assert_eq!((p.du, p.au), (date(2027, 9, 1), date(2027, 10, 31)));
+    let p = periode_paiements(&sas(), date(2027, 10, 15), &r).unwrap();
+    assert_eq!((p.du, p.au), (date(2027, 10, 1), date(2027, 10, 31)));
+}
+
+#[test]
+fn fac93_reel_simplifie_periodicite_absente_signalee() {
+    let e = Entreprise {
+        regimes_tva: vec![PeriodeRegime {
+            regime: RegimeTva::ReelSimplifie,
+            depuis: date(2020, 1, 1),
+        }],
+        ..sas()
+    };
+    let erreur = periode_paiements(&e, date(2027, 10, 15), &regles()).unwrap_err();
+    assert!(matches!(erreur, Error::RegleManquante { .. }));
+    assert!(erreur.to_string().contains("Règles"));
+}
+
+#[test]
+fn fac93_transactions_b2c_par_document_et_par_taux() {
+    let periode = periode_calendaire(date(2026, 11, 2), 1);
+    let docs = [
+        facture_emise(particulier(), mixte()),
+        facture_emise(pro_fr(), mixte()),
+        facture_emise(pro_belge(), vec![service("200")]),
+    ];
+    let er = ereporting_transactions(&sas(), &docs, periode, &regles()).unwrap();
+    assert_eq!(er.genre, GenreEReporting::Transactions);
+    // La facture B2B française part par la PA, pas en e-reporting.
+    assert_eq!(er.lignes.len(), 2);
+    let l = &er.lignes[0];
+    assert_eq!(l.type_client, TypeClient::Particulier);
+    assert_eq!(l.montants.len(), 2);
+    let total: rust_decimal::Decimal = l.montants.iter().map(|m| m.ttc).sum();
+    assert_eq!(total, docs[0].totaux.total_ttc);
+    assert_eq!(er.lignes[1].pays_client, "BE");
+    // 2026 : avant l'obligation des PME.
+    assert!(er.facultatif);
+    assert!(!er.manques.is_empty());
+    // Hors période : rien.
+    let vide = ereporting_transactions(
+        &sas(),
+        &docs,
+        periode_calendaire(date(2026, 12, 1), 1),
+        &regles(),
+    )
+    .unwrap();
+    assert!(vide.lignes.is_empty());
+}
+
+fn encaisse(f: &DocumentFige, montant: &str) -> (DocumentFige, Encaissement) {
+    (f.clone(), ventiler(f, d(montant), date(2026, 11, 20)))
+}
+
+#[test]
+fn fac93_encaissement_ventile_par_taux_tva_comprise_arrondie() {
+    let f = facture_emise(pro_fr(), mixte());
+    // TTC : 1 200 (20 %) + 527,50 (5,5 %) = 1 727,50.
+    assert_eq!(f.totaux.total_ttc, d("1727.50"));
+    let e = ventiler(&f, d("1727.50"), date(2026, 11, 20));
+    assert_eq!(e.total_ttc(), d("1727.50"));
+    let t20 = e
+        .montants
+        .iter()
+        .find(|m| m.taux_tva == Some(d("20")))
+        .unwrap();
+    assert_eq!((t20.ttc, t20.tva), (d("1200.00"), d("200.00")));
+    // Acompte partiel : prorata, l'écart d'arrondi sur le dernier taux.
+    let e = ventiler(&f, d("100"), date(2026, 11, 20));
+    assert_eq!(e.total_ttc(), d("100"));
+    e.verifier(&f, f.totaux.total_ttc).unwrap();
+}
+
+#[test]
+fn fac93_encaissement_refuse_pour_un_particulier() {
+    let f = facture_emise(particulier(), vec![service("100")]);
+    let e = ventiler(&f, d("120"), date(2026, 11, 20));
+    assert!(matches!(
+        e.verifier(&f, d("120")),
+        Err(Error::Encaissement(_))
+    ));
+}
+
+#[test]
+fn fac93_encaissement_superieur_au_reste_du_ou_taux_absent_refuse() {
+    let f = facture_emise(pro_fr(), vec![service("100")]);
+    let e = ventiler(&f, d("120"), date(2026, 11, 20));
+    assert!(e.verifier(&f, d("119.99")).is_err());
+    e.verifier(&f, d("120")).unwrap();
+    let mut autre = e.clone();
+    autre.montants[0].taux_tva = Some(d("10"));
+    assert!(autre.verifier(&f, d("120")).is_err());
+    let mut avant = e;
+    avant.date = date(2026, 11, 1);
+    assert!(avant.verifier(&f, d("120")).is_err());
+}
+
+#[test]
+fn fac93_paiements_de_services_hors_b2b_france_seulement() {
+    let periode = periode_calendaire(date(2026, 11, 20), 1);
+    let encs = [
+        encaisse(&facture_emise(pro_belge(), vec![service("100")]), "120"),
+        encaisse(&facture_emise(pro_fr(), vec![service("100")]), "120"),
+        encaisse(
+            &facture_emise(
+                pro_belge(),
+                vec![ligne("Sac", "1", "100", Some("20"), Nature::Bien)],
+            ),
+            "120",
+        ),
+    ];
+    let er = ereporting_paiements(&sas(), &encs, periode, &regles()).unwrap();
+    // B2B français : statut « encaissée » ; biens seuls : pas de paiement déclaré.
+    assert_eq!(er.lignes.len(), 1);
+    assert_eq!(er.lignes[0].pays_client, "BE");
+    assert!(encaissement_a_transmettre(&encs[1].0, &regles()).unwrap());
+    assert!(!encaissement_a_transmettre(&encs[0].0, &regles()).unwrap());
+}
+
+#[test]
+fn fac93_paiements_des_particuliers_signales_absents() {
+    let periode = periode_calendaire(date(2026, 11, 20), 1);
+    let er = ereporting_paiements(&sas(), &[], periode, &regles()).unwrap();
+    assert!(er.manques.iter().any(|m| m.contains("particuliers")));
+}
+
+#[test]
+fn fac93_aucun_paiement_declare_avec_option_debits() {
+    let vendeur = Entreprise {
+        option_debits: true,
+        ..sas()
+    };
+    let doc = emis(
+        facture(date(2026, 11, 2), pro_belge(), vec![service("100")]),
+        4,
+        "F2026-000004",
+        Statut::Validee,
+    );
+    let f = fige_emis(&vendeur, &doc);
+    let encs = [encaisse(&f, "120")];
+    let er = ereporting_paiements(
+        &vendeur,
+        &encs,
+        periode_calendaire(date(2026, 11, 20), 1),
+        &regles(),
+    )
+    .unwrap();
+    assert!(er.lignes.is_empty());
+}
+
+#[test]
+fn fac93_aucun_paiement_declare_en_autoliquidation() {
+    let mut doc = facture(date(2026, 11, 2), pro_belge(), vec![service("100")]);
+    doc.motif_tva = Some(MotifTva::Autoliquidation);
+    let f = fige_emis(&sas(), &emis(doc, 5, "F2026-000005", Statut::Validee));
+    let encs = [(
+        f.clone(),
+        ventiler(&f, f.totaux.total_ttc, date(2026, 11, 20)),
+    )];
+    let er = ereporting_paiements(
+        &sas(),
+        &encs,
+        periode_calendaire(date(2026, 11, 20), 1),
+        &regles(),
+    )
+    .unwrap();
+    assert!(er.lignes.is_empty());
+}
+
+#[test]
+fn fac93_facture_mixte_part_des_services_signalee() {
+    let f = facture_emise(pro_belge(), mixte());
+    let encs = [encaisse(&f, "1727.50")];
+    let er = ereporting_paiements(
+        &sas(),
+        &encs,
+        periode_calendaire(date(2026, 11, 20), 1),
+        &regles(),
+    )
+    .unwrap();
+    assert_eq!(er.lignes.len(), 1);
+    assert!(er.manques.iter().any(|m| m.contains("mixte")));
+}
+
+#[test]
+fn regles_a_renouveler_signale_le_taux_qui_expire() {
+    let r = regles();
+    let cles = |j| -> Vec<String> {
+        regles_a_renouveler(&r, j, 30)
+            .into_iter()
+            .map(|(c, _)| c)
+            .collect()
+    };
+    assert!(!cles(date(2026, 11, 30)).contains(&"taux.penalites_bce_plus_10".to_string()));
+    let dec = cles(date(2026, 12, 1));
+    assert!(dec.contains(&"taux.penalites_bce_plus_10".to_string()));
+    // Une clé remplacée par une période suivante n'est pas signalée.
+    let mut r2 = r.clone();
+    r2.ajouter(Regle {
+        cle: "taux.penalites_bce_plus_10".into(),
+        valide_du: date(2027, 1, 1),
+        valide_au: Some(date(2027, 6, 30)),
+        valeur: "13.00".into(),
+        source: Source::Utilisateur,
+    })
+    .unwrap();
+    assert!(
+        !regles_a_renouveler(&r2, date(2026, 12, 1), 30)
+            .iter()
+            .any(|(c, _)| c == "taux.penalites_bce_plus_10")
+    );
+}

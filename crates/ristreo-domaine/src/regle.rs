@@ -44,6 +44,9 @@ pub const LOT_0006: &str = include_str!("../regles/0006-franchise.tsv");
 /// Modèles d'e-mail et de relance, libellé des options, rappel e-invoicing : migration 0007.
 pub const LOT_0007: &str = include_str!("../regles/0007-j3.tsv");
 
+/// Plateforme agréée, e-reporting, statuts du cycle de vie (J4) : migration 0009.
+pub const LOT_0009: &str = include_str!("../regles/0009-j4.tsv");
+
 /// Variables admises par gabarit ; toute autre clé n'en admet aucune.
 const VARIABLES: &[(&str, &[&str])] = &[
     ("mention.F-12.siret", &["numero"]),
@@ -139,6 +142,7 @@ impl Regles {
         lignes.extend(lire_lot(LOT_0005)?);
         lignes.extend(lire_lot(LOT_0006)?);
         lignes.extend(lire_lot(LOT_0007)?);
+        lignes.extend(lire_lot(LOT_0009)?);
         Ok(Regles::new(lignes))
     }
 
@@ -214,6 +218,34 @@ impl Regles {
         })?;
         Ok((texte, regle.source))
     }
+}
+
+/// Clés dont la dernière période se termine avant `jour + jours` (déjà terminée comprise), avec
+/// la date de fin : un taux semestriel à renouveler, sinon les documents seront bloqués.
+pub fn regles_a_renouveler(
+    regles: &Regles,
+    jour: NaiveDate,
+    jours: u64,
+) -> Vec<(String, NaiveDate)> {
+    let limite = jour + chrono::Days::new(jours);
+    let mut cles: Vec<&str> = regles.lignes.iter().map(|r| r.cle.as_str()).collect();
+    cles.sort_unstable();
+    cles.dedup();
+    cles.into_iter()
+        .filter_map(|cle| {
+            let derniere = regles
+                .lignes
+                .iter()
+                .enumerate()
+                .filter(|(_, r)| r.cle == cle)
+                .max_by_key(|(i, r)| (r.valide_du, *i))?
+                .1;
+            derniere
+                .valide_au
+                .filter(|fin| *fin <= limite)
+                .map(|fin| (cle.to_string(), fin))
+        })
+        .collect()
 }
 
 /// Vérifie qu'une règle n'utilise que les variables admises par sa clé.
@@ -334,7 +366,7 @@ mod tests {
         let regles = Regles::initiales().unwrap();
         assert_eq!(lire_lot(LOT_INITIAL).unwrap().len(), 79);
         assert_eq!(lire_lot(LOT_0004).unwrap().len(), 7);
-        assert_eq!(regles.lignes().len(), 102);
+        assert_eq!(regles.lignes().len(), 120);
     }
 
     #[test]

@@ -5,6 +5,7 @@ mod client;
 mod controles;
 mod document;
 mod entreprise;
+mod ereporting;
 mod error;
 mod expression;
 mod facturation;
@@ -14,6 +15,7 @@ mod franchise;
 mod ligne;
 mod melange;
 mod mentions;
+mod pa;
 mod regle;
 mod relance;
 mod resume;
@@ -31,6 +33,11 @@ pub use entreprise::{
     Adresse, Assurance, ChampPersonnalise, Entreprise, FormeJuridique, Mediateur, PeriodeRegime,
     RegimeTva, Taille,
 };
+pub use ereporting::{
+    EReporting, Encaissement, Flux, GenreEReporting, LigneEReporting, MontantEncaisse, Periode,
+    depot_obligatoire, encaissement_a_transmettre, ereporting_obligatoire, ereporting_paiements,
+    ereporting_transactions, flux, periode_calendaire, periode_paiements, ventiler,
+};
 pub use error::Error;
 pub use expression::{ErreurExpression, GenreErreur, evaluer, variables_citees};
 pub use facturation::{
@@ -44,9 +51,13 @@ pub use franchise::{
 pub use ligne::{CategorieTravaux, GenreLigne, Ligne, Nature};
 pub use melange::{Melange, Variable};
 pub use mentions::{Mention, denomination_vendeur, mentions, sans_tva};
+pub use pa::{
+    Accuse, CodeStatut, ConfigPa, Depot, DonneesRecues, EntreeAnnuaire, Environnement, ErreurPa,
+    EtatFile, EtatPa, FactureRecue, FormatFacture, PlateformeAgreee, StatutEmis, StatutRecu,
+};
 pub use regle::{
-    LOT_0003, LOT_0004, LOT_0005, LOT_0006, LOT_0007, LOT_INITIAL, Regle, Regles, Source, lire_lot,
-    verifier as verifier_regle,
+    LOT_0003, LOT_0004, LOT_0005, LOT_0006, LOT_0007, LOT_0009, LOT_INITIAL, Regle, Regles, Source,
+    lire_lot, regles_a_renouveler, verifier as verifier_regle,
 };
 pub use relance::{
     ConfigSmtp, Courriel, Penalites, PeriodePenalite, Securite, courriel_document,

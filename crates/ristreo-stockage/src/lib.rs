@@ -15,8 +15,8 @@ use serde::de::DeserializeOwned;
 use uuid::Uuid;
 
 use ristreo_domaine::{
-    Article, Client, Entreprise, LOT_0003, LOT_0004, LOT_0005, LOT_0006, LOT_0007, LOT_INITIAL,
-    Melange, Regle, Regles, Source, Unite, lire_lot, verifier_regle,
+    Article, Client, Entreprise, LOT_0003, LOT_0004, LOT_0005, LOT_0006, LOT_0007, LOT_0009,
+    LOT_INITIAL, Melange, Regle, Regles, Source, Unite, lire_lot, verifier_regle,
 };
 
 pub use csv_clients::{ApercuImport, ChoixDoublon, Doublon, RapportImport, Rejet};
@@ -92,7 +92,7 @@ const UNITES: [(&str, &str); 8] = [
     ("kg", "KGM"),
 ];
 
-pub(crate) const MIGRATIONS: i64 = 8;
+pub(crate) const MIGRATIONS: i64 = 9;
 
 pub struct Base {
     conn: Connection,
@@ -177,6 +177,12 @@ impl Base {
         }
         if version < 8 {
             tx.execute_batch(include_str!("../migrations/0008_j3.sql"))?;
+        }
+        if version < 9 {
+            // 0009 : plateforme agréée, e-reporting, statuts du cycle de vie (ajout seul).
+            for regle in lire_lot(LOT_0009)? {
+                inserer_regle(&tx, &regle, "0009-j4")?;
+            }
         }
         tx.pragma_update(None, "user_version", MIGRATIONS)?;
         tx.commit()?;

@@ -39,4 +39,6 @@ pub enum Error {
     Theme(String),
     #[error("{0}")]
     Configuration(String),
+    #[error("{0}")]
+    Encaissement(String),
 }
