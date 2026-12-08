@@ -577,7 +577,7 @@ fn f11_export_complet_pdf_xml_donnees_journal() {
 }
 
 #[test]
-fn lots_de_regles_0003_a_0005_jamais_modifies() {
+fn lots_de_regles_0003_a_0006_jamais_modifies() {
     for (lot, attendue) in [
         (
             LOT_0003,
@@ -590,6 +590,10 @@ fn lots_de_regles_0003_a_0005_jamais_modifies() {
         (
             LOT_0005,
             "d118b2624f6e4dcb3374df82a435fa67f81b1795e9a9101d27209df2e8e83e87",
+        ),
+        (
+            LOT_0006,
+            "aee6d801accfcfb0b6b8c187092211e2eb7d3826523a0c1446a3d872b4d20a23",
         ),
     ] {
         let empreinte: String = Sha256::digest(lot.as_bytes())

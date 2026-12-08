@@ -1,0 +1,5 @@
+# Lot 0006 (migration 0006) : messages d'alerte de la franchise en base. Ne jamais modifier ce fichier : ajouter un nouveau lot.
+# FACTURE §4.1 : base dépassée (sans le majoré) : TVA au 1er janvier suivant ; majoré dépassé : TVA dès le dépassement
+franchise.seuil_base.report_annees	2000-01-01		V	1
+alerte.franchise.base_depassee	2000-01-01		V	{nature} : seuil de {seuil} dépassé. La TVA sera due au 1er janvier {annee} ; elle l'est tout de suite si le seuil majoré est franchi.
+alerte.franchise.majore_depasse	2000-01-01		V	{nature} : seuil majoré de {seuil} dépassé. La TVA est due dès l'opération qui l'a franchi : changez de régime dans le Profil.

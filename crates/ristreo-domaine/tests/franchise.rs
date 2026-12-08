@@ -130,3 +130,22 @@ fn f41_facture_sous_le_seuil_majore_non_bloquee() {
     // Un redevable n'est jamais concerné.
     assert!(controler_franchise(&sas(), &doc, cumul("0", "90000"), &regles()).is_empty());
 }
+
+/// FACTURE §4.1 : messages issus des règles datées (lot 0006), année d'effet calculée.
+#[test]
+fn f41_messages_d_alerte_lus_dans_les_regles() {
+    let r = regles();
+    let jour = date(2026, 12, 8);
+    let message = |c| {
+        suivi_franchise(c, jour, &r)
+            .jauges
+            .into_iter()
+            .find(|j| j.nature == Nature::Service)
+            .unwrap()
+            .message
+    };
+    let base = message(cumul("0", "38000"));
+    assert!(base.contains("1er janvier 2027"), "{base}");
+    let majore = message(cumul("0", "41251"));
+    assert!(majore.contains("dès l'opération"), "{majore}");
+}

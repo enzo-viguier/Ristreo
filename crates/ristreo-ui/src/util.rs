@@ -167,6 +167,11 @@ pub fn libelle_cle(cle: &str) -> String {
         "franchise.seuil_base.services" => "Franchise : seuil de base, services (€)",
         "franchise.seuil_majore.biens" => "Franchise : seuil majoré, ventes de biens (€)",
         "franchise.seuil_majore.services" => "Franchise : seuil majoré, services (€)",
+        "franchise.seuil_base.report_annees" => {
+            "Franchise : TVA due après le seuil de base (années)"
+        }
+        "alerte.franchise.base_depassee" => "Alerte : seuil de base de la franchise dépassé",
+        "alerte.franchise.majore_depasse" => "Alerte : seuil majoré de la franchise dépassé",
         "libelle.acompte" => "Libellé de la ligne d'acompte",
         "libelle.situation" => "Libellé de la ligne de situation",
         "libelle.deduction" => "Libellé de la déduction d'une facture précédente",

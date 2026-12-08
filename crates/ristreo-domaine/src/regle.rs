@@ -38,6 +38,9 @@ pub const LOT_0004: &str = include_str!("../regles/0004-j2.tsv");
 /// Durée de conservation (export) : migration 0005.
 pub const LOT_0005: &str = include_str!("../regles/0005-conservation.tsv");
 
+/// Messages d'alerte de la franchise et report de la TVA après le seuil de base : migration 0006.
+pub const LOT_0006: &str = include_str!("../regles/0006-franchise.tsv");
+
 /// Variables admises par gabarit ; toute autre clé n'en admet aucune.
 const VARIABLES: &[(&str, &[&str])] = &[
     ("mention.F-12.siret", &["numero"]),
@@ -70,6 +73,11 @@ const VARIABLES: &[(&str, &[&str])] = &[
     ("formulaire.D-80", &["vendeur", "adresse", "numero"]),
     ("mention.avoir", &["numero", "date"]),
     ("libelle.deduction", &["numero", "date"]),
+    (
+        "alerte.franchise.base_depassee",
+        &["nature", "seuil", "annee"],
+    ),
+    ("alerte.franchise.majore_depasse", &["nature", "seuil"]),
     ("libelle.acompte", &["pourcentage", "devis"]),
     ("libelle.situation", &["pourcentage", "devis"]),
     ("mention.avenant", &["numero", "date"]),
@@ -93,6 +101,7 @@ impl Regles {
         lignes.extend(lire_lot(LOT_0003)?);
         lignes.extend(lire_lot(LOT_0004)?);
         lignes.extend(lire_lot(LOT_0005)?);
+        lignes.extend(lire_lot(LOT_0006)?);
         Ok(Regles::new(lignes))
     }
 
@@ -288,7 +297,7 @@ mod tests {
         let regles = Regles::initiales().unwrap();
         assert_eq!(lire_lot(LOT_INITIAL).unwrap().len(), 79);
         assert_eq!(lire_lot(LOT_0004).unwrap().len(), 7);
-        assert_eq!(regles.lignes().len(), 89);
+        assert_eq!(regles.lignes().len(), 92);
     }
 
     #[test]

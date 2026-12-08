@@ -79,6 +79,18 @@ pub struct SuiviFranchise {
     pub jauges: Vec<Jauge>,
 }
 
+/// Message d'alerte d'une règle datée ; l'erreur (règle absente) devient le message.
+fn message_alerte(
+    regles: &Regles,
+    cle: &str,
+    date: NaiveDate,
+    variables: &[(&str, &str)],
+) -> String {
+    regles
+        .gabarit(cle, date, variables)
+        .map_or_else(|e| e.to_string(), |(texte, _)| texte)
+}
+
 fn cle(nature: Nature) -> &'static str {
     match nature {
         Nature::Bien => "biens",
@@ -103,19 +115,33 @@ fn jauge(nature: Nature, montant: Decimal, date: NaiveDate, regles: &Regles) -> 
     let (etat, message) = match (base, majore) {
         (Some(_), Some(majore)) if montant > majore => (
             EtatSeuil::MajoreDepasse,
-            format!(
-                "{libelle} : seuil majoré de {} dépassé. La TVA est due dès l'opération qui l'a franchi : changez de régime dans le Profil.",
-                format::euros(majore)
+            message_alerte(
+                regles,
+                "alerte.franchise.majore_depasse",
+                date,
+                &[("nature", libelle), ("seuil", &format::euros(majore))],
             ),
         ),
-        (Some(base), Some(_)) if montant > base => (
-            EtatSeuil::BaseDepassee,
-            format!(
-                "{libelle} : seuil de {} dépassé. La TVA sera due au 1er janvier {} ; elle l'est tout de suite si le seuil majoré est franchi.",
-                format::euros(base),
-                date.year() + 1
-            ),
-        ),
+        (Some(base), Some(_)) if montant > base => {
+            // Année d'effet lue dans les règles (FACTURE §4.1 : 1er janvier suivant).
+            let annee = regles
+                .entier("franchise.seuil_base.report_annees", date)
+                .map(|n| (date.year() + i32::try_from(n).unwrap_or(1)).to_string())
+                .unwrap_or_else(|_| "suivant".into());
+            (
+                EtatSeuil::BaseDepassee,
+                message_alerte(
+                    regles,
+                    "alerte.franchise.base_depassee",
+                    date,
+                    &[
+                        ("nature", libelle),
+                        ("seuil", &format::euros(base)),
+                        ("annee", &annee),
+                    ],
+                ),
+            )
+        }
         (Some(base), Some(_)) if montant * Decimal::ONE_HUNDRED > base * alerte => (
             EtatSeuil::Approche,
             format!(
