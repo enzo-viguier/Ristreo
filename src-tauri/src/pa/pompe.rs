@@ -143,12 +143,20 @@ pub fn reveiller(app: &tauri::AppHandle, releve: bool) {
     let app = app.clone();
     tauri::async_runtime::spawn_blocking(move || {
         let etat = app.state::<Etat>();
-        while etat.pompe.encore.swap(false, Ordering::SeqCst) {
-            if let Err(e) = tour(&etat) {
-                tracing::warn!("plateforme agréée : {e}");
+        loop {
+            while etat.pompe.encore.swap(false, Ordering::SeqCst) {
+                if let Err(e) = tour(&etat) {
+                    tracing::warn!("plateforme agréée : {e}");
+                }
+            }
+            etat.pompe.en_cours.store(false, Ordering::SeqCst);
+            // Un réveil arrivé entre la fin de la boucle et la ligne précédente n'est pas perdu.
+            if !etat.pompe.encore.load(Ordering::SeqCst)
+                || etat.pompe.en_cours.swap(true, Ordering::SeqCst)
+            {
+                break;
             }
         }
-        etat.pompe.en_cours.store(false, Ordering::SeqCst);
     });
 }
 
