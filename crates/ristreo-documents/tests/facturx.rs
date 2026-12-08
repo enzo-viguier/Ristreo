@@ -45,13 +45,23 @@ fn extraire_facturx(pdf: &[u8]) -> (Vec<u8>, Vec<u8>) {
 
 #[test]
 fn xml_extrait_identique_au_xml_genere() {
-    for (nom, entreprise, document, numero) in donnees::facturx() {
+    let factures = donnees::demos()
+        .unwrap()
+        .into_iter()
+        .filter(|(_, _, d, _)| d.type_document != ristreo_domaine::TypeDocument::Devis)
+        .chain(donnees::facturx());
+    for (nom, entreprise, document, numero) in factures {
         let fige = donnees::figer(&entreprise, &document, numero).unwrap();
         let xml = ristreo_documents::generer_cii(&fige).unwrap();
         let pdf = ristreo_documents::generer_facturx(&fige, None).unwrap();
         let (extrait, relation) = extraire_facturx(&pdf);
         assert_eq!(extrait, xml, "facture {nom}");
         assert_eq!(relation, b"Alternative", "facture {nom}");
+        assert_eq!(
+            ristreo_documents::extraire_xml(&pdf).unwrap(),
+            xml,
+            "facture {nom}"
+        );
     }
 }
 

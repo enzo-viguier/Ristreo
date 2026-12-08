@@ -28,7 +28,7 @@ Priorités, dans l'ordre, en cas de conflit :
 |---|---|
 | `crates/ristreo-domaine` | Règles pures : modèle, calculs, mentions, contrôles bloquants, règles datées, Mélanges, trait `PlateformeAgreee`. Aucune I/O. |
 | `crates/ristreo-stockage` | SQLite : migrations (`migrations/`, lots de règles du domaine), dépôts, numérotation transactionnelle (`Base::emettre`), journal d'audit chaîné, sauvegarde/export (J2). Exemple `base_demo`. |
-| `crates/ristreo-documents` | XML CII (`quick-xml`), rendu Typst → PDF/A-3b et aperçu SVG (`modeles/*.typ`), assemblage Factur-X (XMP par `lopdf`, ADR 0001), thèmes. Exemples `facturx_demo`, `demo_j1` (données communes dans `examples/commun/`). |
+| `crates/ristreo-documents` | XML CII (`quick-xml`), rendu Typst → PDF/A-3b et aperçu SVG (`modeles/*.typ`), assemblage Factur-X (XMP par `lopdf`, ADR 0001), thèmes. Exemples `facturx_demo`, `demo` (données communes dans `examples/commun/`). |
 | `crates/ristreo-ui` | Interface Leptos (binaire, cible `wasm32-unknown-unknown`), servie par Trunk (`Trunk.toml`, port 1430). |
 | `src-tauri` | Application Tauri (crate `ristreo`, bibliothèque `ristreo_lib`) : commandes, câblage, fichiers, réseau (API Recherche d'entreprises, e-mail, PA). |
 | `assets/polices` | Fraunces et DM Sans (TTF statiques, OFL), embarquées dans l'interface et les PDF. |
@@ -58,10 +58,10 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo tauri dev                                               # lance Trunk (port 1430, sondage sans inotify) puis l'application
 cargo tauri build --bundles deb                               # paquet .deb (autres formats : voir README)
 cargo run -p ristreo-documents --example facturx_demo         # écrit target/facturx/{a,b,c}.pdf
-cargo run -p ristreo-documents --example demo_j1              # écrit target/demo/*.pdf (PDF/A-3b sans XML)
+cargo run -p ristreo-documents --example demo                 # écrit target/demo/*.pdf (factures et avoir Factur-X, devis PDF/A-3b)
 cargo run -p ristreo-stockage --example base_demo -- <base>   # base de démonstration (profil, client, Carte, Mélange)
-scripts/valider-facturx.sh                                    # veraPDF + Mustang sur target/facturx/*.pdf
-scripts/valider-facturx.sh --pdfa-seul                        # veraPDF seul sur target/demo/*.pdf
+scripts/valider-facturx.sh                                    # veraPDF + Mustang sur target/demo/*.pdf et target/facturx/*.pdf (devis : veraPDF seul)
+scripts/valider-facturx.sh --pdfa-seul                        # veraPDF seul
 cargo build -p ristreo-ui --target wasm32-unknown-unknown     # compilation de l'interface
 ```
 `trunk` doit être dans le `PATH` (`cargo install trunk --locked`) ; sinon `PATH=$PWD/outils/trunk/bin:$PATH` s'il a été installé dans `outils/`.

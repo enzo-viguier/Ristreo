@@ -5,7 +5,9 @@ use std::io;
 use chrono::NaiveDate;
 use quick_xml::Writer;
 use quick_xml::events::{BytesDecl, BytesText, Event};
-use ristreo_domaine::{Adresse, DocumentFige, Exoneration, TypeClient};
+use ristreo_domaine::{
+    Adresse, DocumentFige, Exoneration, NatureFacture, Reference, TypeClient, TypeDocument,
+};
 use rust_decimal::Decimal;
 
 use crate::Error;
@@ -24,20 +26,72 @@ struct Partie<'a> {
     adresse: Option<&'a Adresse>,
 }
 
-/// Génère le XML CII d'une facture figée.
+/// Code de remise UNTDID 5189 « Discount » (BT-98, BT-140).
+const CODE_REMISE: &str = "95";
+
+/// Génère le XML CII d'une facture ou d'un avoir figé.
 pub fn generer_cii(facture: &DocumentFige) -> Result<Vec<u8>, Error> {
     let doc = &facture.document;
-    // shortcut: remises non écrites dans le XML (BG-20, BG-27) ; Factur-X en production au J2.
-    if doc.remise_globale.is_some() || doc.lignes.iter().any(|l| l.remise_pct.is_some()) {
-        return Err(Error::RemiseNonGeree);
-    }
     let totaux = &facture.totaux;
     let exoneration = facture.exoneration.as_ref();
+    // BR-O-02 à BR-O-04 : aucun n° de TVA en catégorie O (hors champ).
+    let hors_champ = exoneration.is_some_and(|e| e.categorie == "O");
+    // Type de document UNTDID 1001 (BT-3).
+    let type_code = match (doc.type_document, doc.nature_facture) {
+        (TypeDocument::Avoir, _) => "381",
+        (_, NatureFacture::Acompte) => "386",
+        _ => "380",
+    };
+    // Références à des factures antérieures (BG-3) : origine de l'avoir, factures déduites.
+    let references: Vec<&Reference> = doc
+        .facture_origine
+        .iter()
+        .chain(&doc.factures_deduites)
+        .collect();
+    // Remise globale par taux (BG-20) : brut des lignes remisables moins base nette.
+    let remises: Vec<(Option<Decimal>, Decimal, Decimal)> = totaux
+        .par_taux
+        .iter()
+        .map(|t| {
+            let brut: Decimal = doc
+                .lignes
+                .iter()
+                .filter(|l| l.est_article())
+                .filter(|l| {
+                    if exoneration.is_some() {
+                        true
+                    } else {
+                        l.taux_tva == t.taux_tva
+                    }
+                })
+                .map(|l| l.montant_ht())
+                .sum();
+            let remisable: Decimal = doc
+                .lignes
+                .iter()
+                .filter(|l| l.est_article() && l.reference.is_none())
+                .filter(|l| {
+                    if exoneration.is_some() {
+                        true
+                    } else {
+                        l.taux_tva == t.taux_tva
+                    }
+                })
+                .map(|l| l.montant_ht())
+                .sum();
+            (t.taux_tva, remisable, brut - t.base_ht)
+        })
+        .filter(|(_, _, part)| !part.is_zero())
+        .collect();
+    let pourcentage_remise = match &doc.remise_globale {
+        Some(ristreo_domaine::Remise::Pourcentage(p)) => Some(*p),
+        _ => None,
+    };
     let numero = facture.numero().unwrap_or_default();
     let vendeur = Partie {
         nom: &facture.vendeur_nom,
         siren: facture.vendeur.siren.as_deref(),
-        num_tva: facture.vendeur.num_tva.as_deref(),
+        num_tva: facture.vendeur.num_tva.as_deref().filter(|_| !hors_champ),
         adresse_electronique: facture.vendeur.adresse_electronique.as_deref(),
         adresse: Some(&facture.vendeur.adresse_siege),
     };
@@ -45,7 +99,11 @@ pub fn generer_cii(facture: &DocumentFige) -> Result<Vec<u8>, Error> {
     let acheteur = Partie {
         nom: &facture.client.nom,
         siren: facture.client.siren.as_deref().filter(|_| pro),
-        num_tva: facture.client.num_tva.as_deref().filter(|_| pro),
+        num_tva: facture
+            .client
+            .num_tva
+            .as_deref()
+            .filter(|_| pro && !hors_champ),
         adresse_electronique: facture.client.adresse_electronique.as_deref(),
         adresse: facture.client.adresse_facturation(),
     };
@@ -70,7 +128,7 @@ pub fn generer_cii(facture: &DocumentFige) -> Result<Vec<u8>, Error> {
                 })?;
             bloc(w, "rsm:ExchangedDocument", |w| {
                 texte(w, "ram:ID", numero)?;
-                texte(w, "ram:TypeCode", "380")?; // Facture commerciale (UNTDID 1001).
+                texte(w, "ram:TypeCode", type_code)?;
                 date(w, "ram:IssueDateTime", doc.date_emission)?;
                 for mention in &facture.mentions {
                     bloc(w, "ram:IncludedNote", |w| {
@@ -98,6 +156,9 @@ pub fn generer_cii(facture: &DocumentFige) -> Result<Vec<u8>, Error> {
                                 texte(w, "ram:ChargeAmount", &ligne.prix_unitaire_ht.normalize().to_string())
                             })
                         })?;
+                        // Remise de ligne (BG-27) : brut − montant net, pour que la ligne retombe exactement sur son montant.
+                        let brut = ligne.quantite * ligne.prix_unitaire_ht;
+                        let remise_ligne = ligne.remise_pct.map(|r| (r, brut - ligne.montant_ht()));
                         bloc(w, "ram:SpecifiedLineTradeDelivery", |w| {
                             let unite = if ligne.code_unite.is_empty() { "C62" } else { &ligne.code_unite };
                             w.create_element("ram:BilledQuantity")
@@ -111,6 +172,11 @@ pub fn generer_cii(facture: &DocumentFige) -> Result<Vec<u8>, Error> {
                                 categorie(w, taux_ligne, exoneration)?;
                                 texte(w, "ram:RateApplicablePercent", &taux(taux_ligne))
                             })?;
+                            if let Some((pct, montant_remise)) = remise_ligne {
+                                bloc(w, "ram:SpecifiedTradeAllowanceCharge", |w| {
+                                    remise(w, Some(pct), brut, montant_remise)
+                                })?;
+                            }
                             bloc(w, "ram:SpecifiedTradeSettlementLineMonetarySummation", |w| {
                                 texte(w, "ram:LineTotalAmount", &montant(ligne.montant_ht()))
                             })
@@ -148,20 +214,45 @@ pub fn generer_cii(facture: &DocumentFige) -> Result<Vec<u8>, Error> {
                             texte(w, "ram:RateApplicablePercent", &taux(t.taux_tva))
                         })?;
                     }
+                    for (taux_remise, base, part) in &remises {
+                        bloc(w, "ram:SpecifiedTradeAllowanceCharge", |w| {
+                            remise(w, pourcentage_remise, *base, *part)?;
+                            bloc(w, "ram:CategoryTradeTax", |w| {
+                                texte(w, "ram:TypeCode", "VAT")?;
+                                categorie(w, *taux_remise, exoneration)?;
+                                texte(w, "ram:RateApplicablePercent", &taux(*taux_remise))
+                            })
+                        })?;
+                    }
                     if let Some(echeance) = facture.date_echeance {
                         bloc(w, "ram:SpecifiedTradePaymentTerms", |w| {
                             date(w, "ram:DueDateDateTime", echeance)
                         })?;
                     }
                     bloc(w, "ram:SpecifiedTradeSettlementHeaderMonetarySummation", |w| {
-                        texte(w, "ram:LineTotalAmount", &montant(totaux.total_ht))?;
+                        texte(w, "ram:LineTotalAmount", &montant(totaux.total_lignes_ht))?;
+                        if !totaux.remise_globale.is_zero() {
+                            texte(w, "ram:AllowanceTotalAmount", &montant(totaux.remise_globale))?;
+                        }
                         texte(w, "ram:TaxBasisTotalAmount", &montant(totaux.total_ht))?;
                         w.create_element("ram:TaxTotalAmount")
                             .with_attribute(("currencyID", "EUR"))
                             .write_text_content(BytesText::new(&montant(totaux.total_tva)))?;
                         texte(w, "ram:GrandTotalAmount", &montant(totaux.total_ttc))?;
                         texte(w, "ram:DuePayableAmount", &montant(totaux.total_ttc))
-                    })
+                    })?;
+                    for r in &references {
+                        bloc(w, "ram:InvoiceReferencedDocument", |w| {
+                            texte(w, "ram:IssuerAssignedID", &r.numero)?;
+                            bloc(w, "ram:FormattedIssueDateTime", |w| {
+                                w.create_element("qdt:DateTimeString")
+                                    .with_attribute(("format", "102"))
+                                    .write_text_content(BytesText::new(&r.date.format("%Y%m%d").to_string()))?;
+                                Ok(())
+                            })
+                        })?;
+                    }
+                    Ok(())
                 })
             })
         })?;
@@ -229,6 +320,25 @@ fn partie(w: &mut W, nom: &str, p: &Partie) -> io::Result<()> {
     })
 }
 
+/// Remise (BG-20, BG-27) : indicateur, pourcentage, base, montant, motif.
+fn remise(
+    w: &mut W,
+    pourcentage: Option<Decimal>,
+    base: Decimal,
+    montant_remise: Decimal,
+) -> io::Result<()> {
+    bloc(w, "ram:ChargeIndicator", |w| {
+        texte(w, "udt:Indicator", "false")
+    })?;
+    if let Some(p) = pourcentage {
+        texte(w, "ram:CalculationPercent", &p.normalize().to_string())?;
+        texte(w, "ram:BasisAmount", &montant(base))?;
+    }
+    texte(w, "ram:ActualAmount", &montant(montant_remise))?;
+    texte(w, "ram:ReasonCode", CODE_REMISE)?;
+    texte(w, "ram:Reason", "Remise")
+}
+
 /// Catégorie de TVA : « S » (taux normal ou réduit) ou celle de l'exonération.
 fn categorie(
     w: &mut W,
@@ -246,8 +356,12 @@ fn taux(taux: Option<Decimal>) -> String {
     taux.unwrap_or_default().normalize().to_string()
 }
 
+/// Montant à 2 décimales, arrondi demi éloigné de zéro (`{:.2}` tronquerait un `Decimal`).
 fn montant(m: Decimal) -> String {
-    format!("{:.2}", m)
+    format!(
+        "{:.2}",
+        m.round_dp_with_strategy(2, rust_decimal::RoundingStrategy::MidpointAwayFromZero)
+    )
 }
 
 #[cfg(test)]
@@ -341,9 +455,57 @@ mod tests {
     }
 
     #[test]
-    fn remise_refusee_tant_que_factur_x_n_est_pas_complet() {
+    fn f44_remises_de_ligne_bg27_et_globale_bg20() {
         let mut f = fige(RegimeTva::ReelNormal, None);
+        f.document.lignes[0].remise_pct = Some(dec!(10));
         f.document.remise_globale = Some(Remise::Pourcentage(dec!(5)));
-        assert!(matches!(generer_cii(&f), Err(crate::Error::RemiseNonGeree)));
+        f.totaux = calculer_totaux(
+            &f.document.lignes,
+            f.document.remise_globale.as_ref(),
+            false,
+        );
+        let xml = xml(&f);
+        // Ligne : 3 × 33,333 = 99,999 brut, remise 10 % → 90,00 net ; remise 9,999.
+        assert!(
+            xml.contains("<ram:ActualAmount>10.00</ram:ActualAmount>"),
+            "{xml}"
+        );
+        assert!(xml.contains("<ram:LineTotalAmount>90.00</ram:LineTotalAmount>"));
+        assert!(xml.contains("<ram:AllowanceTotalAmount>4.50</ram:AllowanceTotalAmount>"));
+        assert!(xml.contains("<ram:TaxBasisTotalAmount>85.50</ram:TaxBasisTotalAmount>"));
+        assert!(xml.contains("<ram:CalculationPercent>5</ram:CalculationPercent>"));
+    }
+
+    #[test]
+    fn f07_avoir_type_381_et_reference_bg3() {
+        let mut f = fige(RegimeTva::ReelNormal, None);
+        f.document.type_document = TypeDocument::Avoir;
+        f.document.facture_origine = Some(Reference {
+            id: Default::default(),
+            numero: "F2026-000007".into(),
+            date: NaiveDate::from_ymd_opt(2026, 12, 1).unwrap(),
+            total_ttc: dec!(120),
+        });
+        let xml = xml(&f);
+        assert!(xml.contains("<ram:TypeCode>381</ram:TypeCode>"));
+        assert!(xml.contains("<ram:IssuerAssignedID>F2026-000007</ram:IssuerAssignedID>"));
+        assert!(xml.contains("<qdt:DateTimeString format=\"102\">20261201</qdt:DateTimeString>"));
+    }
+
+    #[test]
+    fn f07_acompte_type_386() {
+        let mut f = fige(RegimeTva::ReelNormal, None);
+        f.document.nature_facture = NatureFacture::Acompte;
+        assert!(xml(&f).contains("<ram:TypeCode>386</ram:TypeCode>"));
+    }
+
+    #[test]
+    fn br_o_02_aucun_numero_de_tva_en_categorie_o() {
+        let mut f = fige(RegimeTva::ReelNormal, Some(MotifTva::ServiceHorsUe));
+        f.vendeur.num_tva = Some("FR68900000001".into());
+        f.client.num_tva = Some("CH123".into());
+        let xml = xml(&f);
+        assert!(xml.contains("<ram:CategoryCode>O</ram:CategoryCode>"));
+        assert!(!xml.contains("schemeID=\"VA\""));
     }
 }

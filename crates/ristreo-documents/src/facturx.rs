@@ -41,3 +41,33 @@ fn inserer_avant(xmp: &str, repere: &str, ajout: &str) -> Result<String, Error> 
         _ => Err(Error::XmpInattendu),
     }
 }
+
+/// Contenu de `factur-x.xml` joint au PDF (export, contrôle d'intégration).
+pub fn extraire_xml(pdf: &[u8]) -> Result<Vec<u8>, Error> {
+    use lopdf::Object;
+    let document = Document::load_mem(pdf)?;
+    let noms = document
+        .catalog()?
+        .get_deref(b"Names", &document)?
+        .as_dict()?
+        .get_deref(b"EmbeddedFiles", &document)?
+        .as_dict()?
+        .get_deref(b"Names", &document)?
+        .as_array()?;
+    for paire in noms.chunks(2) {
+        if let [nom, spec] = paire
+            && nom.as_str().is_ok_and(|n| n == b"factur-x.xml")
+        {
+            let flux = document
+                .dereference(spec)?
+                .1
+                .as_dict()?
+                .get_deref(b"EF", &document)?
+                .as_dict()?
+                .get_deref(b"F", &document)
+                .and_then(Object::as_stream)?;
+            return Ok(flux.get_plain_content()?);
+        }
+    }
+    Err(Error::XmlAbsent)
+}

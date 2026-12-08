@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
-# Valide les factures Factur-X produites (par défaut : target/facturx/*.pdf).
+# Valide les documents produits (par défaut : target/demo/*.pdf et target/facturx/*.pdf).
+# Les fichiers « devis-*.pdf » ne portent pas de XML : PDF/A-3 seulement.
 #   - veraPDF : conformité PDF/A-3 ;
 #   - Mustang : Factur-X (XMP, XML joint, XSD, schématrons EN 16931 et CIUS française).
 # Sort en erreur (code 1) si un fichier est invalide, (code 2) si un validateur manque.
 #
 # Usage : scripts/valider-facturx.sh [fichier.pdf ...]
-#         scripts/valider-facturx.sh --pdfa-seul [fichier.pdf ...]   (PDF/A-3 seulement ; défaut : target/demo/*.pdf)
+#         scripts/valider-facturx.sh --pdfa-seul [fichier.pdf ...]   (PDF/A-3 seulement)
 #
 # Installation des validateurs (Java 17+ requis), dans outils/ (ignoré par Git) :
 #   mkdir -p outils && cd outils
@@ -59,11 +60,11 @@ for outil in "$mustang" "$verapdf"; do
   fi
 done
 
+shopt -s nullglob
 if [[ $# -gt 0 ]]; then fichiers=("$@")
-elif [[ $pdfa_seul == 1 ]]; then fichiers=("$racine"/target/demo/*.pdf)
-else fichiers=("$racine"/target/facturx/*.pdf); fi
-if [[ ! -e "${fichiers[0]}" ]]; then
-  echo "Aucun PDF à valider. Lancez d'abord : cargo run -p ristreo-documents --example facturx_demo (ou demo_j1)" >&2
+else fichiers=("$racine"/target/demo/*.pdf "$racine"/target/facturx/*.pdf); fi
+if [[ ${#fichiers[@]} -eq 0 || ! -e "${fichiers[0]}" ]]; then
+  echo "Aucun PDF à valider. Lancez d'abord : cargo run -p ristreo-documents --example demo (ou facturx_demo)" >&2
   exit 1
 fi
 
@@ -76,7 +77,7 @@ for pdf in "${fichiers[@]}"; do
   else
     echo "ÉCHEC  PDF/A-3  $nom"; echo "$sortie" | sed 's/^/       /'; echoue=1
   fi
-  [[ $pdfa_seul == 1 ]] && continue
+  [[ $pdfa_seul == 1 || $nom == devis-* ]] && continue
   # Mustang : dernier <summary> = verdict global (PDF + XML).
   sortie=$(java -jar "$mustang" --no-notices --action validate --source "$pdf" 2>/dev/null || true)
   global=$(grep -o '<summary status="[a-z]*"' <<<"$sortie" | tail -1 | cut -d'"' -f2)

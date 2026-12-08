@@ -1,12 +1,16 @@
-//! PDF du J1 : PDF/A-3b sans pièce jointe, aperçu SVG, logo PNG/JPEG seulement.
+//! PDF : devis en PDF/A-3b sans pièce jointe, aperçu SVG, logo PNG/JPEG seulement.
 #![allow(clippy::unwrap_used)]
 
 #[path = "../examples/commun/donnees.rs"]
 mod donnees;
 
 #[test]
-fn pdf_des_demonstrations_sans_piece_jointe() {
-    for (nom, entreprise, document, numero) in donnees::demos_j1() {
+fn devis_de_demonstration_sans_piece_jointe() {
+    let devis = donnees::demos()
+        .unwrap()
+        .into_iter()
+        .filter(|(_, _, d, _)| d.type_document == ristreo_domaine::TypeDocument::Devis);
+    for (nom, entreprise, document, numero) in devis {
         let fige = donnees::figer(&entreprise, &document, numero).unwrap();
         let pdf = ristreo_documents::rendre_pdf(&fige, None, None).unwrap();
         let texte = String::from_utf8_lossy(&pdf);
@@ -16,7 +20,7 @@ fn pdf_des_demonstrations_sans_piece_jointe() {
         );
         assert!(
             !texte.contains("factur-x.xml"),
-            "{nom} : aucun XML joint au J1"
+            "{nom} : aucun XML joint à un devis"
         );
     }
 }

@@ -152,10 +152,10 @@ cargo fmt --all -- --check                              # format
 cargo clippy --workspace --all-targets -- -D warnings   # lint
 cargo tauri build --bundles deb                         # paquet .deb (sans --bundles : tous les formats de l'OS, AppImage compris)
 cargo run -p ristreo-documents --example facturx_demo   # trois factures Factur-X de démonstration dans target/facturx/
-cargo run -p ristreo-documents --example demo_j1        # six devis et factures PDF/A-3b de démonstration dans target/demo/
+cargo run -p ristreo-documents --example demo           # factures, acompte, solde, avoir (Factur-X) et devis (PDF/A-3b) dans target/demo/
 cargo run -p ristreo-stockage --example base_demo -- <base.sqlite3>   # profil, client, Carte de 20 articles, un Mélange
 scripts/valider-facturx.sh                              # validation PDF/A-3 (veraPDF) et Factur-X (Mustang)
-scripts/valider-facturx.sh --pdfa-seul                  # validation PDF/A-3 seule de target/demo/*.pdf
+scripts/valider-facturx.sh --pdfa-seul                  # validation PDF/A-3 seule
 ```
 
 ## Arborescence

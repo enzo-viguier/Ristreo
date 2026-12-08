@@ -5,7 +5,7 @@ mod facturx;
 mod pdf;
 
 pub use cii::generer_cii;
-pub use facturx::generer_facturx;
+pub use facturx::{extraire_xml, generer_facturx};
 pub use pdf::{rendre_apercu, rendre_pdf, verifier_logo};
 
 /// Erreurs de production d'un document.
@@ -21,6 +21,6 @@ pub enum Error {
     XmpInattendu,
     #[error("logo refusé : choisissez une image PNG ou JPEG")]
     LogoInvalide,
-    #[error("les remises ne sont pas encore écrites dans le XML Factur-X (prévu au J2)")]
-    RemiseNonGeree,
+    #[error("le PDF ne contient pas de fichier factur-x.xml")]
+    XmlAbsent,
 }

@@ -198,15 +198,18 @@ pub fn facture_sas_b2b() -> Document {
                 Some("5.5"),
                 Nature::Bien,
             ),
-            ligne(
-                "Entretien du moulin",
-                "1",
-                "forfait",
-                "LS",
-                "120",
-                Some("20"),
-                Nature::Service,
-            ),
+            Ligne {
+                remise_pct: Some(d("15")),
+                ..ligne(
+                    "Entretien du moulin",
+                    "1",
+                    "forfait",
+                    "LS",
+                    "120",
+                    Some("20"),
+                    Nature::Service,
+                )
+            },
         ],
     )
 }
@@ -401,9 +404,56 @@ pub fn figer(e: &Entreprise, doc: &Document, numero: &str) -> Result<DocumentFig
     preparer(e, doc, &regles, Some(numero.into())).map_err(|e| e.to_string())
 }
 
-/// Les PDF de démonstration du J1 (`target/demo/`).
-pub fn demos_j1() -> Vec<(&'static str, Entreprise, Document, &'static str)> {
-    vec![
+/// Document émis (numéro, statut) pour construire les documents liés.
+fn emis(mut doc: Document, numero: &str, statut: Statut) -> Document {
+    doc.numero = Some(numero.into());
+    doc.statut = statut;
+    doc
+}
+
+/// Devis SAS accepté, facture d'acompte de 30 %, facture de solde qui la déduit.
+pub fn acompte_et_solde() -> Result<(Document, Document), String> {
+    let regles = Regles::initiales().map_err(|e| e.to_string())?;
+    let devis = emis(devis_sas_b2b(), "D2026-000003", Statut::Accepte);
+    let acompte = facturer_acompte(
+        &sas(),
+        &devis,
+        Part::Pourcentage(d("30")),
+        &[],
+        &regles,
+        jour(),
+        30,
+    )
+    .map_err(|e| e.to_string())?;
+    let fige = figer(&sas(), &acompte, "F2026-000010")?;
+    let fige = DocumentFige {
+        document: emis(fige.document, "F2026-000010", Statut::Validee),
+        ..fige
+    };
+    let liee = FactureLiee::depuis(&fige, &[]).ok_or("acompte sans numéro")?;
+    let solde = facturer_solde(&devis, &[liee], &regles, jour(), 30).map_err(|e| e.to_string())?;
+    Ok((fige.document, solde))
+}
+
+/// Avoir partiel sur la facture SAS B2B (le café en grains est repris).
+pub fn avoir_partiel() -> Result<Document, String> {
+    let origine = figer(&sas(), &facture_sas_b2b(), "F2026-000001")?;
+    let facture = emis(origine.document.clone(), "F2026-000001", Statut::Validee);
+    let reference = facture
+        .reference(origine.totaux.total_ttc)
+        .ok_or("facture sans numéro")?;
+    let mut avoir = facture
+        .avoir(reference, jour())
+        .map_err(|e| e.to_string())?;
+    avoir.lignes.retain(|l| l.nature == Nature::Bien);
+    avoir.remise_globale = None;
+    Ok(avoir)
+}
+
+/// Démonstrations (`target/demo/`) : factures et avoir en Factur-X, devis en PDF/A-3b.
+pub fn demos() -> Result<Vec<(&'static str, Entreprise, Document, &'static str)>, String> {
+    let (acompte, solde) = acompte_et_solde()?;
+    Ok(vec![
         (
             "micro-franchise",
             micro(),
@@ -418,6 +468,9 @@ pub fn demos_j1() -> Vec<(&'static str, Entreprise, Document, &'static str)> {
             facture_btp_autoliquidation(),
             "F2026-000107",
         ),
+        ("acompte", sas(), acompte, "F2026-000010"),
+        ("solde", sas(), solde, "F2026-000011"),
+        ("avoir", sas(), avoir_partiel()?, "A2026-000001"),
         (
             "devis-btp-particulier",
             btp(),
@@ -425,7 +478,7 @@ pub fn demos_j1() -> Vec<(&'static str, Entreprise, Document, &'static str)> {
             "D2026-000012",
         ),
         ("devis-sas-b2b", sas(), devis_sas_b2b(), "D2026-000003"),
-    ]
+    ])
 }
 
 /// Les trois factures Factur-X du J0, sur le nouveau modèle.
