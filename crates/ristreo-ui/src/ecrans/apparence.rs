@@ -2,8 +2,8 @@
 
 use leptos::prelude::*;
 use ristreo_domaine::{
-    CONTRASTE_MIN, Document, Entreprise, Ligne, Police, PositionLogo, TypeDocument, contraste,
-    couleur,
+    Adresse, AdresseClient, CONTRASTE_MIN, Client, Document, Entreprise, Ligne, Police,
+    PositionLogo, TypeDocument, contraste, couleur,
 };
 use rust_decimal::Decimal;
 use serde::Deserialize;
@@ -58,7 +58,22 @@ fn document_demo(jour: chrono::NaiveDate) -> Document {
         taux_tva: Some(Decimal::new(20, 0)),
         ..Ligne::default()
     };
+    // Client d'exemple : l'aperçu passe par le figement, qui exige un client.
+    let client = Client {
+        nom: "Client d'exemple".into(),
+        adresses: vec![AdresseClient {
+            adresse: Adresse {
+                ligne: "1 rue de l'Exemple".into(),
+                code_postal: "75001".into(),
+                ville: "Paris".into(),
+                pays: "FR".into(),
+            },
+            ..AdresseClient::default()
+        }],
+        ..Client::default()
+    };
     Document {
+        client: Some(client),
         lignes: vec![
             ligne("Prestation d'exemple", 2, 120),
             ligne("Fourniture d'exemple", 5, 18),
