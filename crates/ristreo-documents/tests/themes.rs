@@ -69,3 +69,38 @@ fn f_mentions_aucun_theme_ne_masque_une_mention() {
         }
     }
 }
+
+#[test]
+fn chaque_theme_du_domaine_a_son_fichier() {
+    let dossier = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("modeles");
+    for (nom, _) in THEMES {
+        let texte = std::fs::read_to_string(dossier.join(format!("{nom}.typ"))).unwrap();
+        // Style seulement : la mise en page et le bloc légal viennent de commun.typ.
+        assert!(texte.contains("#import \"commun.typ\": rendu"), "{nom}");
+        assert!(
+            !texte.contains("mentions"),
+            "{nom} : le thème ne touche pas aux mentions"
+        );
+    }
+}
+
+#[test]
+fn facturx_xml_joint_avec_chaque_theme() {
+    let document = donnees::facture_sas_b2b();
+    for (nom, _) in THEMES {
+        let mut entreprise = donnees::sas();
+        entreprise.theme.nom = (*nom).into();
+        let fige = donnees::figer(&entreprise, &document, "F2026-000001").unwrap();
+        let xml = ristreo_documents::generer_cii(&fige).unwrap();
+        let pdf = ristreo_documents::generer_facturx(&fige, None).unwrap();
+        assert_eq!(ristreo_documents::extraire_xml(&pdf).unwrap(), xml, "{nom}");
+    }
+}
+
+#[test]
+fn theme_inconnu_rendu_en_sobre() {
+    let mut entreprise = donnees::sas();
+    entreprise.theme.nom = "disparu".into();
+    let fige = donnees::figer(&entreprise, &donnees::facture_sas_b2b(), "F2026-000001").unwrap();
+    assert!(ristreo_documents::rendre_pdf(&fige, None, None).is_ok());
+}
