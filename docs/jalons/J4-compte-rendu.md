@@ -12,7 +12,7 @@ Le taux de pénalités BCE + 10 (`taux.penalites_bce_plus_10`, mention F-52) n'e
 
 | Critère | État | Preuve |
 |---|---|---|
-| fmt, clippy `-D warnings`, `cargo test --workspace` | ✅ | 328 tests passés, 0 échec, 1 ignoré (appel réseau réel, hérité du J1). L'interface compile pour la cible wasm. |
+| fmt, clippy `-D warnings`, `cargo test --workspace` | ✅ | 330 tests passés, 0 échec, 1 ignoré (appel réseau réel, hérité du J1). L'interface compile pour la cible wasm. |
 | Trait `PlateformeAgreee` dans le domaine, sans I/O ; implémentations hors du domaine | ✅ | `crates/ristreo-domaine/src/pa.rs` (types et trait, sans I/O). PA simulée dans `src-tauri/src/pa/simulee.rs` (commits `9fad189`, `b375f92`). |
 | Facture B2B validée : déposée, statut reçu et historisé ; une coupure n'empêche ni la validation ni le rejeu | ✅ | Pompe (`src-tauri/src/pa/pompe.rs`) : `fac92_coupure_pendant_le_depot_validation_conservee_puis_rejeu` (deux coupures, délai respecté, dépôt, puis relève du statut « déposée »), `fac92_facture_b2b_avant_l_echeance_sans_pa_non_mise_en_file`, `fac93_releve_s_arrete_sur_une_erreur_temporaire`. Stockage (`tests/j4.rs`) : `fac92_depot_mis_en_file_dans_la_transaction_d_emission`, `fac92_depot_reussi_jamais_rejoue` (index unique partiel), `fac92_fichier_depose_identique_au_fichier_emis`, `fac92_pdf_altere_jamais_depose_echec_definitif`, `fac92_echec_temporaire_attend_puis_se_rejoue`, `fac92_delai_exponentiel_plafonne_a_6_h`, `fac92_echec_definitif_rejoue_par_une_nouvelle_operation`. |
 | Statuts affichés et journalisés ; « encaissée » porte date et montants par taux | ✅ | `fac93_statut_recu_deux_fois_enregistre_une_fois_et_historique_ajout_seul`, `fac93_encaissement_passe_en_payee_et_journalise`, `fac93_encaissement_b2b_transmis_comme_statut_apres_depot`, `fac93_encaissement_d_une_facture_avec_avoir_limite_au_reste_du`, domaine `fac93_encaissement_ventile_par_taux_tva_comprise_arrondie`. Affichage : pastille et frise dans l'interface (`cfd5c19`), à vérifier visuellement. |
@@ -21,7 +21,7 @@ Le taux de pénalités BCE + 10 (`taux.penalites_bce_plus_10`, mention F-52) n'e
 | Factures fournisseurs reçues, conservées sans modification ni suppression | ✅ | `fac11_facture_recue_conservee_sans_modification_ni_suppression` (UPDATE et DELETE refusés en SQL direct, relève idempotente, refus avec motif obligatoire), `export_contient_les_factures_recues`, `facture_recue_facturx_lue_et_illisible_conservee_sans_donnees`. |
 | F-32, F-33, F-48, F-49 dans le XML des PME, veille et jour ; démonstrations validées | ✅ | `f32_f33_f48_f49_dans_le_xml_pme_veille_et_jour`, `f49_absente_en_franchise`, `f32_controle_bloquant_micro_et_pme_31_08_2027_et_01_09_2027`, `fac92_depot_obligatoire_pme_31_08_2027_et_01_09_2027`. `target/demo/pme-2027-08-31.pdf` et `pme-2027-09-01.pdf` : `scripts/valider-facturx.sh` → **52 OK, 0 échec**. |
 | Secret d'API absent de la base et des journaux | ✅ | `secret_pa_absent_de_la_base_du_journal_et_des_erreurs` : une PA qui renvoie le secret dans son erreur ; le fichier SQLite et le WAL sont parcourus octet par octet. `secret_pa_absent_des_messages_et_du_reglage`. |
-| Aucun texte légal, code, statut, taux ou seuil en dur | ✅ | Relecture complète par `code-reviewer` (`git diff 31f9b86..HEAD`) : « satisfait au sens strict ». Dates d'obligation, périodicités, exclusions, libellés de statut et alertes sont lus dans `regle` (lot `0009-j4.tsv`). Les codes `deposee`, `rejetee`… sont des clés internes, pas des codes DGFiP. Restent seulement des constantes techniques : délais de rejeu, 6 h, 5 min, 1 h, 20 Mo, 30 jours, 500 caractères. Réserve : quatre règles de décision `[C]` restent codées dans le domaine (voir « Dettes »). |
+| Aucun texte légal, code, statut, taux ou seuil en dur | ✅ | Relecture complète par `code-reviewer` (`git diff 31f9b86..HEAD`) : « satisfait au sens strict ». Dates d'obligation, périodicités, exclusions, libellés de statut et alertes sont lus dans `regle` (lot `0009-j4.tsv`). Les codes `deposee`, `rejetee`… sont des clés internes, pas des codes DGFiP. Restent seulement des constantes techniques : délais de rejeu, 6 h, 5 min, 1 h, 20 Mo, 30 jours, 500 caractères. Les quatre règles de décision `[C]` signalées par la relecture sont devenues des règles datées (lot `0011-j4-decisions.tsv`, `9085c75`). |
 | Raccordement à une PA réelle | ⏳ à faire par l'utilisateur | Aucune PA choisie. Cahier des charges de l'adaptateur : ADR 0005 (idempotence, traduction des codes, erreurs temporaires et définitives, aucun secret dans les messages). |
 | `cargo tauri build --bundles deb` | ✅ | `target/release/bundle/deb/Ristréo_0.1.0_amd64.deb` (27,6 Mo). macOS et Windows : **non testés**. |
 
@@ -48,11 +48,11 @@ Le taux de pénalités BCE + 10 (`taux.penalites_bce_plus_10`, mention F-52) n'e
 
 | Élément | Ce qui a été rendu configurable |
 |---|---|
-| Liste et libellés des statuts (FACTURE §9.3), statut « acceptée » d'une facture reçue | Règles `libelle.statut_pa.*` (lot 0009). Codes internes à Ristréo, le code brut de la PA est conservé. |
+| Liste et libellés des statuts (FACTURE §9.3), statut « acceptée » d'une facture reçue | Règles `libelle.statut_pa.*` (lot 0009) ; statuts après lesquels la relève s'arrête : règle `pa.statuts_finaux` (lot 0011). Codes internes à Ristréo, le code brut de la PA est conservé. |
 | Date de l'e-reporting des GE/ETI | Règle `date.ereporting.eti_ge`. |
-| Périodes calées sur le calendrier ; ventilation d'un encaissement au prorata, TVA comprise arrondie à 2 décimales | Code du domaine, signalé ; la ventilation est modifiable par l'utilisateur. |
-| Encaissement B2B français transmis comme statut « encaissée », pas en e-reporting | Code du domaine (`encaissement_a_transmettre`). |
-| Association assujettie si elle a un n° de TVA ; secteur public hors périmètre (Chorus Pro) | Code du domaine (`flux`). |
+| Périodes calées sur le calendrier ; ventilation d'un encaissement au prorata, TVA comprise arrondie à 2 décimales | Règle `ereporting.periodes_calendaires` (lot 0011 ; « non » : calcul refusé, rien n'est supposé). La ventilation est modifiable par l'utilisateur à chaque encaissement. |
+| Encaissement B2B français transmis comme statut « encaissée », pas en e-reporting | Règle `ereporting.encaissement_b2b_en_statut` (lot 0011 ; « non » : déclaré en e-reporting des paiements). |
+| Association assujettie si elle a un n° de TVA ; secteur public hors périmètre (Chorus Pro) | Règle `flux.association_assujettie_si_tva` (lot 0011). Le secteur public reste hors périmètre v1 (code du domaine, `flux`) : aucun flux Chorus Pro n'est implémenté, il n'y a donc rien à configurer. |
 | Architecture « solution compatible » (FACTURE §9.4) | ADR 0005. |
 | Forme de l'adresse de l'annuaire simulé (le SIREN) | PA simulée seulement. |
 | Alertes de l'interface (plateforme simulée, particuliers, périodicité des transactions) | Règles `alerte.*` du lot 0009. |
@@ -74,6 +74,7 @@ Aucune nouvelle crate. `keyring`, `tauri-plugin-opener`, `sha2`, `lopdf` et `qui
 
 - **0009** : insère le lot `regles/0009-j4.tsv` (ajout seul, nouvelles clés seulement).
 - **0010** (`migrations/0010_j4.sql`) : six tables en ajout seul (`operation_pa`, `tentative_pa`, `statut_pa`, `encaissement`, `ereporting`, `facture_recue`), protégées par des déclencheurs. Test `migration_0010_non_destructive_depuis_une_base_j3`.
+- **0011** : insère le lot `regles/0011-j4-decisions.tsv` (ajout seul, quatre nouvelles clés `[C]`). Empreinte vérifiée par `lots_de_regles_0003_a_0011_jamais_modifies`.
 - Aucune règle légale ni valeur datée existante modifiée. Le test du J3 `migration_0008_non_destructive_depuis_une_base_j2` retire aussi les tables du J4 pour simuler une base J2.
 
 ## Fichiers déplacés ou supprimés
@@ -92,10 +93,8 @@ Aucune nouvelle crate. `keyring`, `tauri-plugin-opener`, `sha2`, `lopdf` et `qui
   - secret non retiré des erreurs de relève ;
   - entités XML (`&amp;`) tronquées dans les factures reçues ;
   - réveil de la pompe perdu entre deux tours.
-- **Restent de la relecture**, à traiter au raccordement d'une PA réelle :
-  - dépôts faits sur la PA simulée comptés comme réussis si l'on change de plateforme (à remettre en file au changement) ;
-  - curseur des factures reçues fondé sur `MAX(identifiant_pa)` (suppose des identifiants triables) ;
-  - quatre règles de décision `[C]` codées dans le domaine plutôt qu'en règles datées : association assujettie si n° de TVA, encaissement B2B transmis en statut, périodes calendaires, statuts finaux ;
+- **Corrigés ensuite** (`9085c75`, avec tests) : redépôt automatique des factures quand on change de plateforme, relève limitée à la plateforme actuelle, curseur des factures reçues fondé sur l'ordre rendu par la PA (contrat documenté dans le trait), quatre choix `[C]` rendus configurables.
+- **Restent de la relecture** :
   - mineurs : déclaration listée deux fois après un rejeu, reste dû calculé à trois endroits, totaux d'e-reporting avec avoirs calculés côté interface, ventilation pouvant proposer un dernier montant négatif sur de très petits montants (refusé ensuite par `verifier`), alerte `alerte.pa.depot_conseille` marquée `V` alors que c'est une rédaction Ristréo.
 - **Lecture de la file** : `operations_a_traiter` relit toutes les opérations à chaque tour. Le coût croît avec l'historique, à indexer si le volume grandit (`shortcut:` à poser lors de la relecture).
 - **Événements de la pompe vers l'interface** non faits : l'interface recharge à l'entrée d'un écran, après une action et au retour sur la fenêtre.
