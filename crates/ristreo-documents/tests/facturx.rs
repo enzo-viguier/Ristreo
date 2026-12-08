@@ -133,3 +133,50 @@ fn facture_recue_facturx_lue_et_illisible_conservee_sans_donnees() {
     let enorme = vec![b'%'; 21 * 1024 * 1024];
     assert_eq!(lire_facture_recue(&enorme).1, None);
 }
+
+/// FACTURE §9.2 : les 4 nouvelles mentions dans les données structurées des PME, la veille et
+/// le jour de l'obligation (31/08/2027, 01/09/2027). F-33, F-48 et F-49 ne dépendent pas de la
+/// date ; seul le contrôle bloquant de F-32 en dépend (testé dans le domaine).
+#[test]
+fn f32_f33_f48_f49_dans_le_xml_pme_veille_et_jour() {
+    for (a, m, j) in [(2027, 8, 31), (2027, 9, 1)] {
+        let jour = chrono::NaiveDate::from_ymd_opt(a, m, j).unwrap();
+        let (entreprise, document) = donnees::facture_pme_2027(jour);
+        let fige = donnees::figer_2027(&entreprise, &document, "F2027-000001").unwrap();
+        let xml = String::from_utf8(ristreo_documents::generer_cii(&fige).unwrap()).unwrap();
+        // F-32 : SIREN du client en BT-47.
+        let acheteur = &xml[xml.find("<ram:BuyerTradeParty>").unwrap()..];
+        assert!(
+            acheteur.contains("<ram:ID schemeID=\"0002\">900000002</ram:ID>"),
+            "{jour}"
+        );
+        // F-33 : adresse de livraison en BG-15, avant la date d'opération.
+        let livraison = xml.find("<ram:ShipToTradeParty>").unwrap();
+        assert!(xml[livraison..].contains("<ram:LineOne>7 quai de la Fontaine</ram:LineOne>"));
+        assert!(livraison < xml.find("<ram:ActualDeliverySupplyChainEvent>").unwrap());
+        // F-48 et F-49 en note du document.
+        for id in ["F-48", "F-49"] {
+            let texte = &fige.mentions.iter().find(|m| m.id == id).unwrap().texte;
+            let texte = texte.replace('\'', "&apos;");
+            assert!(
+                xml.contains(&format!("<ram:Content>{texte}</ram:Content>")),
+                "{id} {jour}"
+            );
+        }
+    }
+}
+
+#[test]
+fn f49_absente_en_franchise() {
+    let entreprise = ristreo_domaine::Entreprise {
+        option_debits: true,
+        ..donnees::micro()
+    };
+    let fige = donnees::figer(
+        &entreprise,
+        &donnees::facture_micro_franchise(),
+        "F2026-000007",
+    )
+    .unwrap();
+    assert!(fige.mentions.iter().all(|m| m.id != "F-49"));
+}

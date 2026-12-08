@@ -514,3 +514,44 @@ pub fn facturx() -> Vec<(&'static str, Entreprise, Document, &'static str)> {
         ("c", btp(), facture_btp_autoliquidation(), "F2026-000107"),
     ]
 }
+
+/// J4 : facture d'une PME à une entreprise, datée du `jour` (31/08 ou 01/09/2027) : SIREN du
+/// client (F-32), adresse de livraison (F-33), biens et services (F-48), option sur les débits
+/// (F-49).
+pub fn facture_pme_2027(jour: NaiveDate) -> (Entreprise, Document) {
+    let entreprise = Entreprise {
+        option_debits: true,
+        ..sas()
+    };
+    let mut doc = facture_sas_b2b();
+    doc.date_emission = jour;
+    doc.date_operation = Some(jour);
+    doc.adresse_livraison = Some(adresse("7 quai de la Fontaine", "30000", "Nîmes", "FR"));
+    (entreprise, doc)
+}
+
+/// Règles livrées plus un taux de pénalités 2027 **d'essai, non officiel** (`Source::Utilisateur`) :
+/// le taux du 2e semestre 2027 n'est pas publié ; il n'est jamais livré dans un lot.
+pub fn regles_essai_2027() -> Result<Regles, String> {
+    let mut regles = Regles::initiales().map_err(|e| e.to_string())?;
+    regles
+        .ajouter(Regle {
+            cle: "taux.penalites_bce_plus_10".into(),
+            valide_du: NaiveDate::from_ymd_opt(2027, 1, 1).unwrap_or_default(),
+            valide_au: None,
+            valeur: "12.40".into(),
+            source: Source::Utilisateur,
+        })
+        .map_err(|e| e.to_string())?;
+    Ok(regles)
+}
+
+/// Comme [`figer`], avec [`regles_essai_2027`].
+pub fn figer_2027(e: &Entreprise, doc: &Document, numero: &str) -> Result<DocumentFige, String> {
+    let regles = regles_essai_2027()?;
+    let anomalies = controler(e, doc, &regles);
+    if !anomalies.is_empty() {
+        return Err(format!("{numero} : {anomalies:?}"));
+    }
+    preparer(e, doc, &regles, Some(numero.into())).map_err(|e| e.to_string())
+}

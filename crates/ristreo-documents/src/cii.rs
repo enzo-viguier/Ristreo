@@ -187,15 +187,22 @@ pub fn generer_cii(facture: &DocumentFige) -> Result<Vec<u8>, Error> {
                     partie(w, "ram:SellerTradeParty", &vendeur)?;
                     partie(w, "ram:BuyerTradeParty", &acheteur)
                 })?;
-                match doc.date_operation {
-                    Some(op) => bloc(w, "ram:ApplicableHeaderTradeDelivery", |w| {
-                        bloc(w, "ram:ActualDeliverySupplyChainEvent", |w| {
-                            date(w, "ram:OccurrenceDateTime", op)
-                        })
-                    })?,
-                    None => {
+                // F-33 (BG-15) puis F-03 (BT-72), dans l'ordre du schéma ; élément vide sinon.
+                match (&doc.adresse_livraison, doc.date_operation) {
+                    (None, None) => {
                         w.create_element("ram:ApplicableHeaderTradeDelivery").write_empty()?;
                     }
+                    (livraison, operation) => bloc(w, "ram:ApplicableHeaderTradeDelivery", |w| {
+                        if let Some(a) = livraison {
+                            bloc(w, "ram:ShipToTradeParty", |w| adresse_postale(w, a))?;
+                        }
+                        if let Some(op) = operation {
+                            bloc(w, "ram:ActualDeliverySupplyChainEvent", |w| {
+                                date(w, "ram:OccurrenceDateTime", op)
+                            })?;
+                        }
+                        Ok(())
+                    })?,
                 }
                 bloc(w, "ram:ApplicableHeaderTradeSettlement", |w| {
                     texte(w, "ram:InvoiceCurrencyCode", "EUR")?;
@@ -279,6 +286,15 @@ fn date(w: &mut W, nom: &str, d: NaiveDate) -> io::Result<()> {
     })
 }
 
+fn adresse_postale(w: &mut W, a: &Adresse) -> io::Result<()> {
+    bloc(w, "ram:PostalTradeAddress", |w| {
+        texte(w, "ram:PostcodeCode", &a.code_postal)?;
+        texte(w, "ram:LineOne", &a.ligne)?;
+        texte(w, "ram:CityName", &a.ville)?;
+        texte(w, "ram:CountryID", &a.pays)
+    })
+}
+
 fn partie(w: &mut W, nom: &str, p: &Partie) -> io::Result<()> {
     bloc(w, nom, |w| {
         texte(w, "ram:Name", p.nom)?;
@@ -292,12 +308,7 @@ fn partie(w: &mut W, nom: &str, p: &Partie) -> io::Result<()> {
             })?;
         }
         if let Some(a) = p.adresse {
-            bloc(w, "ram:PostalTradeAddress", |w| {
-                texte(w, "ram:PostcodeCode", &a.code_postal)?;
-                texte(w, "ram:LineOne", &a.ligne)?;
-                texte(w, "ram:CityName", &a.ville)?;
-                texte(w, "ram:CountryID", &a.pays)
-            })?;
+            adresse_postale(w, a)?;
         }
         if let Some(adresse) = p.adresse_electronique {
             bloc(w, "ram:URIUniversalCommunication", |w| {

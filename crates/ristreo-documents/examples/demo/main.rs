@@ -36,5 +36,17 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let pdf = ristreo_documents::rendre_pdf(&fige, None, None)?;
         std::fs::write(dossier.join(format!("devis-theme-{theme}.pdf")), pdf)?;
     }
+    // J4 : mentions F-32, F-33, F-48, F-49 la veille et le jour de l'obligation des PME
+    // (taux de pénalités 2027 d'essai, non officiel).
+    for (nom, jour) in [
+        ("pme-2027-08-31", (2027, 8, 31)),
+        ("pme-2027-09-01", (2027, 9, 1)),
+    ] {
+        let jour = chrono::NaiveDate::from_ymd_opt(jour.0, jour.1, jour.2).ok_or("date")?;
+        let (entreprise, document) = donnees::facture_pme_2027(jour);
+        let fige = donnees::figer_2027(&entreprise, &document, "F2027-000001")?;
+        let pdf = ristreo_documents::generer_facturx(&fige, None)?;
+        std::fs::write(dossier.join(format!("{nom}.pdf")), pdf)?;
+    }
     Ok(())
 }
