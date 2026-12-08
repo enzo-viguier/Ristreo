@@ -1,49 +1,17 @@
 //! Brouillons, émission numérotée (devis envoyé, facture validée), statuts.
 
-use chrono::{Datelike, NaiveDate};
+use chrono::Datelike;
 use rusqlite::{Connection, OptionalExtension, Row, TransactionBehavior, params};
 use rust_decimal::Decimal;
-use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use ristreo_domaine::{
-    Document, Entreprise, GenreLigne, Ligne, Regles, Statut, TypeDocument, calculer_totaux,
-    sans_tva,
+    Document, Entreprise, FiltreDocuments, GenreLigne, Ligne, Regles, ResumeDocument, Serie,
+    Statut, TypeDocument, calculer_totaux, sans_tva,
 };
 
 use crate::journal::{self, sha256_hex};
 use crate::{Base, Error, Result, code, date, depuis_code, lire_regles};
-
-/// Ligne de liste : de quoi afficher et chercher sans charger le document.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct ResumeDocument {
-    pub id: Uuid,
-    pub type_document: TypeDocument,
-    pub numero: Option<String>,
-    pub statut: Statut,
-    pub client_id: Option<Uuid>,
-    pub client_nom: Option<String>,
-    pub date_emission: NaiveDate,
-    pub date_validite: Option<NaiveDate>,
-    pub total_ttc: Decimal,
-}
-
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
-pub struct FiltreDocuments {
-    pub type_document: Option<TypeDocument>,
-    pub client_id: Option<Uuid>,
-    /// Numéro ou nom du client.
-    pub recherche: Option<String>,
-}
-
-/// État d'une série de numérotation.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct Serie {
-    pub code: String,
-    pub prochain: i64,
-    pub premier_fixe: bool,
-    pub derniere_date: Option<NaiveDate>,
-}
 
 /// Ce que reçoit la production du document figé, lu dans la transaction d'émission.
 pub struct Emission<'a> {

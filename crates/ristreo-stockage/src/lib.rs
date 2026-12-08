@@ -17,8 +17,9 @@ use ristreo_domaine::{
     verifier_regle,
 };
 
-pub use documents::{Emission, FiltreDocuments, Production, ResumeDocument, Serie};
+pub use documents::{Emission, Production};
 pub use journal::EntreeJournal;
+pub use ristreo_domaine::{FiltreDocuments, ResumeDocument, Serie};
 
 /// Empreinte SHA-256 du lot de règles initial inséré par la migration 0002 : le lot ne doit
 /// jamais changer (un nouveau lot s'ajoute par une nouvelle migration).

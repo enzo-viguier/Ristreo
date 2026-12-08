@@ -90,7 +90,7 @@ pub fn emettre_document(base: &mut Base, id: Uuid) -> R<String> {
 /// Ce qu'il faut pour afficher un aperçu : soit le figé d'un document émis, soit un brouillon à préparer.
 enum SourceApercu {
     Fige(Box<DocumentFige>),
-    Brouillon(Entreprise, Document, ristreo_domaine::Regles),
+    Brouillon(Box<(Entreprise, Document, ristreo_domaine::Regles)>),
 }
 
 // --- Commandes ---
@@ -280,11 +280,11 @@ pub async fn apercu(etat: State<'_, Etat>, document: Document) -> R<Vec<String>>
         let base = base(&etat)?;
         let logo = base.logo().map_err(texte)?;
         let source = if document.est_brouillon() {
-            SourceApercu::Brouillon(
+            SourceApercu::Brouillon(Box::new((
                 base.entreprise().map_err(texte)?.unwrap_or_default(),
                 document,
                 base.regles().map_err(texte)?,
-            )
+            )))
         } else {
             let fige = base
                 .fige(document.id)
@@ -297,7 +297,7 @@ pub async fn apercu(etat: State<'_, Etat>, document: Document) -> R<Vec<String>>
     tauri::async_runtime::spawn_blocking(move || {
         let fige = match source {
             SourceApercu::Fige(f) => *f,
-            SourceApercu::Brouillon(e, d, r) => preparer(&e, &d, &r, None).map_err(texte)?,
+            SourceApercu::Brouillon(b) => preparer(&b.0, &b.1, &b.2, None).map_err(texte)?,
         };
         ristreo_documents::rendre_apercu(&fige, logo.as_deref()).map_err(texte)
     })
