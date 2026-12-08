@@ -2,8 +2,8 @@
 
 use leptos::prelude::*;
 use ristreo_domaine::{
-    EtatSeuil, FiltreDocuments, Nature, ResumeDocument, Statut, SuiviFranchise, TypeDocument,
-    format::euros,
+    EtatFile, EtatSeuil, FiltreDocuments, Nature, ResumeDocument, Statut, SuiviFranchise,
+    TypeDocument, format::euros,
 };
 use wasm_bindgen::JsCast;
 
@@ -20,6 +20,19 @@ pub fn Documents() -> impl IntoView {
     let lignes = RwSignal::new(None::<Vec<ResumeDocument>>);
     let erreur = RwSignal::new(None::<String>);
     let version = RwSignal::new(0u64);
+    let echecs = RwSignal::new(false);
+    let nb_echecs = Memo::new(move |_| {
+        lignes.with(|l| {
+            l.as_ref().map_or(0, |l| {
+                l.iter()
+                    .filter(|d| {
+                        d.pa.as_ref()
+                            .is_some_and(|p| matches!(p.file, Some(EtatFile::EnEchec { .. })))
+                    })
+                    .count()
+            })
+        })
+    });
 
     let charger = move || {
         let filtre = FiltreDocuments {
@@ -45,6 +58,7 @@ pub fn Documents() -> impl IntoView {
     Effect::new(move |_| {
         type_filtre.track();
         version.track();
+        c.tic.track();
         charger();
     });
     let differe = anti_rebond(150, charger);
@@ -69,6 +83,12 @@ pub fn Documents() -> impl IntoView {
                             on:click=move |_| type_filtre.set(t)>{nom}</button>
                     }).collect_view()}
             </div>
+            {move || (nb_echecs.get() > 0).then(|| view! {
+                <button class="btn" aria-pressed=move || echecs.get().to_string()
+                    on:click=move |_| echecs.update(|e| *e = !*e)>
+                    {format!("Échecs de transmission ({})", nb_echecs.get())}
+                </button>
+            })}
             <input type="search" data-recherche aria-label="Rechercher un numéro ou un client"
                 placeholder="Numéro ou client (/)" prop:value=move || recherche.get()
                 on:input=move |ev| { recherche.set(valeur_evt(&ev)); differe(); } />
@@ -88,7 +108,16 @@ pub fn Documents() -> impl IntoView {
                     }.into_any()
                 }
             }
-            Some(l) => view! { <TableDocuments lignes=l /> }.into_any(),
+            Some(l) => {
+                let l = if echecs.get() && nb_echecs.get() > 0 {
+                    l.into_iter()
+                        .filter(|d| d.pa.as_ref().is_some_and(|p| matches!(p.file, Some(EtatFile::EnEchec { .. }))))
+                        .collect()
+                } else {
+                    l
+                };
+                view! { <TableDocuments lignes=l /> }.into_any()
+            }
         }}
     }
 }
@@ -173,12 +202,15 @@ pub fn TableDocuments(lignes: Vec<ResumeDocument>) -> impl IntoView {
             _ => {}
         }
     };
+    let avec_pa = lignes.iter().any(|d| d.pa.is_some());
     view! {
                 <table class="liste">
                     <caption class="sr-only">"Documents"</caption>
                     <thead><tr>
                         <th scope="col">"Numéro"</th><th scope="col">"Client"</th><th scope="col">"Date"</th>
-                        <th scope="col">"Statut"</th><th scope="col" class="num">"Total TTC"</th>
+                        <th scope="col">"Statut"</th>
+                        {avec_pa.then(|| view! { <th scope="col">"Plateforme"</th> })}
+                        <th scope="col" class="num">"Total TTC"</th>
                     </tr></thead>
                     <tbody>
                         {lignes.into_iter().map(|d| {
@@ -197,6 +229,7 @@ pub fn TableDocuments(lignes: Vec<ResumeDocument>) -> impl IntoView {
                                     <td>{d.client_nom.clone().unwrap_or_else(|| "—".into())}</td>
                                     <td>{date_fr(d.date_emission)}</td>
                                     <td><Pastille texte=statut /></td>
+                                    {avec_pa.then(|| view! { <td>{d.pa.clone().map(|p| view! { <crate::pa::PastillePa etat=p /> })}</td> })}
                                     <td class="num">{euros(d.total_ttc)}</td>
                                 </tr>
                             }

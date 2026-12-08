@@ -442,6 +442,7 @@ pub fn Editeur(source: Source) -> impl IntoView {
     let dialogue_variables = RwSignal::new(None::<Melange>);
     let dialogue_email = RwSignal::new(false);
     let dialogue_acceptation = RwSignal::new(false);
+    let dialogue_encaisser = RwSignal::new(false);
     let sous_apercu = RwSignal::new(false);
     let _ = sous_apercu;
     let exporter = Callback::new(move |()| {
@@ -672,6 +673,12 @@ pub fn Editeur(source: Source) -> impl IntoView {
             Commande::Accepter => accepter(),
             Commande::Refuser => statut(Statut::Refuse),
             Commande::Payee => statut(Statut::Payee),
+            Commande::Encaisser
+                if !brouillon.get_untracked()
+                    && doc.with_untracked(|d| d.type_document == TypeDocument::Facture) =>
+            {
+                dialogue_encaisser.set(true)
+            }
             Commande::BasculerApercu => onglet_apercu.update(|b| *b = !*b),
             Commande::EnvoyerEmail
                 if !brouillon.get_untracked() && !doc.with_untracked(|d| d.id.is_nil()) =>
@@ -742,12 +749,23 @@ pub fn Editeur(source: Source) -> impl IntoView {
                             facturer=Callback::new(move |()| dialogue_facturer.set(true))
                             avoir=Callback::new(move |()| dialogue_avoir.set(true))
                             envoyer=Callback::new(move |()| dialogue_email.set(true))
+                            encaisser=Callback::new(move |()| dialogue_encaisser.set(true))
                             statut=Callback::new(move |s: Statut| if s == Statut::Accepte { accepter() } else { statut(s) })
                             melange=Callback::new(move |()| dialogue_melange.set(true))
                             enreg_melange=Callback::new(move |()| dialogue_nom_melange.set(true))
                             supprimer=Callback::new(move |()| dialogue_suppression.set(true)) />
                     </div>
                 </header>
+                {move || (!brouillon.get() && !est_devis.get() && !doc.with(|d| d.id.is_nil())).then(|| {
+                    let facture = doc.with_untracked(|d| d.type_document == TypeDocument::Facture);
+                    let id = doc.with_untracked(|d| d.id);
+                    if facture {
+                        view! { <crate::ecrans::plateforme_doc::BlocPlateforme id
+                            avoir=Callback::new(move |()| dialogue_avoir.set(true)) /> }.into_any()
+                    } else {
+                        view! { <crate::ecrans::plateforme_doc::BlocPlateforme id /> }.into_any()
+                    }
+                })}
                 {move || (!brouillon.get()).then(|| view! {
                     <p class="bandeau-info" role="note">
                         {doc.with(|d| format!("{} le {} — non modifiable",
@@ -939,6 +957,15 @@ pub fn Editeur(source: Source) -> impl IntoView {
             <crate::ecrans::envoi::DialogueEnvoi id=doc.with_untracked(|d| d.id) relance=false
                 fermer=Callback::new(move |()| dialogue_email.set(false)) />
         })}
+        {move || dialogue_encaisser.get().then(|| view! {
+            <crate::ecrans::plateforme_doc::DialogueEncaisser
+                id=doc.with_untracked(|d| d.id)
+                numero=doc.with_untracked(|d| d.numero.clone().unwrap_or_default())
+                particulier=doc.with_untracked(|d| d.client.as_ref().is_some_and(|c| !c.est_professionnel()))
+                payer=Callback::new(move |()| statut(Statut::Payee))
+                fermer=Callback::new(move |()| dialogue_encaisser.set(false))
+                fait=Callback::new(move |()| { dialogue_encaisser.set(false); recharger(doc.with_untracked(|d| d.id)); }) />
+        })}
         {move || dialogue_variables.get().map(|m| view! {
             <DialogueVariables melange=m appliquer=Callback::new(move |(m, v): (Melange, BTreeMap<String, Decimal>)| appliquer_avec(m, Some(v)))
                 fermer=Callback::new(move |()| dialogue_variables.set(None)) />
@@ -976,6 +1003,7 @@ fn ActionsEditeur(
     avoir: Callback<()>,
     statut: Callback<Statut>,
     envoyer: Callback<()>,
+    encaisser: Callback<()>,
     melange: Callback<()>,
     enreg_melange: Callback<()>,
     supprimer: Callback<()>,
@@ -1027,8 +1055,9 @@ fn ActionsEditeur(
                     v.push(btn("Dupliquer", "Ctrl+D", Callback::new(move |()| derive.run("dupliquer")), false).into_any());
                 }
                 (false, Statut::Validee | Statut::Payee) if type_doc.get() == TypeDocument::Facture => {
-                    if st.get() == Statut::Validee {
-                        v.push(btn("Marquer payée", "", Callback::new(move |()| statut.run(Statut::Payee)), false).into_any());
+                    let particulier = doc.with(|d| d.client.as_ref().is_some_and(|c| !c.est_professionnel()));
+                    if st.get() == Statut::Validee || !particulier {
+                        v.push(btn(if particulier { "Marquer payée…" } else { "Encaisser…" }, "", encaisser, false).into_any());
                     }
                     v.push(btn("Exporter le PDF", "Ctrl+E", exporter, true).into_any());
                     v.push(btn("Créer un avoir…", "", avoir, false).into_any());
