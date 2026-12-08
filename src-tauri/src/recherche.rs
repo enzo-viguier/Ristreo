@@ -1,6 +1,7 @@
 //! Pré-remplissage du profil par l'API publique Recherche d'entreprises (DINUM).
 //! Appel uniquement sur action de l'utilisateur ; tout échec laisse la saisie manuelle.
-//! shortcut: limites de débit de l'API non gérées (un appel par clic) ; ajouter une file si besoin.
+//! Limite de débit : un appel par clic ; une réponse 429 (trop de demandes) donne un message
+//! « réessayez » au lieu d'une erreur technique. Aucune valeur de limite n'est codée (`[C]`).
 
 use std::time::Duration;
 
@@ -70,12 +71,19 @@ pub async fn rechercher(numero: &str) -> Result<Entreprise, String> {
         .user_agent("Ristreo (logiciel de facturation)")
         .build()
         .map_err(indisponible)?;
-    let reponse: Reponse = client
+    let reponse = client
         // `numero` ne contient que des chiffres (vérifié par `normaliser`).
         .get(format!("{URL}?q={numero}&page=1&per_page=1"))
         .send()
         .await
-        .and_then(reqwest::Response::error_for_status)
+        .map_err(indisponible)?;
+    if reponse.status() == reqwest::StatusCode::TOO_MANY_REQUESTS {
+        return Err(
+            "Trop de recherches en peu de temps : réessayez dans quelques secondes.".into(),
+        );
+    }
+    let reponse: Reponse = reponse
+        .error_for_status()
         .map_err(indisponible)?
         .json()
         .await

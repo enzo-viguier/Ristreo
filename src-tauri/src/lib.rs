@@ -1,7 +1,9 @@
 //! Application Tauri de Ristréo : état, commandes et câblage.
 
 mod commandes;
+mod facturation;
 mod recherche;
+mod sauvegarde;
 
 use std::sync::Mutex;
 
@@ -22,6 +24,17 @@ pub fn run() -> tauri::Result<()> {
             let base = Base::ouvrir(&dossier.join("ristreo.sqlite3"))
                 .map_err(|e| Box::new(e) as Box<dyn std::error::Error>)?;
             tracing::info!("base ouverte dans {}", dossier.display());
+            // Une copie automatique par jour d'ouverture ; un échec n'empêche pas de travailler.
+            match sauvegarde::dossier(app.handle()) {
+                Ok(d) => {
+                    if let Err(e) =
+                        sauvegarde::sauvegarde_automatique(&base, &d, commandes::aujourdhui())
+                    {
+                        tracing::warn!("sauvegarde automatique impossible : {e}");
+                    }
+                }
+                Err(e) => tracing::warn!("dossier des sauvegardes indisponible : {e}"),
+            }
             app.manage(Etat {
                 base: Mutex::new(base),
             });
@@ -64,6 +77,15 @@ pub fn run() -> tauri::Result<()> {
             commandes::series,
             commandes::definir_premier_numero,
             commandes::verifier_journal,
+            facturation::creer_avoir,
+            facturation::facturer,
+            facturation::creer_avenant,
+            facturation::factures_liees,
+            facturation::suivi_franchise_annee,
+            sauvegarde::sauvegardes,
+            sauvegarde::sauvegarder,
+            sauvegarde::restaurer,
+            sauvegarde::exporter_tout,
         ])
         .run(tauri::generate_context!())
 }

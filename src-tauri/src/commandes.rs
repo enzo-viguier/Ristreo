@@ -17,23 +17,23 @@ use uuid::Uuid;
 
 use crate::Etat;
 
-type R<T> = Result<T, String>;
+pub(crate) type R<T> = Result<T, String>;
 
-fn texte(e: impl Display) -> String {
+pub(crate) fn texte(e: impl Display) -> String {
     e.to_string()
 }
 
-fn base<'a>(etat: &'a State<'_, Etat>) -> R<MutexGuard<'a, Base>> {
+pub(crate) fn base<'a>(etat: &'a State<'_, Etat>) -> R<MutexGuard<'a, Base>> {
     etat.base
         .lock()
         .map_err(|_| "La base est indisponible : redémarrez Ristréo.".to_string())
 }
 
-fn aujourdhui() -> NaiveDate {
+pub(crate) fn aujourdhui() -> NaiveDate {
     Local::now().date_naive()
 }
 
-fn horodatage() -> String {
+pub(crate) fn horodatage() -> String {
     Local::now().to_rfc3339()
 }
 
@@ -305,21 +305,22 @@ pub async fn controler_document(etat: State<'_, Etat>, document: Document) -> R<
 pub async fn apercu(etat: State<'_, Etat>, document: Document) -> R<Vec<String>> {
     let (source, logo) = {
         let base = base(&etat)?;
-        let logo = base.logo().map_err(texte)?;
-        let source = if document.est_brouillon() {
-            SourceApercu::Brouillon(Box::new((
+        if document.est_brouillon() {
+            let source = SourceApercu::Brouillon(Box::new((
                 base.entreprise().map_err(texte)?.unwrap_or_default(),
                 document,
                 base.regles().map_err(texte)?,
-            )))
+            )));
+            (source, base.logo().map_err(texte)?)
         } else {
-            let fige = base
-                .fige(document.id)
-                .map_err(texte)?
-                .ok_or("Document émis introuvable.")?;
-            SourceApercu::Fige(Box::new(serde_json::from_str(&fige).map_err(texte)?))
-        };
-        (source, logo)
+            // Document émis : le logo imprimé à l'émission, jamais le logo actuel.
+            let fige = base.document_fige(document.id).map_err(texte)?;
+            let logo = match &fige.logo_sha256 {
+                Some(sha) => base.logo_fige(sha).map_err(texte)?,
+                None => None,
+            };
+            (SourceApercu::Fige(Box::new(fige)), logo)
+        }
     };
     tauri::async_runtime::spawn_blocking(move || {
         let fige = match source {
@@ -374,20 +375,7 @@ pub async fn nouvelle_version(etat: State<'_, Etat>, id: Uuid) -> R<Document> {
 
 #[tauri::command]
 pub async fn facturer_devis(etat: State<'_, Etat>, id: Uuid) -> R<Document> {
-    let mut base = base(&etat)?;
-    let jour = aujourdhui();
-    let delai = base
-        .regles()
-        .map_err(texte)?
-        .entier("delai.paiement.defaut_jours", jour)
-        .map_err(texte)?;
-    let facture = base
-        .document(id)
-        .map_err(texte)?
-        .facturer(jour, delai)
-        .map_err(texte)?;
-    base.enregistrer_brouillon(facture, &horodatage())
-        .map_err(texte)
+    crate::facturation::preparer_facture_totale(&mut *base(&etat)?, id, aujourdhui())
 }
 
 /// Écrit le PDF stocké à l'émission dans Documents/Ristréo ; renvoie le chemin.
