@@ -1,7 +1,7 @@
 //! Envoi d'un document par e-mail (SMTP ou messagerie du système) et relances des factures échues.
 
 use leptos::prelude::*;
-use ristreo_domaine::{Courriel, Penalites, ResumeDocument, format::euros};
+use ristreo_domaine::{Courriel, EtatFile, EtatPa, Penalites, ResumeDocument, format::euros};
 use rust_decimal::Decimal;
 use serde::Deserialize;
 use uuid::Uuid;
@@ -9,6 +9,7 @@ use uuid::Uuid;
 use crate::api::appeler;
 use crate::composants::{Bandeau, Modal, Squelette, TitreEcran, Vide};
 use crate::etat::{Route, Section, ctx};
+use crate::pa::{PastillePa, StatutHistorise, jour, libelle, operation_a_rejouer, rejouer};
 use crate::util::{date_fr, mod_actif, valeur_evt};
 
 #[derive(Deserialize, Clone)]
@@ -17,6 +18,9 @@ struct Preparation {
     alerte: Option<String>,
     smtp: bool,
     penalites: Option<Penalites>,
+    /// Facture suivie par la plateforme agréée : l'état remplace l'alerte e-mail.
+    #[serde(default)]
+    pa: Option<EtatPa>,
 }
 
 #[derive(Deserialize)]
@@ -58,6 +62,42 @@ fn separer(destinataires: &str) -> Vec<String> {
         .collect()
 }
 
+/// Phrase d'état de la facture auprès de la plateforme et opération à rejouer.
+fn charger_pa(
+    c: crate::etat::Ctx,
+    id: Uuid,
+    etat: EtatPa,
+    phrase: RwSignal<Option<String>>,
+    operation: RwSignal<Option<Uuid>>,
+) {
+    leptos::task::spawn_local(async move {
+        let texte = match &etat.file {
+            Some(EtatFile::EnAttente) => Some("En attente de dépôt".to_string()),
+            Some(EtatFile::EnEchec { message, .. }) => Some(format!("Échec : {message}")),
+            _ => match etat.dernier_statut {
+                Some(code) => {
+                    let date = appeler::<Vec<StatutHistorise>>(
+                        "historique_pa",
+                        serde_json::json!({"id": id}),
+                    )
+                    .await
+                    .ok()
+                    .and_then(|h| h.into_iter().last())
+                    .map(|s| jour(s.horodatage_pa.as_deref().unwrap_or(&s.recu_le)));
+                    let l = libelle(c, code, None);
+                    Some(match date {
+                        Some(d) => format!("{l} le {d}"),
+                        None => l,
+                    })
+                }
+                None => None,
+            },
+        };
+        let _ = phrase.try_set(texte);
+        let _ = operation.try_set(operation_a_rejouer(id).await);
+    });
+}
+
 /// Dialogue d'envoi : destinataires, objet et corps modifiables.
 #[component]
 pub fn DialogueEnvoi(
@@ -75,6 +115,9 @@ pub fn DialogueEnvoi(
     let occupe = RwSignal::new(false);
     let retour = RwSignal::new(None::<String>);
     let erreur_envoi = RwSignal::new(None::<String>);
+    // État de la plateforme : date du dernier statut et opération à rejouer.
+    let phrase_pa = RwSignal::new(None::<String>);
+    let operation = RwSignal::new(None::<Uuid>);
 
     let charger = move || {
         erreur.set(None);
@@ -89,6 +132,9 @@ pub fn DialogueEnvoi(
                     let _ = destinataires.try_set(p.courriel.destinataires.join(", "));
                     let _ = objet.try_set(p.courriel.objet.clone());
                     let _ = corps.try_set(p.courriel.corps.clone());
+                    if let Some(etat) = p.pa.clone() {
+                        charger_pa(c, id, etat, phrase_pa, operation);
+                    }
                     let _ = prep.try_set(Some(p));
                 }
                 Err(m) => {
@@ -136,11 +182,16 @@ pub fn DialogueEnvoi(
         });
     };
 
-    let titre = if relance {
-        "Relancer par e-mail"
-    } else {
-        "Envoyer par e-mail"
-    };
+    let titre = Signal::derive(move || {
+        if relance {
+            "Relancer par e-mail"
+        } else if prep.with(|p| p.as_ref().is_some_and(|p| p.pa.is_some())) {
+            "Envoyer une copie par e-mail"
+        } else {
+            "Envoyer par e-mail"
+        }
+        .to_string()
+    });
     view! {
         <Modal titre=titre on_fermer=fermer>
             <div on:keydown=move |e: web_sys::KeyboardEvent| {
@@ -159,7 +210,29 @@ pub fn DialogueEnvoi(
                 (Some(p), _) => {
                     let smtp = p.smtp;
                     view! {
-                        {p.alerte.map(|a| view! { <p class="bandeau-info" role="note">{a}</p> })}
+                        {match p.pa.clone() {
+                            Some(etat) => view! {
+                                <section aria-labelledby="envoi-pa-titre" class="penalites">
+                                    <h3 id="envoi-pa-titre">"Plateforme agréée"</h3>
+                                    <p>
+                                        <PastillePa etat=etat />" "
+                                        {move || phrase_pa.get()}
+                                    </p>
+                                    {move || operation.get().map(|op| view! {
+                                        <button class="btn" on:click=move |_| { rejouer(c, Some(op), "Dépôt relancé"); fermer.run(()); }>"Rejouer"</button>
+                                    })}
+                                    {move || c.pa.get().map(|c| view! { <p class="bandeau-info" role="note">{c.depot_conseille}</p> })}
+                                </section>
+                                <h3>"Copie par e-mail"</h3>
+                            }.into_any(),
+                            None => p.alerte.map(|a| view! {
+                                <p class="bandeau-info" role="note">{a}" "
+                                    {move || c.pa.get().is_some_and(|p| !p.config.configuree()).then(|| view! {
+                                        <button class="lien" on:click=move |_| { fermer.run(()); c.aller(Route::Parametres(Section::Plateforme)); }>"Choisir une plateforme"</button>
+                                    })}
+                                </p>
+                            }).into_any(),
+                        }}
                         {p.penalites.map(|pen| view! { <PenalitesIndicatives penalites=pen fermer /> })}
                         <div class="champ">
                             <label for="envoi-destinataires">"Destinataires"</label>

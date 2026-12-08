@@ -255,7 +255,7 @@ pub fn Toasts() -> impl IntoView {
 /// Dialogue modal : focus piégé, Échap annule, Entrée active `.confirmer`, focus rendu à la fermeture.
 #[component]
 pub fn Modal(
-    #[prop(into)] titre: String,
+    #[prop(into)] titre: Signal<String>,
     #[prop(optional)] alerte: bool,
     #[prop(optional)] palette: bool,
     on_fermer: Callback<()>,
@@ -339,13 +339,13 @@ pub fn Modal(
         }
         _ => {}
     };
-    let titre_aria = titre.clone();
+    let titre_aria = move || titre.get();
     view! {
         <div class=if palette { "voile haut" } else { "voile" }>
             <div class=if palette { "dialogue palette" } else { "dialogue" } node_ref=racine
                 role=if alerte { "alertdialog" } else { "dialog" }
                 aria-modal="true" aria-label=titre_aria on:keydown=touche>
-                <h2 class=if palette { "sr-only" } else { "" }>{titre}</h2>
+                <h2 class=if palette { "sr-only" } else { "" }>{move || titre.get()}</h2>
                 {children()}
             </div>
         </div>
