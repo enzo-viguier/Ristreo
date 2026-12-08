@@ -2,6 +2,7 @@
 
 mod article;
 mod client;
+mod controles;
 mod document;
 mod entreprise;
 mod error;
@@ -16,6 +17,7 @@ mod totaux;
 
 pub use article::{Article, Unite};
 pub use client::{AdresseClient, Client, TypeClient, UsageAdresse};
+pub use controles::{Anomalie, controler};
 pub use document::{Acompte, Document, MotifTva, QualificationAcompte, Statut, TypeDocument};
 pub use entreprise::{
     Adresse, Assurance, ChampPersonnalise, Entreprise, FormeJuridique, Mediateur, PeriodeRegime,
