@@ -311,3 +311,17 @@ fn br_e_02_franchise_sans_numero_de_tva_bloque_la_facture_electronique() {
             .any(|a| a.id == "BR-E-02")
     );
 }
+
+#[test]
+fn f32_controle_bloquant_micro_et_pme_31_08_2027_et_01_09_2027() {
+    let mut sans_siren = pro_fr();
+    sans_siren.siren = None;
+    let a = |e: &Entreprise, jour| {
+        let doc = facture(jour, sans_siren.clone(), vec![service("100")]);
+        controler(e, &doc, &regles()).iter().any(|a| a.id == "F-32")
+    };
+    for (nom, e) in [("micro", micro_franchise()), ("pme", sas())] {
+        assert!(!a(&e, date(2027, 8, 31)), "{nom} : veille");
+        assert!(a(&e, date(2027, 9, 1)), "{nom} : jour du changement");
+    }
+}

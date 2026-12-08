@@ -325,6 +325,56 @@ mod tests {
         assert_eq!(relever(&base, &PaSimulee, H3).unwrap(), (0, 0));
     }
 
+    /// PA dont la relève des statuts est en panne temporaire ; compte les lectures des factures reçues.
+    struct StatutsEnPanne {
+        lectures_recues: Cell<usize>,
+    }
+
+    impl PlateformeAgreee for StatutsEnPanne {
+        fn nom(&self) -> &str {
+            "simulee"
+        }
+        fn deposer(&self, d: &Depot) -> Result<Accuse, ErreurPa> {
+            PaSimulee.deposer(d)
+        }
+        fn statuts(&self, _: &str) -> Result<Vec<StatutRecu>, ErreurPa> {
+            Err(ErreurPa::Temporaire("coupure du réseau".into()))
+        }
+        fn envoyer_statut(&self, s: &StatutEmis) -> Result<Accuse, ErreurPa> {
+            PaSimulee.envoyer_statut(s)
+        }
+        fn annuaire(&self, s: &str) -> Result<Vec<EntreeAnnuaire>, ErreurPa> {
+            PaSimulee.annuaire(s)
+        }
+        fn factures_recues(&self, a: Option<&str>) -> Result<Vec<FactureRecue>, ErreurPa> {
+            self.lectures_recues.set(self.lectures_recues.get() + 1);
+            PaSimulee.factures_recues(a)
+        }
+        fn transmettre_ereporting(&self, e: &EReporting) -> Result<Accuse, ErreurPa> {
+            PaSimulee.transmettre_ereporting(e)
+        }
+    }
+
+    #[test]
+    fn fac93_releve_s_arrete_sur_une_erreur_temporaire() {
+        let (base, id) = base_avec_facture(true);
+        let base = Mutex::new(base);
+        assert_eq!(pomper(&base, &PaSimulee, None, H1).unwrap(), 1);
+        let pa = StatutsEnPanne {
+            lectures_recues: Cell::new(0),
+        };
+        let erreur = relever(&base, &pa, H2).unwrap_err();
+        assert!(erreur.contains("coupure"), "{erreur}");
+        // La relève s'est arrêtée : les factures reçues ne sont pas lues et rien n'est enregistré.
+        assert_eq!(pa.lectures_recues.get(), 0);
+        let b = base.lock().unwrap();
+        assert!(b.factures_recues().unwrap().is_empty());
+        assert_eq!(b.etat_pa(id).unwrap().unwrap().dernier_statut, None);
+        drop(b);
+        // La panne passée, la relève suivante rattrape tout.
+        assert_eq!(relever(&base, &PaSimulee, H3).unwrap(), (1, 2));
+    }
+
     #[test]
     fn fac93_encaissement_b2b_puis_ereporting_transmis_par_la_pa_simulee() {
         let (base, id) = base_avec_facture(true);

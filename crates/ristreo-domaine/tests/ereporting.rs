@@ -313,3 +313,144 @@ fn regles_a_renouveler_signale_le_taux_qui_expire() {
             .any(|(c, _)| c == "taux.penalites_bce_plus_10")
     );
 }
+
+#[test]
+fn fac93_avoir_dans_l_ereporting_des_transactions() {
+    let f = facture_emise(particulier(), mixte());
+    let avoir = f
+        .document
+        .avoir(
+            f.document.reference(f.totaux.total_ttc).unwrap(),
+            date(2026, 11, 10),
+        )
+        .unwrap();
+    let avoir = emis(avoir, 4, "A2026-000001", Statut::Validee);
+    let avoir = fige_emis(&sas(), &avoir);
+    let periode = periode_calendaire(date(2026, 11, 2), 1);
+    let er =
+        ereporting_transactions(&sas(), &[f.clone(), avoir.clone()], periode, &regles()).unwrap();
+    assert_eq!(er.lignes.len(), 2);
+    let l = er
+        .lignes
+        .iter()
+        .find(|l| l.type_document == TypeDocument::Avoir)
+        .expect("l'avoir figure dans l'e-reporting");
+    assert_eq!(l.numero, "A2026-000001");
+    assert_eq!(l.date, date(2026, 11, 10));
+    let total: rust_decimal::Decimal = l.montants.iter().map(|m| m.ttc).sum();
+    assert_eq!(total, avoir.totaux.total_ttc);
+    // Hors période d'émission de l'avoir : seule la facture reste.
+    let seule = ereporting_transactions(
+        &sas(),
+        &[f, avoir],
+        Periode {
+            du: date(2026, 11, 1),
+            au: date(2026, 11, 9),
+        },
+        &regles(),
+    )
+    .unwrap();
+    assert_eq!(seule.lignes.len(), 1);
+}
+
+#[test]
+fn fac93_ventilation_taux_absent_franchise_tva_nulle() {
+    let doc = emis(
+        facture(
+            date(2026, 11, 2),
+            pro_fr(),
+            vec![ligne("Prestation", "1", "100", None, Nature::Service)],
+        ),
+        5,
+        "F2026-000005",
+        Statut::Validee,
+    );
+    let f = fige_emis(&micro_franchise(), &doc);
+    let e = ventiler(&f, d("100"), date(2026, 11, 20));
+    assert_eq!(e.montants.len(), 1);
+    assert_eq!(e.montants[0].taux_tva, None);
+    assert_eq!((e.montants[0].ttc, e.montants[0].tva), (d("100"), d("0")));
+    e.verifier(&f, d("100")).unwrap();
+}
+
+#[test]
+fn fac93_ventilation_montant_zero_sans_ligne() {
+    let f = facture_emise(pro_fr(), mixte());
+    let e = ventiler(&f, d("0"), date(2026, 11, 20));
+    assert!(e.montants.is_empty());
+    assert_eq!(e.total_ttc(), d("0"));
+}
+
+#[test]
+fn periode_calendaire_fin_d_annee_et_fevrier_bissextile() {
+    let j = |a, m, jr| date(a, m, jr);
+    let p = |du, au| Periode { du, au };
+    // Fin d'année : la période ne déborde jamais sur l'année suivante.
+    assert_eq!(
+        periode_calendaire(j(2026, 12, 31), 1),
+        p(j(2026, 12, 1), j(2026, 12, 31))
+    );
+    assert_eq!(
+        periode_calendaire(j(2026, 12, 31), 3),
+        p(j(2026, 10, 1), j(2026, 12, 31))
+    );
+    assert_eq!(
+        periode_calendaire(j(2026, 12, 31), 12),
+        p(j(2026, 1, 1), j(2026, 12, 31))
+    );
+    // 2028 est bissextile, 2027 non.
+    assert_eq!(
+        periode_calendaire(j(2028, 2, 29), 1),
+        p(j(2028, 2, 1), j(2028, 2, 29))
+    );
+    assert_eq!(
+        periode_calendaire(j(2028, 1, 15), 2),
+        p(j(2028, 1, 1), j(2028, 2, 29))
+    );
+    assert_eq!(
+        periode_calendaire(j(2027, 2, 28), 1),
+        p(j(2027, 2, 1), j(2027, 2, 28))
+    );
+    // Périodicités hors bornes ramenées à 1..=12.
+    assert_eq!(
+        periode_calendaire(j(2027, 5, 10), 0),
+        p(j(2027, 5, 1), j(2027, 5, 31))
+    );
+    assert_eq!(
+        periode_calendaire(j(2027, 5, 10), 99),
+        p(j(2027, 1, 1), j(2027, 12, 31))
+    );
+    assert!(periode_calendaire(j(2028, 2, 29), 1).contient(j(2028, 2, 29)));
+    assert!(!periode_calendaire(j(2028, 2, 29), 1).contient(j(2028, 3, 1)));
+}
+
+#[test]
+fn regles_a_renouveler_cle_terminee_sans_successeur_signalee() {
+    let mut r = regles();
+    r.ajouter(Regle {
+        cle: "taux.test_termine".into(),
+        valide_du: date(2026, 1, 1),
+        valide_au: Some(date(2026, 6, 30)),
+        valeur: "1".into(),
+        source: Source::Utilisateur,
+    })
+    .unwrap();
+    let signalees = |j| regles_a_renouveler(&r, j, 30);
+    // Déjà terminée sans suite : signalée, avec sa date de fin.
+    assert!(
+        signalees(date(2026, 12, 8))
+            .iter()
+            .any(|(c, fin)| c == "taux.test_termine" && *fin == date(2026, 6, 30))
+    );
+    // Fin dans plus de 30 jours : pas encore.
+    assert!(
+        !signalees(date(2026, 5, 30))
+            .iter()
+            .any(|(c, _)| c == "taux.test_termine")
+    );
+    assert!(
+        signalees(date(2026, 5, 31))
+            .iter()
+            .any(|(c, _)| c == "taux.test_termine")
+    );
+}

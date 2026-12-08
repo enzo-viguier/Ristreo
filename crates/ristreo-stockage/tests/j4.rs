@@ -8,6 +8,7 @@ use commun::*;
 use ristreo_domaine::*;
 use ristreo_stockage::{Base, EnvoiPa, Tentative};
 use rust_decimal_macros::dec;
+use sha2::{Digest, Sha256};
 
 const PLUS_TARD: &str = "2026-12-09T10:00:00+01:00";
 
@@ -454,4 +455,155 @@ fn export_contient_les_factures_recues() {
     // Nom interne, jamais celui donné par la plateforme.
     assert!(!recues[0].to_string_lossy().contains("passwd"));
     std::fs::remove_dir_all(&parent).ok();
+}
+
+fn sha(texte: &str) -> String {
+    Sha256::digest(texte.as_bytes())
+        .iter()
+        .map(|o| format!("{o:02x}"))
+        .collect()
+}
+
+/// Les lots de règles livrés (0003 à 0009) ne changent jamais : un nouveau lot s'ajoute par
+/// une nouvelle migration (il n'y a pas de lot TSV 0008).
+#[test]
+fn lots_de_regles_0003_a_0009_jamais_modifies() {
+    let attendus = [
+        (
+            "0003-seuils",
+            LOT_0003,
+            "83b295380d11ac5d744f5362fc67c74e0a853bbb374f80e7d391adec5111cccc",
+        ),
+        (
+            "0004-j2",
+            LOT_0004,
+            "6673e53cc7c80ecd8344d273c3f691a24d7916f4d61860ceb034da56db00ac4b",
+        ),
+        (
+            "0005-conservation",
+            LOT_0005,
+            "d118b2624f6e4dcb3374df82a435fa67f81b1795e9a9101d27209df2e8e83e87",
+        ),
+        (
+            "0006-franchise",
+            LOT_0006,
+            "aee6d801accfcfb0b6b8c187092211e2eb7d3826523a0c1446a3d872b4d20a23",
+        ),
+        (
+            "0007-j3",
+            LOT_0007,
+            "ff08613047600b0d10e0c2e46613c7950e1c85e8af35b6c36c20837d0ab67b48",
+        ),
+        (
+            "0009-j4",
+            LOT_0009,
+            "82370f0f28e32682a49b920c40ce6bf1cea0096e018384d32f3079a910ef0481",
+        ),
+    ];
+    for (nom, lot, empreinte) in attendus {
+        assert_eq!(
+            sha(lot),
+            empreinte,
+            "lot {nom} modifié : créer un nouveau lot au lieu de le modifier"
+        );
+    }
+}
+
+#[test]
+fn fac93_encaissement_d_une_facture_avec_avoir_limite_au_reste_du() {
+    let mut base = base(&sas());
+    // 100 € + 50 € HT à 20 % : 180 € TTC.
+    let id = facture(
+        &mut base,
+        date(2026, 12, 8),
+        vec![
+            ligne(dec!(100), dec!(20), Nature::Service),
+            ligne(dec!(50), dec!(20), Nature::Service),
+        ],
+    );
+    // Avoir partiel d'une seule ligne : 120 € TTC. Reste dû : 60 €.
+    let mut avoir = avoir_de(&base, id, date(2026, 12, 9));
+    avoir.lignes.truncate(1);
+    let (_, numero) = emettre(&mut base, avoir);
+    numero.unwrap();
+    let fige = base.document_fige(id).unwrap();
+    let trop = ventiler(&fige, dec!(60.01), date(2026, 12, 10));
+    assert!(base.encaisser(id, &trop, false, H).is_err());
+    // Le montant de la facture entière est refusé : l'avoir est déduit.
+    let entier = ventiler(&fige, dec!(180), date(2026, 12, 10));
+    assert!(base.encaisser(id, &entier, false, H).is_err());
+    assert_eq!(base.document(id).unwrap().statut, Statut::Validee);
+    let reste = ventiler(&fige, dec!(60), date(2026, 12, 10));
+    base.encaisser(id, &reste, false, H).unwrap();
+    assert_eq!(base.document(id).unwrap().statut, Statut::Payee);
+}
+
+#[test]
+fn fac92_pdf_altere_jamais_depose_echec_definitif() {
+    let (mut base, chemin) = base_disque();
+    let id = facture_pro(&mut base);
+    {
+        // Falsification hors de l'application : on retire d'abord le garde-fou d'immuabilité.
+        let conn = brut(&chemin);
+        assert!(
+            conn.execute(
+                "UPDATE document SET pdf = x'00' WHERE id = ?1",
+                [id.to_string()]
+            )
+            .is_err(),
+            "le déclencheur d'immuabilité doit refuser la modification"
+        );
+        conn.execute_batch("DROP TRIGGER document_immuable;")
+            .unwrap();
+        conn.execute(
+            "UPDATE document SET pdf = x'00' WHERE id = ?1",
+            [id.to_string()],
+        )
+        .unwrap();
+    }
+    // Rien n'est offert à la pompe : la plateforme n'est jamais appelée.
+    assert!(base.operations_a_traiter(PLUS_TARD).unwrap().is_empty());
+    let file = base.file_pa().unwrap();
+    assert_eq!(file.len(), 1);
+    assert!(matches!(
+        &file[0].etat,
+        EtatFile::EnEchec { definitif: true, message } if message.contains("PDF")
+    ));
+    // Aucun nouveau passage : l'échec définitif ne se rejoue pas tout seul.
+    assert!(base.operations_a_traiter(PLUS_TARD).unwrap().is_empty());
+    assert!(base.documents_a_relever().unwrap().is_empty());
+    std::fs::remove_file(&chemin).ok();
+}
+
+#[test]
+fn fac92_delai_exponentiel_plafonne_a_6_h() {
+    use chrono::{DateTime, Duration};
+    let mut base = base(&sas());
+    facture_pro(&mut base);
+    let mut t = DateTime::parse_from_rfc3339(H).unwrap();
+    // Délai après le n-ième échec : 2^(n-1) minutes, au plus 360 minutes.
+    let attendus = [1, 2, 4, 8, 16, 32, 64, 128, 256, 360, 360, 360];
+    for (n, minutes) in attendus.into_iter().enumerate() {
+        let (op, _) = depot(&mut base, &t.to_rfc3339());
+        base.noter_tentative(
+            op,
+            &Tentative::EchecTemporaire("coupure".into()),
+            "simulee",
+            &t.to_rfc3339(),
+        )
+        .unwrap();
+        let juste_avant = (t + Duration::minutes(minutes) - Duration::seconds(1)).to_rfc3339();
+        assert!(
+            base.operations_a_traiter(&juste_avant).unwrap().is_empty(),
+            "échec {} : trop tôt",
+            n + 1
+        );
+        t += Duration::minutes(minutes);
+        assert_eq!(
+            base.operations_a_traiter(&t.to_rfc3339()).unwrap().len(),
+            1,
+            "échec {} : prêt après {minutes} min",
+            n + 1
+        );
+    }
 }
