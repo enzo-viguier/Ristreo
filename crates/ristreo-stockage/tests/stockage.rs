@@ -84,6 +84,7 @@ fn production_factice(e: Emission<'_>) -> Result<Production, String> {
         fige: format!("{{\"numero\":\"{}\"}}", e.numero),
         pdf: format!("%PDF factice {}", e.numero).into_bytes(),
         xml: None,
+        depot_pa: false,
     })
 }
 
@@ -103,6 +104,7 @@ fn production_domaine(e: Emission<'_>) -> Result<Production, String> {
         fige: serde_json::to_string(&fige).map_err(|e| e.to_string())?,
         pdf: b"%PDF".to_vec(),
         xml: None,
+        depot_pa: false,
     })
 }
 

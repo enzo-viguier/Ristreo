@@ -92,6 +92,7 @@ pub fn produire(e: Emission<'_>) -> R<Production> {
         fige: serde_json::to_string(&fige).map_err(texte)?,
         pdf,
         xml,
+        depot_pa: false,
     })
 }
 

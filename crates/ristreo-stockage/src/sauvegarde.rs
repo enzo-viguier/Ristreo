@@ -146,6 +146,35 @@ impl Base {
             };
             ecrire(&logos.join(format!("{sha}.{extension}")), octets)?;
         }
+        // Factures fournisseurs reçues, octets tels que reçus (conservation, FACTURE §11).
+        let mut requete = self
+            .conn
+            .prepare("SELECT id, format, octets FROM facture_recue ORDER BY recu_le")?;
+        let recues = requete
+            .query_map([], |r| {
+                Ok((
+                    r.get::<_, String>(0)?,
+                    r.get::<_, String>(1)?,
+                    r.get::<_, Vec<u8>>(2)?,
+                ))
+            })?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        if !recues.is_empty() {
+            let dossier_recues = dossier.join("recues");
+            std::fs::create_dir_all(&dossier_recues)
+                .map_err(|e| erreur_fichier(&dossier_recues, e))?;
+            for (id, format, octets) in &recues {
+                let extension = if octets.starts_with(b"%PDF") {
+                    "pdf"
+                } else if format == "ubl" || octets.starts_with(b"<") {
+                    "xml"
+                } else {
+                    "bin"
+                };
+                ecrire(&dossier_recues.join(format!("{id}.{extension}")), octets)?;
+            }
+        }
+        let ereportings = self.ereportings()?;
         let mut requete = self
             .conn
             .prepare("SELECT donnees FROM client ORDER BY nom")?;
@@ -162,6 +191,7 @@ impl Base {
             "documents_emis": figes,
             "regles": self.regles()?.lignes(),
             "series": self.series()?,
+            "ereporting": ereportings,
         });
         ecrire(
             &dossier.join("donnees.json"),

@@ -34,6 +34,8 @@ pub struct Production {
     pub fige: String,
     pub pdf: Vec<u8>,
     pub xml: Option<Vec<u8>>,
+    /// Dépôt auprès de la plateforme agréée mis en file dans la transaction d'émission (J4).
+    pub depot_pa: bool,
 }
 
 /// Genre stocké : distingue l'avoir (type SQL « facture ») et la nature d'une facture.
@@ -292,7 +294,11 @@ impl Base {
     }
 
     pub fn documents(&self, filtre: &FiltreDocuments) -> Result<Vec<ResumeDocument>> {
-        self.resumes(filtre, 500)
+        let mut resumes = self.resumes(filtre, 500)?;
+        for r in resumes.iter_mut().filter(|r| r.numero.is_some()) {
+            r.pa = self.etat_pa(r.id)?;
+        }
+        Ok(resumes)
     }
 
     fn resumes(&self, filtre: &FiltreDocuments, limite: i64) -> Result<Vec<ResumeDocument>> {
@@ -355,6 +361,7 @@ impl Base {
                         date_validite: validite.as_deref().map(date).transpose()?,
                         total_ttc: decimal(&ttc)?,
                         nature_facture,
+                        pa: None,
                     })
                 },
             )
@@ -522,6 +529,9 @@ impl Base {
                 id.to_string()
             ],
         )?;
+        if production.depot_pa {
+            crate::pa::mettre_en_file(&tx, "depot", Some(id), None, "{}", horodatage)?;
+        }
         tx.commit()?;
         Ok(numero)
     }
@@ -712,7 +722,7 @@ impl Base {
     }
 }
 
-fn decimal(texte: &str) -> Result<Decimal> {
+pub(crate) fn decimal(texte: &str) -> Result<Decimal> {
     texte
         .parse()
         .map_err(|_| Error::Production(format!("montant illisible en base : {texte}")))

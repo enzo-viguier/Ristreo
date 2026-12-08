@@ -136,6 +136,8 @@ pub enum ChoixDoublon {
     Remplacer,
     /// Ajoute une nouvelle fiche.
     Ajouter,
+    /// Complète les champs vides de la fiche existante, sans rien remplacer.
+    Completer,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -143,6 +145,8 @@ pub struct RapportImport {
     pub ajoutes: usize,
     pub remplaces: usize,
     pub ignores: usize,
+    #[serde(default)]
+    pub completes: usize,
 }
 
 fn type_code(t: TypeClient) -> &'static str {
@@ -419,6 +423,12 @@ impl Base {
                         },
                     )?;
                     rapport.remplaces += 1;
+                }
+                ChoixDoublon::Completer => {
+                    let mut fiche = d.existant.clone();
+                    fiche.completer(&d.importe);
+                    crate::inserer_client(&tx, &fiche)?;
+                    rapport.completes += 1;
                 }
                 ChoixDoublon::Ajouter => {
                     crate::inserer_client(

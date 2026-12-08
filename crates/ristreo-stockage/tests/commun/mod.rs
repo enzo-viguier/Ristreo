@@ -100,6 +100,8 @@ pub fn produire(e: Emission<'_>) -> Result<Production, String> {
         fige: serde_json::to_string(&fige).map_err(|e| e.to_string())?,
         pdf: format!("%PDF {}", e.numero).into_bytes(),
         xml: facturation.then(|| format!("<xml>{}</xml>", e.numero).into_bytes()),
+        // Comme l'application : facture ou avoir à un professionnel établi en France.
+        depot_pa: flux(&fige.client, fige.document.type_document) == Flux::FacturationElectronique,
     })
 }
 

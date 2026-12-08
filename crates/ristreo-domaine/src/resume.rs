@@ -24,6 +24,9 @@ pub struct ResumeDocument {
     /// Facture : total TTC des avoirs validés qui la visent.
     #[serde(default)]
     pub avoirs_ttc: Decimal,
+    /// Facture ou avoir : état vis-à-vis de la plateforme agréée (J4).
+    #[serde(default)]
+    pub pa: Option<crate::EtatPa>,
 }
 
 impl ResumeDocument {

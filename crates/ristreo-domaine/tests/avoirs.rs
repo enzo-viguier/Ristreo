@@ -171,6 +171,7 @@ fn f07_statut_calcule_annulee_par_avoir_et_reste_du() {
         total_ttc: d("571"),
         nature_facture: NatureFacture::Normale,
         avoirs_ttc: d("211"),
+        pa: None,
     };
     assert!(!r.annulee_par_avoir());
     assert_eq!(r.reste_du(), d("360"));

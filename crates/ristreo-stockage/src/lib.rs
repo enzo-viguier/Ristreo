@@ -4,6 +4,7 @@
 mod csv_clients;
 mod documents;
 mod journal;
+mod pa;
 mod sauvegarde;
 
 use std::path::Path;
@@ -22,6 +23,10 @@ use ristreo_domaine::{
 pub use csv_clients::{ApercuImport, ChoixDoublon, Doublon, RapportImport, Rejet};
 pub use documents::{Emission, Production};
 pub use journal::{EntreeJournal, Envoi, GenreEnvoi, premiere_relance};
+pub use pa::{
+    DeclarationEnregistree, EnvoiPa, LigneFile, OperationPa, ResumeRecue, StatutHistorise,
+    Tentative,
+};
 pub use ristreo_domaine::{FiltreDocuments, ResumeDocument, Serie};
 pub use sauvegarde::Export;
 
@@ -74,6 +79,8 @@ pub enum Error {
         "cette sauvegarde est plus ancienne que des documents déjà émis : la restaurer les ferait disparaître. Choisissez une sauvegarde plus récente."
     )]
     SauvegardePerime,
+    #[error("plateforme agréée : {0}")]
+    Pa(String),
     #[error("fichier inaccessible : {0}")]
     Fichier(String),
 }
@@ -92,7 +99,7 @@ const UNITES: [(&str, &str); 8] = [
     ("kg", "KGM"),
 ];
 
-pub(crate) const MIGRATIONS: i64 = 9;
+pub(crate) const MIGRATIONS: i64 = 10;
 
 pub struct Base {
     conn: Connection,
@@ -183,6 +190,9 @@ impl Base {
             for regle in lire_lot(LOT_0009)? {
                 inserer_regle(&tx, &regle, "0009-j4")?;
             }
+        }
+        if version < 10 {
+            tx.execute_batch(include_str!("../migrations/0010_j4.sql"))?;
         }
         tx.pragma_update(None, "user_version", MIGRATIONS)?;
         tx.commit()?;

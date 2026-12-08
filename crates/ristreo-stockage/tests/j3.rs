@@ -197,7 +197,9 @@ fn migration_0008_non_destructive_depuis_une_base_j2() {
     let avant = {
         let conn = rusqlite::Connection::open(&chemin).unwrap();
         conn.execute_batch(
-            "DROP TRIGGER document_immuable_j3;
+            "DROP TABLE tentative_pa; DROP TABLE operation_pa; DROP TABLE statut_pa;
+             DROP TABLE encaissement; DROP TABLE ereporting; DROP TABLE facture_recue;
+             DROP TRIGGER document_immuable_j3;
              DROP INDEX journal_document;
              DROP TABLE reglage;
              ALTER TABLE document DROP COLUMN options_retenues;
@@ -501,4 +503,21 @@ fn fac3_relance_preparee_dans_la_messagerie_ne_vaut_pas_mise_en_demeure() {
     base.journaliser_envoi(id, &relance("smtp"), "2026-12-12T10:00:00+01:00")
         .unwrap();
     assert_eq!(base.premiere_relance(id).unwrap(), Some(date(2026, 12, 12)));
+}
+
+#[test]
+fn csv_completer_la_fiche_existante() {
+    let mut base = base(&sas());
+    let existant = base.enregistrer_client(client()).unwrap();
+    let csv = "nom;siren;email\nAutre nom;900000002;nouveau@cafe.example\n";
+    let apercu = base.analyser_import_clients(csv.as_bytes()).unwrap();
+    let rapport = base
+        .importer_clients(&apercu, &[ChoixDoublon::Completer])
+        .unwrap();
+    assert_eq!(rapport.completes, 1);
+    let fiche = base.client(existant.id).unwrap();
+    // Le nom saisi reste ; l'e-mail vide est complété.
+    assert_eq!(fiche.nom, existant.nom);
+    assert_eq!(fiche.email.as_deref(), Some("nouveau@cafe.example"));
+    assert_eq!(base.chercher_clients("").unwrap().len(), 1);
 }
