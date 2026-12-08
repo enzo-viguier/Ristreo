@@ -68,8 +68,15 @@ pub fn ereporting_obligatoire(
     date: NaiveDate,
     regles: &Regles,
 ) -> Result<bool, Error> {
-    let cle = format!("date.ereporting.{}", taille(vendeur));
-    Ok(date >= regles.date(&cle, date)?)
+    Ok(date >= date_ereporting(vendeur, date, regles)?)
+}
+
+fn date_ereporting(
+    vendeur: &Entreprise,
+    date: NaiveDate,
+    regles: &Regles,
+) -> Result<NaiveDate, Error> {
+    regles.date(&format!("date.ereporting.{}", taille(vendeur)), date)
 }
 
 /// Montant encaissé pour un taux de TVA (FACTURE §9.3).
@@ -268,6 +275,9 @@ pub struct EReporting {
     pub manques: Vec<String>,
     /// Vrai avant la date d'obligation (`date.ereporting.*`).
     pub facultatif: bool,
+    /// Date d'obligation de l'e-reporting pour le vendeur.
+    #[serde(default)]
+    pub obligatoire_le: Option<NaiveDate>,
 }
 
 fn ligne(fige: &DocumentFige, date: NaiveDate, montants: Vec<MontantEncaisse>) -> LigneEReporting {
@@ -318,6 +328,7 @@ pub fn ereporting_transactions(
                 .into(),
         ],
         facultatif: !ereporting_obligatoire(vendeur, periode.au, regles)?,
+        obligatoire_le: Some(date_ereporting(vendeur, periode.au, regles)?),
     })
 }
 
@@ -355,6 +366,7 @@ pub fn ereporting_paiements(
         lignes,
         manques,
         facultatif: !ereporting_obligatoire(vendeur, periode.au, regles)?,
+        obligatoire_le: Some(date_ereporting(vendeur, periode.au, regles)?),
     })
 }
 

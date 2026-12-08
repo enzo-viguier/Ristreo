@@ -192,6 +192,8 @@ pub struct EtatEncaissement {
     /// Ventilation proposée, modifiable.
     proposition: Encaissement,
     deja: Vec<Encaissement>,
+    /// TTC moins avoirs et encaissements déjà notés : montant proposé.
+    reste_du: Decimal,
     /// Client particulier : pas d'encaissement enregistré (périmètre v1), « Marquer payée ».
     particulier: bool,
 }
@@ -205,9 +207,18 @@ pub async fn proposer_encaissement(
 ) -> R<EtatEncaissement> {
     let b = base(&etat)?;
     let fige = b.document_fige(id).map_err(texte)?;
+    let deja = b.encaissements(id).map_err(texte)?;
+    let avoirs: Decimal = b
+        .avoirs_de(id)
+        .map_err(texte)?
+        .iter()
+        .map(|a| a.totaux.total_ttc)
+        .sum();
+    let encaisse: Decimal = deja.iter().map(Encaissement::total_ttc).sum();
     Ok(EtatEncaissement {
         proposition: ventiler(&fige, montant, date),
-        deja: b.encaissements(id).map_err(texte)?,
+        reste_du: (fige.totaux.total_ttc - avoirs - encaisse).max(Decimal::ZERO),
+        deja,
         particulier: !fige.client.est_professionnel(),
     })
 }

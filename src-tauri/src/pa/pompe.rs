@@ -343,6 +343,7 @@ mod tests {
                 lignes: Vec::new(),
                 manques: Vec::new(),
                 facultatif: true,
+                obligatoire_le: None,
             };
             b.enregistrer_ereporting(&er, H1).unwrap();
         }

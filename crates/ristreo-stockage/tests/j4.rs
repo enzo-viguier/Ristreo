@@ -287,6 +287,7 @@ fn fac93_ereporting_enregistre_journalise_et_immuable() {
         lignes: Vec::new(),
         manques: vec!["essai".into()],
         facultatif: true,
+        obligatoire_le: None,
     };
     let id = base.enregistrer_ereporting(&declaration, H).unwrap();
     let liste = base.ereportings().unwrap();
