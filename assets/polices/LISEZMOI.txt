@@ -1,0 +1,7 @@
+Polices embarquées (interface et PDF), licence SIL Open Font License 1.1 (OFL.txt de chaque dossier).
+
+Instances statiques TTF (PDF/A exige des polices embarquées ; pas de police variable) :
+- fraunces/ : https://github.com/undercasetype/Fraunces (fonts/ttf, taille optique 9pt), OFL depuis google/fonts ofl/fraunces
+- dm-sans/  : https://github.com/googlefonts/dm-fonts (Sans/fonts/ttf), OFL depuis google/fonts ofl/dmsans
+
+Fichiers non modifiés.
