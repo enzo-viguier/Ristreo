@@ -3,7 +3,7 @@
 use chrono::NaiveDate;
 use serde::{Deserialize, Serialize};
 
-use crate::{Adresse, Ligne, Mention, Totaux, calculer_totaux};
+use crate::{Adresse, Exoneration, Ligne, Mention, Totaux, calculer_totaux};
 
 /// Vendeur ou client (F-10, F-12, F-16, F-30 à F-32).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -15,18 +15,6 @@ pub struct Partie {
     /// Adresse de facturation électronique (BT-34 / BT-49), issue de l'annuaire ; commence par le SIREN.
     pub adresse_electronique: Option<String>,
     pub adresse: Adresse,
-}
-
-/// Motif d'absence de TVA appliqué aux lignes sans taux (FACTURE §5).
-/// Les codes (catégorie EN 16931, code VATEX) et le libellé viennent des règles datées, jamais du code.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct Exoneration {
-    /// Catégorie de TVA EN 16931 (BT-118), par ex. « E » ou « AE ».
-    pub categorie: String,
-    /// Code de motif VATEX (BT-121).
-    pub code_motif: String,
-    /// Libellé du motif (BT-120), identique à la mention imprimée.
-    pub motif: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

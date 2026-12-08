@@ -6,6 +6,8 @@ mod document;
 mod entreprise;
 mod error;
 mod facture;
+mod fige;
+pub mod format;
 mod ligne;
 mod melange;
 mod mentions;
@@ -20,9 +22,10 @@ pub use entreprise::{
     RegimeTva, Taille,
 };
 pub use error::Error;
-pub use facture::{Exoneration, Facture, Partie};
+pub use facture::{Facture, Partie};
+pub use fige::{DocumentFige, Exoneration, exoneration, libelle_taux, montant_ttc, preparer};
 pub use ligne::{CategorieTravaux, GenreLigne, Ligne, Nature};
 pub use melange::Melange;
-pub use mentions::Mention;
+pub use mentions::{Mention, denomination_vendeur, mentions, sans_tva};
 pub use regle::{LOT_INITIAL, Regle, Regles, Source, lire_lot, verifier as verifier_regle};
 pub use totaux::{Remise, TotalTaux, Totaux, calculer_totaux};
