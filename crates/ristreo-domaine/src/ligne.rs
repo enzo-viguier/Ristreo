@@ -57,6 +57,9 @@ pub struct Ligne {
     /// Bien couvert par la garantie légale de conformité (FACTURE §6).
     #[serde(default)]
     pub garantie_conformite: bool,
+    /// Ligne de déduction : numéro de la facture déduite (situation, solde, FACTURE §7).
+    #[serde(default)]
+    pub reference: Option<String>,
 }
 
 impl Ligne {
@@ -91,6 +94,7 @@ impl Ligne {
             remise_pct: None,
             categorie_travaux: article.categorie_travaux,
             garantie_conformite: article.garantie_conformite,
+            reference: None,
         }
     }
 }

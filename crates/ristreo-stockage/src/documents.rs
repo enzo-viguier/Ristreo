@@ -31,7 +31,7 @@ pub struct Production {
 fn type_code(t: TypeDocument) -> &'static str {
     match t {
         TypeDocument::Devis => "devis",
-        TypeDocument::Facture => "facture",
+        TypeDocument::Facture | TypeDocument::Avoir => "facture",
     }
 }
 
@@ -115,6 +115,7 @@ impl LigneBrute {
             remise_pct: self.remise.as_deref().map(dec).transpose()?,
             categorie_travaux: self.categorie.as_deref().map(depuis_code).transpose()?,
             garantie_conformite: self.garantie,
+            reference: None,
         })
     }
 }
@@ -288,6 +289,8 @@ impl Base {
                         total_ttc: ttc.parse().map_err(|_| {
                             Error::Production(format!("montant illisible en base : {ttc}"))
                         })?,
+                        nature_facture: Default::default(),
+                        avoirs_ttc: Default::default(),
                     })
                 },
             )
@@ -377,7 +380,7 @@ impl Base {
             journal::ajouter(&tx, horodatage, "emission", Some(&id.to_string()), &donnees)?;
         let statut = match document.type_document {
             TypeDocument::Devis => Statut::Envoye,
-            TypeDocument::Facture => Statut::Validee,
+            TypeDocument::Facture | TypeDocument::Avoir => Statut::Validee,
         };
         tx.execute(
             "UPDATE document SET numero = ?1, statut = ?2, fige = ?3, pdf = ?4, empreinte = ?5, modifie_le = ?6

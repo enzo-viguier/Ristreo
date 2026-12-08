@@ -48,12 +48,69 @@ fn taux(regles: &Regles, cle: &str, date: chrono::NaiveDate) -> Vec<Decimal> {
         .unwrap_or_default()
 }
 
+/// Contrôles propres à un avoir (FACTURE §7, §16) : même client que la facture d'origine,
+/// mêmes taux, montant au plus égal au reste non encore crédité.
+pub fn controler_avoir(
+    avoir: &Document,
+    origine: &crate::DocumentFige,
+    avoirs_precedents_ttc: Decimal,
+) -> Vec<Anomalie> {
+    let mut a = Liste(Vec::new());
+    let meme_client = avoir.client.as_ref().is_some_and(|c| {
+        (!c.id.is_nil() && c.id == origine.client.id) || c.nom == origine.client.nom
+    });
+    a.si(
+        !meme_client,
+        "FACTURE §7",
+        "L'avoir doit être adressé au client de la facture d'origine.",
+    );
+    let taux_origine: Vec<_> = origine.document.lignes.iter().map(|l| l.taux_tva).collect();
+    for (i, l) in avoir
+        .lignes
+        .iter()
+        .enumerate()
+        .filter(|(_, l)| l.est_article())
+    {
+        a.si(
+            !taux_origine.contains(&l.taux_tva),
+            "FACTURE §16",
+            format!(
+                "Ligne {} : un avoir reprend les taux de la facture d'origine ; ce taux n'y figure pas.",
+                i + 1
+            ),
+        );
+    }
+    let ttc = calculer_totaux(
+        &avoir.lignes,
+        avoir.remise_globale.as_ref(),
+        origine.exoneration.is_some(),
+    )
+    .total_ttc;
+    let reste = origine.totaux.total_ttc - avoirs_precedents_ttc;
+    a.si(
+        ttc > reste,
+        "FACTURE §7",
+        format!(
+            "L'avoir ({}) dépasse ce qui reste à créditer sur la facture {} ({}).",
+            format::euros(ttc),
+            origine.numero().unwrap_or_default(),
+            format::euros(reste)
+        ),
+    );
+    a.si(
+        ttc <= Decimal::ZERO,
+        "FACTURE §7",
+        "L'avoir doit avoir un montant positif.",
+    );
+    a.0
+}
+
 /// Contrôles bloquants du document ; vide : le document peut être émis.
 pub fn controler(entreprise: &Entreprise, document: &Document, regles: &Regles) -> Vec<Anomalie> {
     let mut a = Liste(Vec::new());
     let date = document.date_emission;
     let est_devis = document.type_document == TypeDocument::Devis;
-    let franchise = entreprise.en_franchise_au(date);
+    let franchise = entreprise.en_franchise_au(document.date_regime());
     let sans_tva = sans_tva(entreprise, document);
     let totaux = calculer_totaux(&document.lignes, document.remise_globale.as_ref(), sans_tva);
 
@@ -64,7 +121,7 @@ pub fn controler(entreprise: &Entreprise, document: &Document, regles: &Regles) 
         "Renseignez le nom et l'adresse du siège de l'entreprise (Profil).",
     );
     a.si(
-        entreprise.regime_au(date).is_none(),
+        entreprise.regime_au(document.date_regime()).is_none(),
         "DEVIS §4",
         "Aucun régime de TVA n'est défini à la date du document : complétez l'historique dans le Profil.",
     );
@@ -100,6 +157,28 @@ pub fn controler(entreprise: &Entreprise, document: &Document, regles: &Regles) 
         Err(e) => a.si(true, "regles", e.to_string()),
     }
 
+    if document.type_document.est_facturation() {
+        // Factur-X (EN 16931 BR-E-02, BR-AE-02, BR-IC-02, BR-G-02) : n° de TVA du vendeur.
+        // Franchise sans n° de TVA : pas d'identifiant de substitution vérifié (ADR 0002, `[C]`).
+        let categorie = crate::exoneration(entreprise, document, regles)
+            .ok()
+            .flatten()
+            .map(|e| e.categorie);
+        a.si(
+            categorie.is_some_and(|c| matches!(c.as_str(), "E" | "AE" | "K" | "G"))
+                && vide(&entreprise.num_tva),
+            "BR-E-02",
+            "Facture électronique : renseignez le n° de TVA intracommunautaire de l'entreprise dans le Profil (exigé par la norme EN 16931 pour une facture sans TVA, franchise comprise ; il se demande au service des impôts).",
+        );
+        for message in crate::verifier_deductions(document) {
+            a.si(true, "FACTURE §7", message);
+        }
+    }
+    a.si(
+        document.type_document == TypeDocument::Avoir && document.facture_origine.is_none(),
+        "FACTURE §17",
+        "Un avoir doit référencer la facture d'origine : créez-le depuis la facture à corriger.",
+    );
     // Client.
     let Some(client) = &document.client else {
         a.si(true, "F-30", "Choisissez ou créez un client.");

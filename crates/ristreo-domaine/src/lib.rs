@@ -6,8 +6,10 @@ mod controles;
 mod document;
 mod entreprise;
 mod error;
+mod facturation;
 mod fige;
 pub mod format;
+mod franchise;
 mod ligne;
 mod melange;
 mod mentions;
@@ -17,19 +19,29 @@ mod totaux;
 
 pub use article::{Article, Unite};
 pub use client::{AdresseClient, Client, TypeClient, UsageAdresse};
-pub use controles::{Anomalie, controler};
-pub use document::{Acompte, Document, MotifTva, QualificationAcompte, Statut, TypeDocument};
+pub use controles::{Anomalie, controler, controler_avoir};
+pub use document::{
+    Acompte, Document, MotifTva, NatureFacture, QualificationAcompte, Reference, Statut,
+    TypeDocument,
+};
 pub use entreprise::{
     Adresse, Assurance, ChampPersonnalise, Entreprise, FormeJuridique, Mediateur, PeriodeRegime,
     RegimeTva, Taille,
 };
 pub use error::Error;
+pub use facturation::{
+    BaseTaux, FactureLiee, Part, bases, facturer_acompte, facturer_situation, facturer_solde,
+    verifier_deductions,
+};
 pub use fige::{DocumentFige, Exoneration, exoneration, libelle_taux, montant_ttc, preparer};
+pub use franchise::{
+    CumulAnnuel, EtatSeuil, Jauge, SuiviFranchise, controler_franchise, suivi_franchise,
+};
 pub use ligne::{CategorieTravaux, GenreLigne, Ligne, Nature};
 pub use melange::Melange;
 pub use mentions::{Mention, denomination_vendeur, mentions, sans_tva};
 pub use regle::{
-    LOT_0003, LOT_INITIAL, Regle, Regles, Source, lire_lot, verifier as verifier_regle,
+    LOT_0003, LOT_0004, LOT_INITIAL, Regle, Regles, Source, lire_lot, verifier as verifier_regle,
 };
 pub use resume::{FiltreDocuments, ResumeDocument, Serie};
 pub use totaux::{Remise, TotalTaux, Totaux, calculer_totaux};

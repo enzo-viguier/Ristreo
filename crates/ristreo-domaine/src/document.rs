@@ -13,6 +13,8 @@ pub enum TypeDocument {
     Devis,
     #[default]
     Facture,
+    /// Avoir (FACTURE §7) : montants positifs, lié à une facture validée.
+    Avoir,
 }
 
 impl TypeDocument {
@@ -21,8 +23,37 @@ impl TypeDocument {
         match self {
             Self::Devis => "D",
             Self::Facture => "F",
+            Self::Avoir => "A",
         }
     }
+
+    /// Facture ou avoir : pièce comptable validée, Factur-X, immuable.
+    pub fn est_facturation(self) -> bool {
+        matches!(self, Self::Facture | Self::Avoir)
+    }
+}
+
+/// Nature d'une facture (FACTURE §7).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum NatureFacture {
+    #[default]
+    Normale,
+    Acompte,
+    /// Situation de travaux : avancement cumulé, factures précédentes déduites.
+    Situation,
+    /// Solde : montant total, acomptes et situations déduits.
+    Solde,
+}
+
+/// Référence figée à un autre document : numéro et date la rendent « spécifique et non
+/// équivoque » (FACTURE §7) ; l'identifiant sert aux liens en base.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Reference {
+    pub id: Uuid,
+    pub numero: String,
+    pub date: NaiveDate,
+    pub total_ttc: Decimal,
 }
 
 /// Statuts J1. « Expiré » n'est pas stocké : il se déduit de la date de validité.
@@ -182,6 +213,19 @@ pub struct Document {
     pub devis_origine: Option<Uuid>,
     /// Devis dont celui-ci est une nouvelle version (DEVIS §9).
     pub version_de: Option<Uuid>,
+
+    // J2.
+    #[serde(default)]
+    pub nature_facture: NatureFacture,
+    /// Avoir : facture d'origine (FACTURE §7, §17).
+    #[serde(default)]
+    pub facture_origine: Option<Reference>,
+    /// Situation, solde : factures d'acompte et de situation déduites (FACTURE §7).
+    #[serde(default)]
+    pub factures_deduites: Vec<Reference>,
+    /// Avenant : devis accepté qu'il modifie (DEVIS §9).
+    #[serde(default)]
+    pub avenant_de: Option<Reference>,
 }
 
 impl Document {
@@ -200,6 +244,38 @@ impl Document {
 
     pub fn est_brouillon(&self) -> bool {
         self.statut == Statut::Brouillon
+    }
+
+    /// Date à laquelle s'apprécie le régime de TVA : celle de la facture d'origine pour un
+    /// avoir (mêmes taux que l'origine, FACTURE §16), sinon la date d'émission.
+    pub fn date_regime(&self) -> NaiveDate {
+        match (&self.type_document, &self.facture_origine) {
+            (TypeDocument::Avoir, Some(origine)) => origine.date,
+            _ => self.date_emission,
+        }
+    }
+
+    /// Titre imprimé (F-05).
+    pub fn titre(&self) -> &'static str {
+        match (self.type_document, self.nature_facture) {
+            (TypeDocument::Devis, _) if self.avenant_de.is_some() => "Avenant",
+            (TypeDocument::Devis, _) => "Devis",
+            (TypeDocument::Avoir, _) => "Avoir",
+            (TypeDocument::Facture, NatureFacture::Normale) => "Facture",
+            (TypeDocument::Facture, NatureFacture::Acompte) => "Facture d'acompte",
+            (TypeDocument::Facture, NatureFacture::Situation) => "Facture de situation",
+            (TypeDocument::Facture, NatureFacture::Solde) => "Facture de solde",
+        }
+    }
+
+    /// Référence figée à ce document émis ; `None` pour un brouillon.
+    pub fn reference(&self, total_ttc: Decimal) -> Option<Reference> {
+        Some(Reference {
+            id: self.id,
+            numero: self.numero.clone()?,
+            date: self.date_emission,
+            total_ttc,
+        })
     }
 
     /// Échéance : émission + délai ; « fin de mois » : dernier jour du mois atteint (`[C]`).
@@ -229,6 +305,7 @@ impl Document {
         copie.numero = None;
         copie.statut = Statut::Brouillon;
         copie.version_de = None;
+        copie.avenant_de = None;
         if let Some(validite) = self.date_validite {
             let duree = validite.signed_duration_since(self.date_emission);
             copie.date_validite = aujourdhui.checked_add_signed(duree);
@@ -266,6 +343,39 @@ impl Document {
             devis_origine: Some(self.id),
             ..Document::nouveau(TypeDocument::Facture, aujourdhui, delai_paiement_jours)
         })
+    }
+
+    /// Avoir total d'une facture validée (FACTURE §7) : lignes, client et motif copiés,
+    /// référence figée à l'origine. Avoir partiel : retirer ou réduire des lignes du brouillon.
+    pub fn avoir(&self, origine: Reference, aujourdhui: NaiveDate) -> Result<Document, Error> {
+        if self.type_document != TypeDocument::Facture
+            || !matches!(self.statut, Statut::Validee | Statut::Payee)
+        {
+            return Err(Error::AvoirImpossible);
+        }
+        Ok(Document {
+            client: self.client.clone(),
+            adresse_livraison: self.adresse_livraison.clone(),
+            lignes: self.lignes.clone(),
+            remise_globale: self.remise_globale.clone(),
+            motif_tva: self.motif_tva,
+            facture_origine: Some(origine),
+            ..Document::nouveau(TypeDocument::Avoir, aujourdhui, 0)
+        })
+    }
+
+    /// Avenant à un devis accepté (DEVIS §9) : nouveau devis lié, sans lignes (il décrit
+    /// les modifications), numéroté dans la série des devis. L'original n'est pas modifié.
+    pub fn avenant(&self, origine: Reference, aujourdhui: NaiveDate) -> Result<Document, Error> {
+        if self.type_document != TypeDocument::Devis || self.statut != Statut::Accepte {
+            return Err(Error::DevisNonAccepte);
+        }
+        let mut avenant = self.dupliquer(aujourdhui);
+        avenant.lignes.clear();
+        avenant.acompte = None;
+        avenant.remise_globale = None;
+        avenant.avenant_de = Some(origine);
+        Ok(avenant)
     }
 }
 

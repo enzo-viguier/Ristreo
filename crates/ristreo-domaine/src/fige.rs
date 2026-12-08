@@ -43,6 +43,9 @@ pub struct DocumentFige {
     pub acceptation: Option<String>,
     /// Devis hors établissement : formulaire de rétractation (D-80, D-83).
     pub formulaire_retractation: Option<String>,
+    /// Empreinte SHA-256 du logo imprimé à l'émission (aperçu fidèle d'un document émis).
+    #[serde(default)]
+    pub logo_sha256: Option<String>,
 }
 
 impl DocumentFige {
@@ -58,7 +61,7 @@ pub fn exoneration(
     regles: &Regles,
 ) -> Result<Option<Exoneration>, Error> {
     let date = document.date_emission;
-    let cle = if entreprise.en_franchise_au(date) {
+    let cle = if entreprise.en_franchise_au(document.date_regime()) {
         "franchise"
     } else if let Some(motif) = document.motif_tva {
         motif.cle()
@@ -107,7 +110,7 @@ pub fn preparer(
             None
         };
     Ok(DocumentFige {
-        titre: if est_devis { "Devis" } else { "Facture" }.into(),
+        titre: document.titre().into(),
         vendeur_nom: denomination_vendeur(entreprise, regles, date)?,
         totaux: calculer_totaux(
             &document.lignes,
@@ -116,7 +119,8 @@ pub fn preparer(
         ),
         mentions: mentions(entreprise, &client, &document, regles)?,
         exoneration: exoneration(entreprise, &document, regles)?,
-        date_echeance: (!est_devis).then(|| document.date_echeance()),
+        date_echeance: (document.type_document == TypeDocument::Facture)
+            .then(|| document.date_echeance()),
         prix_ttc: est_devis && particulier && regles.oui("devis.particulier.prix_ttc", date)?,
         acceptation: if est_devis {
             Some(regles.gabarit("libelle.D-60", date, &[])?.0)
@@ -124,6 +128,7 @@ pub fn preparer(
             None
         },
         formulaire_retractation: formulaire,
+        logo_sha256: None,
         vendeur: entreprise.clone(),
         client,
         document,

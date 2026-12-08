@@ -1,0 +1,11 @@
+# Lot 0004 (migration 0004) : facturation électronique, avoirs, acomptes, situations, soldes, avenants, franchise. Ne jamais modifier ce fichier : ajouter un nouveau lot.
+# FACTURE §7 : référence de l'avoir à la facture d'origine ; déduction des acomptes avec numéro et date
+mention.avoir	2000-01-01		V	Avoir sur la facture n° {numero} du {date}
+libelle.deduction	2000-01-01		V	Déduction de la facture n° {numero} du {date}
+libelle.acompte	2000-01-01		C	Acompte de {pourcentage} % sur le devis n° {devis}
+libelle.situation	2000-01-01		C	Situation : avancement cumulé de {pourcentage} % du devis n° {devis}
+# DEVIS §9 : avenant à un devis accepté
+mention.avenant	2000-01-01		C	Avenant au devis n° {numero} du {date}
+# FACTURE §4.1 : suivi de la franchise (alerte à l'approche du seuil de base ; activité mixte)
+franchise.alerte_pourcentage	2000-01-01		C	90
+franchise.mixte.total_sur_seuil_biens	2000-01-01		C	oui

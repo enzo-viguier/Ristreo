@@ -49,7 +49,7 @@ impl Liste<'_> {
 
 /// Le document est-il sans TVA (franchise à la date, exonération ou autoliquidation) ?
 pub fn sans_tva(entreprise: &Entreprise, document: &Document) -> bool {
-    entreprise.en_franchise_au(document.date_emission) || document.motif_tva.is_some()
+    entreprise.en_franchise_au(document.date_regime()) || document.motif_tva.is_some()
 }
 
 /// Dénomination imprimée, suivie de « EI » pour une entreprise individuelle (F-11, D-11).
@@ -87,7 +87,7 @@ pub fn mentions(
     };
     let est_devis = document.type_document == TypeDocument::Devis;
     let particulier = client.type_client == TypeClient::Particulier;
-    let franchise = entreprise.en_franchise_au(date);
+    let franchise = entreprise.en_franchise_au(document.date_regime());
     let totaux = calculer_totaux(
         &document.lignes,
         document.remise_globale.as_ref(),
@@ -145,6 +145,31 @@ pub fn mentions(
         )?;
     }
 
+    // Liens (FACTURE §7, DEVIS §9).
+    if let (TypeDocument::Avoir, Some(origine)) =
+        (document.type_document, &document.facture_origine)
+    {
+        m.ajouter(
+            "FACTURE §7",
+            None,
+            "mention.avoir",
+            &[
+                ("numero", &origine.numero),
+                ("date", &format::date(origine.date)),
+            ],
+        )?;
+    }
+    if let (true, Some(origine)) = (est_devis, &document.avenant_de) {
+        m.ajouter(
+            "DEVIS §9",
+            None,
+            "mention.avenant",
+            &[
+                ("numero", &origine.numero),
+                ("date", &format::date(origine.date)),
+            ],
+        )?;
+    }
     // Document (F-03, F-04, F-33, D-32).
     if let (false, Some(op)) = (est_devis, document.date_operation)
         && op != date

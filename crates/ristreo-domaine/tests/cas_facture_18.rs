@@ -123,3 +123,72 @@ fn particulier_ni_40_euros_ni_siren_client() {
         .is_empty()
     );
 }
+
+#[test]
+fn seuil_majore_depasse_en_cours_d_annee_tva_des_le_depassement() {
+    let jour = date(2026, 10, 15);
+    let deja = CumulAnnuel {
+        biens: rust_decimal::Decimal::ZERO,
+        services: d("40000"),
+    };
+    let doc = facture(jour, pro_fr(), vec![service("2000")]);
+    // En franchise, la facture qui franchit 41 250 € est bloquée : elle doit porter la TVA.
+    let anomalies = controler_franchise(&micro_franchise(), &doc, deja, &regles());
+    assert_eq!(anomalies.len(), 1, "{anomalies:?}");
+    assert!(anomalies[0].message.contains("seuil majoré"));
+    // Régime redevable à compter de ce jour : la même facture porte la TVA et passe.
+    let mut e = micro_franchise();
+    e.regimes_tva.push(PeriodeRegime {
+        regime: RegimeTva::ReelSimplifie,
+        depuis: jour,
+    });
+    assert!(controler_franchise(&e, &doc, deja, &regles()).is_empty());
+    let f = fige(&e, &doc);
+    assert_eq!(f.totaux.total_tva, d("400.00"));
+    assert!(!contient(&f, "293 B"));
+}
+
+#[test]
+fn acompte_30_pourcent_puis_solde_solde_deduit_l_acompte_reference() {
+    let jour = date(2026, 12, 8);
+    let regles = regles();
+    let devis = devis_accepte();
+    let acompte = facturer_acompte(
+        &sas(),
+        &devis,
+        Part::Pourcentage(d("30")),
+        &[],
+        &regles,
+        jour,
+        30,
+    )
+    .unwrap();
+    let acompte = emis(acompte, 40, "F2026-000040", Statut::Validee);
+    let fige_acompte = fige_emis(&sas(), &acompte);
+    let liee = FactureLiee::depuis(&fige_acompte, &[]).unwrap();
+    let solde = facturer_solde(&devis, &[liee], &regles, jour, 30).unwrap();
+    assert!(controler(&sas(), &solde, &regles).is_empty());
+    let f = preparer(&sas(), &solde, &regles, Some("F2026-000041".into())).unwrap();
+    assert_eq!(f.titre, "Facture de solde");
+    // Acompte référencé par numéro et date, déduit par taux.
+    assert_eq!(f.document.factures_deduites[0].numero, "F2026-000040");
+    let deductions: Vec<_> = f
+        .document
+        .lignes
+        .iter()
+        .filter(|l| l.reference.as_deref() == Some("F2026-000040"))
+        .collect();
+    assert_eq!(deductions.len(), 2);
+    assert!(
+        deductions[0]
+            .designation
+            .contains("Déduction de la facture n° F2026-000040 du 08/12/2026")
+    );
+    // Devis 1 500 HT / 1 750 TTC ; acompte 450 HT / 525 TTC ; solde 1 050 HT / 1 225 TTC.
+    assert_eq!(f.totaux.total_ht, d("1050.00"));
+    assert_eq!(f.totaux.total_ttc, d("1225.00"));
+    assert_eq!(
+        fige_acompte.totaux.total_ttc + f.totaux.total_ttc,
+        d("1750.00")
+    );
+}

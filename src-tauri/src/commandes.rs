@@ -434,6 +434,7 @@ mod tests {
                 pays: "FR".into(),
             },
             siret: Some("90000000300011".into()),
+            num_tva: Some("FR74900000003".into()),
             regimes_tva: vec![PeriodeRegime {
                 regime: RegimeTva::Franchise,
                 depuis: NaiveDate::from_ymd_opt(2024, 1, 1).unwrap(),

@@ -34,6 +34,8 @@ pub fn micro_franchise() -> Entreprise {
         adresse_siege: adresse("8 chemin des Oliviers", "30000", "Nîmes", "FR"),
         siren: Some("900000003".into()),
         siret: Some("90000000300011".into()),
+        // Exigé en Factur-X pour une facture sans TVA (BR-E-02, ADR 0002).
+        num_tva: Some("FR74900000003".into()),
         taille: Taille::Micro,
         regimes_tva: vec![PeriodeRegime {
             regime: RegimeTva::Franchise,
@@ -225,4 +227,34 @@ pub fn texte<'a>(f: &'a DocumentFige, id: &str) -> Option<&'a str> {
 
 pub fn contient(f: &DocumentFige, extrait: &str) -> bool {
     f.mentions.iter().any(|m| m.texte.contains(extrait))
+}
+
+/// Document émis : identifiant, numéro et statut posés comme le ferait le stockage.
+pub fn emis(mut doc: Document, id: u128, numero: &str, statut: Statut) -> Document {
+    doc.id = uuid::Uuid::from_u128(id);
+    doc.numero = Some(numero.into());
+    doc.statut = statut;
+    doc
+}
+
+/// Figé d'un document émis (sans contrôle), pour les liens entre documents.
+pub fn fige_emis(e: &Entreprise, doc: &Document) -> DocumentFige {
+    preparer(e, doc, &regles(), doc.numero.clone()).unwrap()
+}
+
+/// Devis accepté de la SAS : 1 000 € HT à 20 % et 500 € HT à 10 %.
+pub fn devis_accepte() -> Document {
+    emis(
+        devis(
+            date(2026, 11, 2),
+            pro_fr(),
+            vec![
+                ligne("Machine espresso", "1", "1000", Some("20"), Nature::Bien),
+                ligne("Formation barista", "1", "500", Some("10"), Nature::Service),
+            ],
+        ),
+        1,
+        "D2026-000004",
+        Statut::Accepte,
+    )
 }

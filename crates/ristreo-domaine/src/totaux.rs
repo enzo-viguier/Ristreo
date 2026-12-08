@@ -40,22 +40,36 @@ pub struct Totaux {
 /// jamais en sommant des TVA de lignes arrondies. La remise globale est ventilée au prorata
 /// des bases. `sans_tva` (franchise, exonération, autoliquidation) : aucun taux appliqué.
 pub fn calculer_totaux(lignes: &[Ligne], remise: Option<&Remise>, sans_tva: bool) -> Totaux {
-    let mut par_taux: Vec<TotalTaux> = Vec::new();
+    // Bases remisables : hors lignes de déduction (une remise ne porte jamais sur un acompte déduit).
+    let mut par_taux: Vec<(TotalTaux, Decimal)> = Vec::new();
     for ligne in lignes.iter().filter(|l| l.est_article()) {
         let taux = if sans_tva { None } else { ligne.taux_tva };
         let montant = ligne.montant_ht();
-        match par_taux.iter_mut().find(|t| t.taux_tva == taux) {
-            Some(t) => t.base_ht += montant,
-            None => par_taux.push(TotalTaux {
-                taux_tva: taux,
-                base_ht: montant,
-                tva: Decimal::ZERO,
-            }),
+        let remisable = if ligne.reference.is_some() {
+            Decimal::ZERO
+        } else {
+            montant
+        };
+        match par_taux.iter_mut().find(|(t, _)| t.taux_tva == taux) {
+            Some((t, r)) => {
+                t.base_ht += montant;
+                *r += remisable;
+            }
+            None => par_taux.push((
+                TotalTaux {
+                    taux_tva: taux,
+                    base_ht: montant,
+                    tva: Decimal::ZERO,
+                },
+                remisable,
+            )),
         }
     }
-    par_taux.sort_by_key(|t| t.taux_tva);
+    par_taux.sort_by_key(|(t, _)| t.taux_tva);
+    let remisables: Vec<Decimal> = par_taux.iter().map(|(_, r)| *r).collect();
+    let mut par_taux: Vec<TotalTaux> = par_taux.into_iter().map(|(t, _)| t).collect();
     let total_lignes_ht: Decimal = par_taux.iter().map(|t| t.base_ht).sum();
-    let parts = ventiler(&par_taux, total_lignes_ht, remise);
+    let parts = ventiler(&remisables, remise);
     for (t, part) in par_taux.iter_mut().zip(&parts) {
         t.base_ht -= part;
         t.tva = t.taux_tva.map_or(Decimal::ZERO, |taux| {
@@ -74,24 +88,25 @@ pub fn calculer_totaux(lignes: &[Ligne], remise: Option<&Remise>, sans_tva: bool
     }
 }
 
-/// Part de la remise globale sur chaque base : au prorata, arrondie ; la dernière base reçoit
-/// le reste pour que la somme des parts égale exactement une remise en montant.
-fn ventiler(par_taux: &[TotalTaux], total: Decimal, remise: Option<&Remise>) -> Vec<Decimal> {
-    let zero = vec![Decimal::ZERO; par_taux.len()];
+/// Part de la remise globale sur chaque base remisable : au prorata, arrondie ; la dernière
+/// base reçoit le reste pour que la somme des parts égale exactement une remise en montant.
+pub(crate) fn ventiler(bases: &[Decimal], remise: Option<&Remise>) -> Vec<Decimal> {
+    let zero = vec![Decimal::ZERO; bases.len()];
+    let total: Decimal = bases.iter().sum();
     if total <= Decimal::ZERO {
         return zero;
     }
     match remise {
         None => zero,
-        Some(Remise::Pourcentage(p)) => par_taux
+        Some(Remise::Pourcentage(p)) => bases
             .iter()
-            .map(|t| arrondir(t.base_ht * *p / Decimal::ONE_HUNDRED))
+            .map(|b| arrondir(*b * *p / Decimal::ONE_HUNDRED))
             .collect(),
         Some(Remise::Montant(m)) => {
             let montant = arrondir((*m).clamp(Decimal::ZERO, total));
-            let mut parts: Vec<Decimal> = par_taux
+            let mut parts: Vec<Decimal> = bases
                 .iter()
-                .map(|t| arrondir(montant * t.base_ht / total))
+                .map(|b| arrondir(montant * *b / total))
                 .collect();
             if parts.pop().is_some() {
                 let deja: Decimal = parts.iter().sum();

@@ -13,8 +13,8 @@ use serde::de::DeserializeOwned;
 use uuid::Uuid;
 
 use ristreo_domaine::{
-    Article, Client, Entreprise, LOT_0003, LOT_INITIAL, Melange, Regle, Regles, Source, Unite,
-    lire_lot, verifier_regle,
+    Article, Client, Entreprise, LOT_0003, LOT_0004, LOT_INITIAL, Melange, Regle, Regles, Source,
+    Unite, lire_lot, verifier_regle,
 };
 
 pub use documents::{Emission, Production};
@@ -78,7 +78,7 @@ const UNITES: [(&str, &str); 8] = [
     ("kg", "KGM"),
 ];
 
-const MIGRATIONS: i64 = 3;
+const MIGRATIONS: i64 = 4;
 
 pub struct Base {
     conn: Connection,
@@ -134,6 +134,12 @@ impl Base {
             // 0003 : seuil F-16 et taux réduits travaux, sortis du code (ajout seul).
             for regle in lire_lot(LOT_0003)? {
                 inserer_regle(&tx, &regle, "0003-seuils")?;
+            }
+        }
+        if version < 4 {
+            // 0004 : règles du J2 (avoirs, acomptes, situations, soldes, avenants, franchise).
+            for regle in lire_lot(LOT_0004)? {
+                inserer_regle(&tx, &regle, "0004-j2")?;
             }
         }
         tx.pragma_update(None, "user_version", MIGRATIONS)?;

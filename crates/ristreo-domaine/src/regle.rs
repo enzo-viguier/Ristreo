@@ -32,6 +32,9 @@ pub const LOT_INITIAL: &str = include_str!("../regles/0002-initiales.tsv");
 /// Seuil d'omission du n° de TVA (F-16) et taux réduits travaux (garde-fou DEVIS §5) : migration 0003.
 pub const LOT_0003: &str = include_str!("../regles/0003-seuils.tsv");
 
+/// Avoirs, acomptes, situations, soldes, avenants, suivi de la franchise : migration 0004.
+pub const LOT_0004: &str = include_str!("../regles/0004-j2.tsv");
+
 /// Variables admises par gabarit ; toute autre clé n'en admet aucune.
 const VARIABLES: &[(&str, &[&str])] = &[
     ("mention.F-12.siret", &["numero"]),
@@ -62,6 +65,11 @@ const VARIABLES: &[(&str, &[&str])] = &[
     ("mention.batiment.deplacement", &["texte"]),
     ("mention.D-70", &["texte"]),
     ("formulaire.D-80", &["vendeur", "adresse", "numero"]),
+    ("mention.avoir", &["numero", "date"]),
+    ("libelle.deduction", &["numero", "date"]),
+    ("libelle.acompte", &["pourcentage", "devis"]),
+    ("libelle.situation", &["pourcentage", "devis"]),
+    ("mention.avenant", &["numero", "date"]),
 ];
 
 /// Ensemble des règles, dans l'ordre d'ajout.
@@ -80,6 +88,7 @@ impl Regles {
     pub fn initiales() -> Result<Self, Error> {
         let mut lignes = lire_lot(LOT_INITIAL)?;
         lignes.extend(lire_lot(LOT_0003)?);
+        lignes.extend(lire_lot(LOT_0004)?);
         Ok(Regles::new(lignes))
     }
 
@@ -274,7 +283,8 @@ mod tests {
     fn lot_initial_lisible() {
         let regles = Regles::initiales().unwrap();
         assert_eq!(lire_lot(LOT_INITIAL).unwrap().len(), 79);
-        assert_eq!(regles.lignes().len(), 81);
+        assert_eq!(lire_lot(LOT_0004).unwrap().len(), 7);
+        assert_eq!(regles.lignes().len(), 88);
     }
 
     #[test]

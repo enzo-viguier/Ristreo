@@ -295,3 +295,19 @@ fn d10_acompte_ou_arrhes_qualifie() {
     });
     assert!(bloque(&sas(), &doc, "D-52"));
 }
+
+#[test]
+fn br_e_02_franchise_sans_numero_de_tva_bloque_la_facture_electronique() {
+    let mut e = micro_franchise();
+    e.num_tva = None;
+    let doc = facture(date(2026, 12, 8), pro_fr(), vec![service("100")]);
+    let anomalies = controler(&e, &doc, &regles());
+    assert!(anomalies.iter().any(|a| a.id == "BR-E-02"), "{anomalies:?}");
+    // Le devis n'est pas une facture électronique : non concerné.
+    let devis = devis(date(2026, 12, 8), particulier(), vec![service("100")]);
+    assert!(
+        !controler(&e, &devis, &regles())
+            .iter()
+            .any(|a| a.id == "BR-E-02")
+    );
+}

@@ -20,6 +20,10 @@ pub enum Error {
     DevisNonAccepte,
     #[error("seul un devis envoyé ou accepté peut recevoir une nouvelle version")]
     VersionImpossible,
+    #[error("seule une facture validée peut recevoir un avoir")]
+    AvoirImpossible,
+    #[error("{0}")]
+    Facturation(String),
     #[error("le document n'a pas de client : choisissez-en un avant de continuer")]
     ClientManquant,
 }
