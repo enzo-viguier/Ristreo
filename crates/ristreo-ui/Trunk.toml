@@ -5,3 +5,8 @@ dist = "dist"
 [serve]
 port = 1430
 open = false
+
+# Ne surveiller que les sources : la surveillance récursive par défaut inclut dist/
+# et épuise vite la limite inotify du système (fs.inotify.max_user_watches).
+[watch]
+watch = ["src", "index.html", "style.css", "../ristreo-domaine/src"]

@@ -56,3 +56,9 @@ Points sur lesquels le J0 a dû choisir seul ou s'écarter de `J0.md`. Pour chac
 | Polices | TTF statiques des dépôts amont (Google Fonts ne publie que des polices variables) | Rien |
 | `beforeDevCommand` | `trunk serve --config crates/ristreo-ui/Trunk.toml` (la forme `{ script, cwd }` échouait) | Rien |
 | Paquets | `.deb` vérifié ; AppImage et RPM non essayés ; macOS et Windows non testés | Tester sur d'autres OS si possible |
+
+## 9. Limite de surveillance de fichiers (inotify)
+
+- **Constat** : `cargo tauri dev` échouait avec `OS file watch limit reached`. Sur ta machine, `fs.inotify.max_user_watches` vaut 65 536 et est presque épuisé : Claude Desktop en utilise environ 44 000, le `fsnotifier` de WebStorm environ 18 500.
+- **Fait** : `crates/ristreo-ui/Trunk.toml` ne surveille plus que `src`, `index.html`, `style.css` et `../ristreo-domaine/src`, au lieu de tout le dossier (dont `dist/`).
+- **À faire, si l'erreur revient** (hors projet, `sudo`) : `echo fs.inotify.max_user_watches=524288 | sudo tee /etc/sysctl.d/60-inotify.conf && sudo sysctl --system`.
