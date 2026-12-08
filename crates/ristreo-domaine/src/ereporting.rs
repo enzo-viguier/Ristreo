@@ -210,7 +210,8 @@ pub fn ventiler(fige: &DocumentFige, montant_ttc: Decimal, date: NaiveDate) -> E
             let ttc = if i + 1 == n || total.is_zero() {
                 reste
             } else {
-                arrondir(montant_ttc * (p.base_ht + p.tva) / total)
+                // Borné au reste : le dernier taux ne devient jamais négatif après les arrondis.
+                arrondir(montant_ttc * (p.base_ht + p.tva) / total).min(reste)
             };
             reste -= ttc;
             let tva = p.taux_tva.map_or(Decimal::ZERO, |t| {

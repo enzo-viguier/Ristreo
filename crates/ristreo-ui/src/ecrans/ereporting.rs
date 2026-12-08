@@ -392,7 +392,10 @@ pub fn Ereporting() -> impl IntoView {
                                     <td>{format!("du {} au {}", date_fr(x.declaration.periode.du), date_fr(x.declaration.periode.au))}</td>
                                     <td class="num">{x.declaration.lignes.len()}</td>
                                     <td>{jour(&x.cree_le)}</td>
-                                    <td>{texte_file(&x.etat)}{match &x.etat { EtatFile::EnEchec { message, .. } => format!(" : {message}"), _ => String::new() }}</td>
+                                    <td>{texte_file(&x.etat)}{match &x.etat { EtatFile::EnEchec { message, .. } => format!(" : {message}"), _ => String::new() }}
+                                        {(matches!(x.etat, EtatFile::EnEchec { definitif: true, .. })).then_some(x.operation_id).flatten().map(|op| view! {
+                                            " " <button class="lien" on:click=move |_| rejouer(c, Some(op), "Transmission relancée")>"Rejouer"</button>
+                                        })}</td>
                                 </tr>
                             }).collect_view()}
                         </tbody>

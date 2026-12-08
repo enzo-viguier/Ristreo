@@ -77,6 +77,8 @@ pub struct DeclarationEnregistree {
     pub declaration: EReporting,
     pub cree_le: String,
     pub etat: EtatFile,
+    /// Dernière opération de transmission, pour la rejouer.
+    pub operation_id: Option<Uuid>,
 }
 
 fn uuid(texte: &str) -> Result<Uuid> {
@@ -825,7 +827,9 @@ impl Base {
     pub fn ereportings(&self) -> Result<Vec<DeclarationEnregistree>> {
         let mut requete = self.conn.prepare(
             "SELECT e.id, e.donnees, e.cree_le, o.id FROM ereporting e
-             LEFT JOIN operation_pa o ON o.ereporting_id = e.id ORDER BY e.cree_le DESC",
+             LEFT JOIN operation_pa o ON o.id = (SELECT n.id FROM operation_pa n
+                 WHERE n.ereporting_id = e.id ORDER BY n.rowid DESC LIMIT 1)
+             ORDER BY e.cree_le DESC",
         )?;
         let lignes = requete
             .query_map([], |r| {
@@ -840,8 +844,8 @@ impl Base {
         lignes
             .into_iter()
             .map(|(id, d, cree_le, op)| {
-                let t = match op {
-                    Some(op) => tentatives(&self.conn, &op)?,
+                let t = match &op {
+                    Some(op) => tentatives(&self.conn, op)?,
                     None => Vec::new(),
                 };
                 Ok(DeclarationEnregistree {
@@ -849,6 +853,7 @@ impl Base {
                     declaration: serde_json::from_str(&d)?,
                     cree_le,
                     etat: etat(&t),
+                    operation_id: op.as_deref().map(uuid).transpose()?,
                 })
             })
             .collect()

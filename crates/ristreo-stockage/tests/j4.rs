@@ -703,3 +703,25 @@ fn operation_illisible_notee_en_echec_sans_bloquer_la_file() {
         }
     )));
 }
+
+#[test]
+fn declaration_rejouee_listee_une_fois_avec_sa_derniere_operation() {
+    let mut base = base(&sas());
+    let declaration = EReporting {
+        genre: GenreEReporting::Transactions,
+        periode: periode_calendaire(date(2026, 11, 8), 1),
+        lignes: Vec::new(),
+        manques: Vec::new(),
+        facultatif: true,
+        obligatoire_le: None,
+    };
+    base.enregistrer_ereporting(&declaration, H).unwrap();
+    let op = base.ereportings().unwrap()[0].operation_id.unwrap();
+    base.noter_tentative(op, &Tentative::EchecDefinitif("refus".into()), "simulee", H)
+        .unwrap();
+    let nouvelle = base.rejouer_operation(op, H).unwrap();
+    let liste = base.ereportings().unwrap();
+    assert_eq!(liste.len(), 1);
+    assert_eq!(liste[0].operation_id, Some(nouvelle));
+    assert_eq!(liste[0].etat, EtatFile::EnAttente);
+}

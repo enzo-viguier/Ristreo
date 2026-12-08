@@ -68,6 +68,8 @@ pub struct DeclarationEnregistree {
     pub declaration: EReporting,
     pub cree_le: String,
     pub etat: EtatFile,
+    #[serde(default)]
+    pub operation_id: Option<Uuid>,
 }
 
 /// Libellé d'un statut d'après les règles ; code absent de la liste : `brut`, sinon la clé du code.
