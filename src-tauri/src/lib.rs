@@ -4,8 +4,8 @@ mod commandes;
 mod email;
 mod envoi;
 mod facturation;
-#[allow(dead_code)] // branchée par la pompe d'envoi (tâche 5 du J4)
 mod pa;
+mod plateforme;
 mod recherche;
 mod sauvegarde;
 
@@ -17,6 +17,8 @@ use tauri::Manager;
 /// Base unique ; le verrou n'est tenu que le temps des lectures et écritures.
 pub struct Etat {
     pub base: Mutex<Base>,
+    /// Transmission à la plateforme agréée, hors des fils de l'interface (J4).
+    pub pompe: pa::pompe::Pompe,
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -55,6 +57,15 @@ pub fn run() -> tauri::Result<()> {
             }
             app.manage(Etat {
                 base: Mutex::new(base),
+                pompe: pa::pompe::Pompe::default(),
+            });
+            // Réveil au démarrage puis périodique de la pompe (reprise après coupure).
+            let handle = app.handle().clone();
+            std::thread::spawn(move || {
+                loop {
+                    pa::pompe::reveiller(&handle, false);
+                    std::thread::sleep(pa::pompe::PERIODE);
+                }
             });
             Ok(())
         })
@@ -116,6 +127,26 @@ pub fn run() -> tauri::Result<()> {
             envoi::exporter_clients,
             envoi::analyser_import_clients,
             envoi::importer_clients,
+            plateforme::config_pa,
+            plateforme::enregistrer_pa,
+            plateforme::oublier_pa,
+            plateforme::tester_pa,
+            plateforme::annuaire,
+            plateforme::file_pa,
+            plateforme::rejouer_pa,
+            plateforme::actualiser_pa,
+            plateforme::historique_pa,
+            plateforme::proposer_encaissement,
+            plateforme::encaisser,
+            plateforme::factures_recues,
+            plateforme::historique_recue,
+            plateforme::ouvrir_facture_recue,
+            plateforme::repondre_facture_recue,
+            plateforme::periode_ereporting,
+            plateforme::ereporting,
+            plateforme::transmettre_ereporting,
+            plateforme::ereportings,
+            plateforme::regles_a_renouveler_bientot,
         ])
         .run(tauri::generate_context!())
 }

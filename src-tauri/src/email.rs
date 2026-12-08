@@ -13,7 +13,7 @@ use ristreo_domaine::{ConfigSmtp, Courriel, Securite};
 use crate::commandes::R;
 
 /// Service du trousseau : identifiant de l'application.
-const SERVICE: &str = "fr.ristreo.desktop";
+pub(crate) const SERVICE: &str = "fr.ristreo.desktop";
 /// Au-delà, le lien `mailto:` est refusé par certaines messageries (Windows).
 const MAILTO_MAX: usize = 1800;
 const DELAI: Duration = Duration::from_secs(30);

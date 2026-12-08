@@ -101,3 +101,35 @@ fn f03_date_d_operation_ecrite_en_bt72() {
     );
     assert!(!xml.contains("ActualDeliverySupplyChainEvent"));
 }
+
+/// J4 : facture fournisseur reçue, lue pour l'affichage (FACTURE §9.4).
+#[test]
+fn facture_recue_facturx_lue_et_illisible_conservee_sans_donnees() {
+    use ristreo_documents::lire_facture_recue;
+    use ristreo_domaine::FormatFacture;
+    let fige =
+        donnees::figer(&donnees::sas(), &donnees::facture_sas_b2b(), "F2026-000042").unwrap();
+    let pdf = ristreo_documents::generer_facturx(&fige, None).unwrap();
+    let (format, lues) = lire_facture_recue(&pdf);
+    assert_eq!(format, FormatFacture::FacturX);
+    let lues = lues.unwrap();
+    assert_eq!(lues.numero, "F2026-000042");
+    assert_eq!(
+        lues.fournisseur_siren.as_deref(),
+        fige.vendeur.siren.as_deref()
+    );
+    assert_eq!(lues.total_ttc, Some(fige.totaux.total_ttc));
+    assert_eq!(lues.total_ht, Some(fige.totaux.total_ht));
+    assert!(lues.date.is_some() && lues.echeance.is_some());
+    // XML CII seul.
+    let xml = ristreo_documents::generer_cii(&fige).unwrap();
+    assert_eq!(lire_facture_recue(&xml).0, FormatFacture::Cii);
+    assert_eq!(lire_facture_recue(&xml).1.unwrap().numero, "F2026-000042");
+    // PDF sans XML joint : format reconnu, données illisibles.
+    let simple = ristreo_documents::rendre_pdf(&fige, None, None).unwrap();
+    assert_eq!(lire_facture_recue(&simple).1, None);
+    // Fichier quelconque ou trop grand : non lu, sans panique.
+    assert_eq!(lire_facture_recue(b"bonjour"), (FormatFacture::Autre, None));
+    let enorme = vec![b'%'; 21 * 1024 * 1024];
+    assert_eq!(lire_facture_recue(&enorme).1, None);
+}

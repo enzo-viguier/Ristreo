@@ -7,8 +7,9 @@ use std::sync::MutexGuard;
 
 use chrono::{Days, Local, NaiveDate};
 use ristreo_domaine::{
-    Anomalie, Article, Client, Document, DocumentFige, Entreprise, Melange, Regle, Statut,
-    TypeDocument, Unite, controler, controler_avoir, controler_franchise, preparer,
+    Anomalie, Article, Client, Document, DocumentFige, Entreprise, Flux, Melange, Regle, Statut,
+    TypeDocument, Unite, controler, controler_avoir, controler_franchise, depot_obligatoire, flux,
+    preparer,
 };
 use ristreo_stockage::{Base, Emission, FiltreDocuments, Production, ResumeDocument, Serie};
 use serde::Serialize;
@@ -57,7 +58,8 @@ pub fn nouveau(base: &Base, type_document: TypeDocument, jour: NaiveDate) -> R<D
 
 /// Production à l'émission : contrôles bloquants refaits dans la transaction (document,
 /// franchise, avoir), figement, puis Factur-X (facture, avoir) ou PDF/A-3b (devis).
-pub fn produire(e: Emission<'_>) -> R<Production> {
+/// `pa_configuree` : une plateforme agréée est choisie (dépôt avant même l'obligation).
+pub fn produire(e: Emission<'_>, pa_configuree: bool) -> R<Production> {
     let mut anomalies = controler(e.entreprise, e.document, e.regles);
     anomalies.extend(controler_franchise(
         e.entreprise,
@@ -88,11 +90,18 @@ pub fn produire(e: Emission<'_>) -> R<Production> {
             None,
         )
     };
+    // FACTURE §9.1 et §9.2 : facture B2B française, déposée à l'obligation ou dès qu'une PA
+    // est choisie. Sans PA avant l'échéance, rien n'est mis en file : configurer une PA plus
+    // tard ne redépose pas des factures déjà envoyées autrement.
+    let depot_pa = flux(&fige.client, fige.document.type_document) == Flux::FacturationElectronique
+        && (pa_configuree
+            || depot_obligatoire(e.entreprise, e.document.date_emission, e.regles)
+                .map_err(texte)?);
     Ok(Production {
         fige: serde_json::to_string(&fige).map_err(texte)?,
         pdf,
         xml,
-        depot_pa: false,
+        depot_pa,
     })
 }
 
@@ -112,7 +121,9 @@ pub fn emettre_document(base: &mut Base, id: Uuid, jour: NaiveDate) -> R<String>
         base.enregistrer_brouillon(doc, &horodatage())
             .map_err(texte)?;
     }
-    base.emettre(id, &horodatage(), produire).map_err(texte)
+    let pa_configuree = crate::pa::config(base)?.configuree();
+    base.emettre(id, &horodatage(), |e| produire(e, pa_configuree))
+        .map_err(texte)
 }
 
 /// Ce qu'il faut pour afficher un aperçu : soit le figé d'un document émis, soit un brouillon à préparer.
@@ -353,13 +364,18 @@ pub async fn apercu(
 #[tauri::command]
 pub async fn emettre(app: tauri::AppHandle, id: Uuid) -> R<String> {
     // Le rendu du PDF a lieu dans la transaction : hors du fil asynchrone, pour ne pas le bloquer.
-    tauri::async_runtime::spawn_blocking(move || {
-        let etat = app.state::<Etat>();
+    let app2 = app.clone();
+    let numero = tauri::async_runtime::spawn_blocking(move || {
+        let etat = app2.state::<Etat>();
         let mut base = base(&etat)?;
         emettre_document(&mut base, id, aujourdhui())
     })
     .await
-    .map_err(texte)?
+    .map_err(texte)?;
+    if numero.is_ok() {
+        crate::pa::pompe::reveiller(&app, false);
+    }
+    numero
 }
 
 #[tauri::command]

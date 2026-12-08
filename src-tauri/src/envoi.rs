@@ -145,6 +145,8 @@ pub struct PreparationEnvoi {
     alerte: Option<String>,
     smtp: bool,
     penalites: Option<Penalites>,
+    /// Facture déposée ou à déposer auprès de la plateforme agréée : l'e-mail n'en est qu'une copie.
+    pa: Option<ristreo_domaine::EtatPa>,
 }
 
 fn alerte_b2b(base: &Base, fige: &DocumentFige, jour: NaiveDate) -> R<Option<String>> {
@@ -210,6 +212,7 @@ pub async fn preparer_envoi(etat: State<'_, Etat>, id: Uuid, relance: bool) -> R
             .map_err(texte)?
             .is_some(),
         penalites: p,
+        pa: base.etat_pa(id).map_err(texte)?,
     })
 }
 
