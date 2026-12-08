@@ -10,6 +10,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     for (nom, facture) in factures::toutes() {
         let xml = ristreo_documents::generer_cii(&facture)?;
         std::fs::write(dossier.join(format!("{nom}.xml")), &xml)?;
+        let pdf = ristreo_documents::generer_facturx(&facture)?;
+        std::fs::write(dossier.join(format!("{nom}.pdf")), pdf)?;
     }
     Ok(())
 }
