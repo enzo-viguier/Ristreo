@@ -36,5 +36,7 @@ pub enum Error {
     #[error("{0}")]
     Options(String),
     #[error("{0}")]
+    Theme(String),
+    #[error("{0}")]
     Configuration(String),
 }

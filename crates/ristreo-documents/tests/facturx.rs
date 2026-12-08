@@ -80,3 +80,24 @@ fn xmp_facturx_present() {
         assert!(texte.contains(attendu), "absent du PDF : {attendu}");
     }
 }
+
+#[test]
+fn f03_date_d_operation_ecrite_en_bt72() {
+    let mut document = donnees::facture_sas_b2b();
+    let fige = donnees::figer(&donnees::sas(), &document, "F2026-000001").unwrap();
+    let xml = String::from_utf8(ristreo_documents::generer_cii(&fige).unwrap()).unwrap();
+    assert!(
+        xml.contains("ActualDeliverySupplyChainEvent")
+            && xml.contains("<udt:DateTimeString format=\"102\">20261128</udt:DateTimeString>"),
+        "{xml}"
+    );
+    // Sans date d'opération : élément de livraison vide (aucune date déduite).
+    document.date_operation = None;
+    let fige = donnees::figer(&donnees::sas(), &document, "F2026-000001").unwrap();
+    let xml = String::from_utf8(ristreo_documents::generer_cii(&fige).unwrap()).unwrap();
+    assert!(
+        xml.contains("<ram:ApplicableHeaderTradeDelivery/>"),
+        "{xml}"
+    );
+    assert!(!xml.contains("ActualDeliverySupplyChainEvent"));
+}

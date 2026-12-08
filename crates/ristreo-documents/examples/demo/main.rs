@@ -20,5 +20,21 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         };
         std::fs::write(dossier.join(format!("{nom}.pdf")), pdf)?;
     }
+    // Un exemplaire par thème : facture Factur-X et devis avec une ligne optionnelle.
+    for (theme, _) in ristreo_domaine::THEMES {
+        let mut entreprise = donnees::sas();
+        entreprise.theme.nom = (*theme).into();
+        let fige = donnees::figer(&entreprise, &donnees::facture_sas_b2b(), "F2026-000101")?;
+        let pdf = ristreo_documents::generer_facturx(&fige, None)?;
+        std::fs::write(dossier.join(format!("theme-{theme}.pdf")), pdf)?;
+        let mut devis = donnees::devis_sas_b2b();
+        let mut option = devis.lignes[0].clone();
+        option.designation = "Option : extension de garantie".into();
+        option.optionnelle = true;
+        devis.lignes.push(option);
+        let fige = donnees::figer(&entreprise, &devis, "D2026-000101")?;
+        let pdf = ristreo_documents::rendre_pdf(&fige, None, None)?;
+        std::fs::write(dossier.join(format!("devis-theme-{theme}.pdf")), pdf)?;
+    }
     Ok(())
 }

@@ -17,6 +17,7 @@ mod mentions;
 mod regle;
 mod relance;
 mod resume;
+mod theme;
 mod totaux;
 
 pub use article::{Article, Unite};
@@ -52,4 +53,7 @@ pub use relance::{
     courriel_relance, est_echue, penalites,
 };
 pub use resume::{FiltreDocuments, ResumeDocument, Serie};
+pub use theme::{
+    CONTRASTE_MIN, Colonnes, Police, PositionLogo, ReglagesTheme, THEMES, contraste, couleur,
+};
 pub use totaux::{Remise, TotalTaux, Totaux, calculer_totaux};

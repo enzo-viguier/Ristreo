@@ -50,6 +50,9 @@ pub struct DocumentFige {
     /// Devis : sous-total des lignes optionnelles, hors du total (J3, présentation `[C]`).
     #[serde(default)]
     pub totaux_options: Option<Totaux>,
+    /// Intitulé du bloc des options (règle `libelle.options`), présent avec `totaux_options`.
+    #[serde(default)]
+    pub libelle_options: Option<String>,
 }
 
 impl DocumentFige {
@@ -134,6 +137,10 @@ pub fn preparer(
         formulaire_retractation: formulaire,
         logo_sha256: None,
         totaux_options: totaux_options(entreprise, &document),
+        libelle_options: match totaux_options(entreprise, &document) {
+            Some(_) => Some(regles.valeur("libelle.options", date)?.to_string()),
+            None => None,
+        },
         vendeur: entreprise.clone(),
         client,
         document,

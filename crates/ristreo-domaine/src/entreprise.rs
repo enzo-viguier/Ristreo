@@ -168,6 +168,9 @@ pub struct Entreprise {
     pub frais_deplacement: Option<String>,
     #[serde(default)]
     pub champs_personnalises: Vec<ChampPersonnalise>,
+    /// Thème des documents (ADR 0003), figé avec le vendeur à l'émission.
+    #[serde(default)]
+    pub theme: crate::ReglagesTheme,
 }
 
 impl Entreprise {

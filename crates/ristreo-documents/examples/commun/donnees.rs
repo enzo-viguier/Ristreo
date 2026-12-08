@@ -176,7 +176,7 @@ fn document(type_document: TypeDocument, client: Client, lignes: Vec<Ligne>) -> 
 
 /// SAS redevable, client professionnel, deux taux.
 pub fn facture_sas_b2b() -> Document {
-    document(
+    let mut doc = document(
         TypeDocument::Facture,
         cafe_lumiere(),
         vec![
@@ -211,7 +211,10 @@ pub fn facture_sas_b2b() -> Document {
                 )
             },
         ],
-    )
+    );
+    // Livraison ou fin de prestation : BT-72 (FACTURE F-03).
+    doc.date_operation = Some(NaiveDate::from_ymd_opt(2026, 11, 28).unwrap_or_default());
+    doc
 }
 
 /// Micro-entreprise en franchise en base.
@@ -256,7 +259,7 @@ pub fn facture_particulier() -> Document {
         Nature::Bien,
     );
     moulin.garantie_conformite = true;
-    document(
+    let mut doc = document(
         TypeDocument::Facture,
         particulier(),
         vec![
@@ -271,7 +274,10 @@ pub fn facture_particulier() -> Document {
                 Nature::Bien,
             ),
         ],
-    )
+    );
+    // Livraison ou fin de prestation : BT-72 (FACTURE F-03).
+    doc.date_operation = Some(NaiveDate::from_ymd_opt(2026, 11, 27).unwrap_or_default());
+    doc
 }
 
 /// Sous-traitant BTP redevable : autoliquidation.
@@ -308,6 +314,7 @@ pub fn facture_btp_autoliquidation() -> Document {
     );
     doc.motif_tva = Some(MotifTva::AutoliquidationBtp);
     doc.bon_commande = Some("BC-2026-118".into());
+    doc.date_operation = Some(NaiveDate::from_ymd_opt(2026, 11, 25).unwrap_or_default());
     doc
 }
 

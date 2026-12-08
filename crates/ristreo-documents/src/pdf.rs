@@ -5,8 +5,8 @@ use std::sync::LazyLock;
 
 use chrono::Datelike;
 use ristreo_domaine::{
-    CategorieTravaux, DocumentFige, GenreLigne, TypeClient, TypeDocument, format, libelle_taux,
-    montant_ttc,
+    CategorieTravaux, DocumentFige, GenreLigne, THEMES, TypeClient, TypeDocument, format,
+    libelle_taux, montant_ttc,
 };
 use serde_json::{Value, json};
 use typst::foundations::{Bytes, Dict, IntoValue};
@@ -16,7 +16,18 @@ use typst_pdf::{PdfOptions, PdfStandard, PdfStandards};
 
 use crate::Error;
 
-const GABARIT_SOBRE: &str = include_str!("../modeles/sobre.typ");
+/// Gabarits : la mise en page commune et un fichier de style par thème (ADR 0003).
+const GABARITS: [(&str, &str); 9] = [
+    ("commun.typ", include_str!("../modeles/commun.typ")),
+    ("sobre.typ", include_str!("../modeles/sobre.typ")),
+    ("moderne.typ", include_str!("../modeles/moderne.typ")),
+    ("artisan.typ", include_str!("../modeles/artisan.typ")),
+    ("creatif.typ", include_str!("../modeles/creatif.typ")),
+    ("compact.typ", include_str!("../modeles/compact.typ")),
+    ("elegant.typ", include_str!("../modeles/elegant.typ")),
+    ("classique.typ", include_str!("../modeles/classique.typ")),
+    ("contraste.typ", include_str!("../modeles/contraste.typ")),
+];
 const POLICES: [&[u8]; 8] = [
     include_bytes!("../../../assets/polices/dm-sans/DMSans-Regular.ttf"),
     include_bytes!("../../../assets/polices/dm-sans/DMSans-Medium.ttf"),
@@ -28,12 +39,22 @@ const POLICES: [&[u8]; 8] = [
     include_bytes!("../../../assets/polices/fraunces/Fraunces9pt-Italic.ttf"),
 ];
 
-static MOTEUR: LazyLock<TypstEngine<typst_as_lib::TypstTemplateMainFile>> = LazyLock::new(|| {
+static MOTEUR: LazyLock<TypstEngine> = LazyLock::new(|| {
     TypstEngine::builder()
-        .main_file(GABARIT_SOBRE)
+        .with_static_source_file_resolver(GABARITS)
         .fonts(POLICES)
         .build()
 });
+
+/// Fichier du thème figé avec le vendeur ; « sobre » si le nom est inconnu (document ancien).
+fn gabarit(fige: &DocumentFige) -> String {
+    let nom = fige.vendeur.theme.nom.as_str();
+    if THEMES.iter().any(|(id, _)| *id == nom) {
+        format!("{nom}.typ")
+    } else {
+        "sobre.typ".into()
+    }
+}
 
 /// Logo accepté : PNG ou JPEG seulement (un SVG fourni par l'utilisateur pourrait contenir du script).
 pub fn verifier_logo(logo: &[u8]) -> Result<(), Error> {
@@ -62,7 +83,7 @@ fn compiler(
         entrees.insert("xml".into(), xml.into_value());
     }
     MOTEUR
-        .compile_with_input(entrees)
+        .compile_with_input(gabarit(fige).as_str(), entrees)
         .output
         .map_err(|e| Error::Typst(e.to_string()))
 }
@@ -110,13 +131,14 @@ fn donnees(f: &DocumentFige) -> Value {
         .lignes
         .iter()
         .map(|l| match l.genre {
-            GenreLigne::Section => json!({ "genre": "section", "designation": l.designation }),
-            GenreLigne::Texte => json!({ "genre": "texte", "designation": l.designation }),
+            GenreLigne::Section => json!({ "genre": "section", "optionnelle": l.optionnelle, "designation": l.designation }),
+            GenreLigne::Texte => json!({ "genre": "texte", "optionnelle": l.optionnelle, "designation": l.designation }),
             GenreLigne::Article => {
                 let taux = if avec_tva { l.taux_tva } else { None };
                 let montant = l.montant_ht();
                 json!({
                     "genre": "article",
+                    "optionnelle": l.optionnelle,
                     "designation": l.designation,
                     "description": l.description.clone().unwrap_or_default(),
                     "categorie": match l.categorie_travaux {
@@ -137,7 +159,20 @@ fn donnees(f: &DocumentFige) -> Value {
         })
         .collect();
     let t = &f.totaux;
+    let theme = &f.vendeur.theme;
     json!({
+        "theme": {
+            "couleur": theme.couleur.as_ref().filter(|c| ristreo_domaine::couleur(c).is_some()),
+            "police_titres": theme.police_titres,
+            "police_texte": theme.police_texte,
+            "position_logo": theme.position_logo,
+            "colonnes": theme.colonnes,
+        },
+        "options": f.totaux_options.as_ref().map(|o| json!({
+            "libelle": f.libelle_options.clone().unwrap_or_default(),
+            "total_ht": format::euros(o.total_ht),
+            "total_ttc": format::euros(o.total_ttc),
+        })),
         "titre": f.titre,
         "numero": f.numero(),
         "date": {
