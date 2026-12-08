@@ -1,4 +1,5 @@
 //! Factur-X : le XML joint au PDF est exactement celui généré (critère de fin du J0).
+#![allow(clippy::unwrap_used)] // Fichier de test : un échec doit faire paniquer.
 
 #[path = "../examples/facturx_demo/factures.rs"]
 mod factures;
