@@ -8,7 +8,7 @@
 
 Ristréo est une application de bureau (Windows, macOS, Linux) pour établir des devis et des factures conformes au droit français. Elle s'adresse aux entreprises et micro-entreprises. Elle fonctionne hors ligne, sans compte, et garde les données sur votre ordinateur.
 
-> **État du projet : J1 livré (devis et factures PDF conformes).** Profil, clients, Carte, Mélanges, éditeur au clavier, numérotation, validation immuable et journal d'audit sont en place ([compte rendu](docs/jalons/J1-compte-rendu.md)). La facture électronique Factur-X arrive au J2. Les règles ne sont pas validées par un professionnel : voir l'avertissement juridique.
+> **État du projet : J2 livré (facturation électronique).** Toute facture et tout avoir validés sont un Factur-X EN 16931 ; acompte, situation, solde, avoirs, avenants, suivi de la franchise, sauvegarde et export sont en place ([compte rendu J2](docs/jalons/J2-compte-rendu.md), [J1](docs/jalons/J1-compte-rendu.md)). Prochain : J3 (confort). Les règles ne sont pas validées par un professionnel : voir l'avertissement juridique.
 
 ## Priorités
 
@@ -30,7 +30,7 @@ Statuts : **prévu** · **en cours** · **fait**. Le jalon indique la livraison 
 | Assistant de premier lancement : forme juridique, régime de TVA, SIRET, adresse, logo, IBAN, assurance, médiateur | J1 | en cours (livré, à vérifier dans l'application) |
 | Pré-remplissage par l'API publique Recherche d'entreprises, saisie manuelle possible | J1 | fait |
 | Mentions obligatoires déduites du profil ; champs facultatifs activables ; champs personnalisés | J1 | fait |
-| Suivi des seuils de franchise en base, avec alerte | J2 | prévu |
+| Suivi des seuils de franchise en base, avec alerte | J2 | fait (jauges sur l'écran Documents, blocage au seuil majoré ; seuils 2027 à saisir dès publication) |
 
 ### Fichier clients
 
@@ -67,7 +67,8 @@ Un Mélange regroupe des lignes, sections, textes, conditions, acompte et durée
 | Palette de commandes (Ctrl+K / Cmd+K) | J1 | en cours (livré, à vérifier dans l'application) |
 | Aperçu PDF en direct | J1 | fait (rendu SVG du PDF, une image par page) |
 | Devis accepté → facture totale | J1 | fait |
-| Devis → facture d'acompte, de situation ou de solde en un clic | J2 | prévu |
+| Devis → facture d'acompte, de situation ou de solde en un clic | J2 | fait (menu « Facturer… » d'un devis accepté) |
+| Avenant à un devis accepté | J2 | fait |
 | Options facultatives dans un devis | J3 | prévu |
 
 ### Documents
@@ -75,8 +76,8 @@ Un Mélange regroupe des lignes, sections, textes, conditions, acompte et durée
 | Fonctionnalité | Jalon | Statut |
 |---|---|---|
 | PDF des devis et factures | J1 | fait (PDF/A-3b validé par veraPDF) |
-| Factures Factur-X (PDF/A-3 + XML CII, EN 16931) | J2 | en cours (générateur sur le modèle J1 validé par veraPDF et Mustang ; remises non encore écrites) |
-| Avoirs, suivi des statuts | J2 | en cours (statuts faits au J1 ; avoirs au J2) |
+| Factures Factur-X (PDF/A-3 + XML CII, EN 16931) | J2 | fait (validées par veraPDF et Mustang ; XML stocké à l'émission) |
+| Avoirs, suivi des statuts | J2 | fait (série A, « annulée par avoir », reste dû) |
 | Au moins 8 thèmes (sobre, moderne, artisan, créatif, compact, élégant…) ; couleur, police, position du logo, colonnes ; aperçu immédiat | J3 | prévu |
 | Un thème ne peut jamais masquer une mention obligatoire | J1 | en cours (le thème sobre imprime toutes les mentions ; test automatique au J3 avec les thèmes) |
 | Envoi par e-mail, relances | J3 | prévu |
@@ -94,7 +95,7 @@ Un Mélange regroupe des lignes, sections, textes, conditions, acompte et durée
 | Fonctionnalité | Jalon | Statut |
 |---|---|---|
 | Local d'abord : tout fonctionne hors ligne, sans compte | J1 | fait |
-| Sauvegarde, restauration, export complet | J2 | prévu |
+| Sauvegarde, restauration, export complet | J2 | fait (sauvegarde automatique quotidienne, restauration contrôlée, export en dossier) |
 | Raccordement à une plateforme agréée (PA), derrière une interface abstraite | J4 | prévu |
 
 ### Hors périmètre de la v1
@@ -193,13 +194,13 @@ Icônes de l'application : générées depuis [`assets/ristreo-logos/4-icone-app
 
 ## Feuille de route
 
-Chaque jalon est livrable et testable. Détail : [`docs/jalons/J0.md`](docs/jalons/J0.md), [`docs/jalons/J1.md`](docs/jalons/J1.md), [`docs/jalons/J2.md`](docs/jalons/J2.md) ; chaque jalon, à partir de J1, se termine par la rédaction du suivant (J1 rédige J2, J2 rédige J3, J3 rédige J4).
+Chaque jalon est livrable et testable. Détail : [`docs/jalons/J0.md`](docs/jalons/J0.md), [`docs/jalons/J1.md`](docs/jalons/J1.md), [`docs/jalons/J2.md`](docs/jalons/J2.md), [`docs/jalons/J3.md`](docs/jalons/J3.md) ; chaque jalon, à partir de J1, se termine par la rédaction du suivant (J1 rédige J2, J2 rédige J3, J3 rédige J4).
 
 | Jalon | Contenu | Critère de fin |
 |---|---|---|
 | **J0 — Prototype Factur-X** (fait) | Workspace, crate domaine minimale, trois factures en dur → PDF/A-3 + XML CII via Typst, coquille Tauri + Leptos | Fait : les 3 fichiers passent veraPDF et Mustang ([compte rendu](docs/jalons/J0-compte-rendu.md)) |
 | **J1 — Devis et factures PDF conformes** (fait) | Assistant entreprise, clients, Carte, Mélanges simples, saisie au clavier, palette, numérotation, validation immuable, journal d'audit, contrôles bloquants (DEVIS §10, FACTURE §17) | Fait : cas de FACTURE §18 du périmètre au vert ; chronométrage du devis à faire par l'utilisateur ([compte rendu](docs/jalons/J1-compte-rendu.md)) |
-| **J2 — Facturation électronique** | Factur-X en production, acompte / situation / solde, avoirs, statuts, seuils de franchise, sauvegarde et export | Factures J1 régénérées en Factur-X valides |
+| **J2 — Facturation électronique** (fait) | Factur-X en production, acompte / situation / solde, avoirs, avenants, statuts, seuils de franchise, sauvegarde et export | Fait : factures de démonstration en Factur-X validées par veraPDF et Mustang ; parcours acompte → solde → avoir à chronométrer par l'utilisateur ([compte rendu](docs/jalons/J2-compte-rendu.md)) |
 | **J3 — Confort** | 8 thèmes de document, Mélanges à variables, options de devis, CSV, e-mail, relances, personnalisation de l'interface | Thèmes vérifiés : aucune mention obligatoire masquée |
 | **J4 — Plateforme agréée** | Raccordement à une PA derrière une interface abstraite, statuts du cycle de vie, e-reporting | Avant l'échéance du 01/09/2027 pour les PME et micro-entreprises |
 
