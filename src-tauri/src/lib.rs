@@ -4,6 +4,8 @@ mod commandes;
 mod email;
 mod envoi;
 mod facturation;
+#[allow(dead_code)] // branchée par la pompe d'envoi (tâche 5 du J4)
+mod pa;
 mod recherche;
 mod sauvegarde;
 

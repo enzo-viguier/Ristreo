@@ -2,6 +2,7 @@
 //! acceptation d'un devis avec options, liste des thèmes. Le verrou de la base n'est jamais
 //! tenu pendant un envoi : lecture, verrou relâché, envoi, puis nouveau verrou pour le journal.
 
+use crate::pa::sha256;
 use std::path::PathBuf;
 
 use chrono::NaiveDate;
@@ -322,14 +323,6 @@ pub async fn envoyer(
         });
     }
     Ok(ResultatEnvoi { message })
-}
-
-fn sha256(octets: &[u8]) -> String {
-    use sha2::{Digest, Sha256};
-    Sha256::digest(octets)
-        .iter()
-        .map(|o| format!("{o:02x}"))
-        .collect()
 }
 
 #[derive(Serialize)]
