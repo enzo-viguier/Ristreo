@@ -3,5 +3,17 @@
 version = 4
 
 [[package]]
-name = "Ristreo"
+name = "ristreo"
+version = "0.1.0"
+
+[[package]]
+name = "ristreo-documents"
+version = "0.1.0"
+
+[[package]]
+name = "ristreo-domaine"
+version = "0.1.0"
+
+[[package]]
+name = "ristreo-ui"
 version = "0.1.0"
