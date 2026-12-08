@@ -1,0 +1,268 @@
+//! Envoi d'un document par e-mail (SMTP ou messagerie du système) et relances des factures échues.
+
+use leptos::prelude::*;
+use ristreo_domaine::{Courriel, Penalites, ResumeDocument, format::euros};
+use rust_decimal::Decimal;
+use serde::Deserialize;
+use uuid::Uuid;
+
+use crate::api::appeler;
+use crate::composants::{Bandeau, Modal, Squelette, TitreEcran, Vide};
+use crate::etat::{Route, ctx};
+use crate::util::{date_fr, valeur_evt};
+
+#[derive(Deserialize, Clone)]
+struct Preparation {
+    courriel: Courriel,
+    alerte: Option<String>,
+    smtp: bool,
+    penalites: Option<Penalites>,
+}
+
+#[derive(Deserialize)]
+struct Resultat {
+    message: String,
+}
+
+/// Pénalités calculées par le domaine : toujours présentées comme indicatives.
+#[component]
+fn PenalitesIndicatives(penalites: Penalites) -> impl IntoView {
+    view! {
+        <div class="penalites">
+            <strong>"Pénalités de retard indicatives"</strong>
+            " (jamais facturées automatiquement) : "
+            {match penalites.montant {
+                Some(m) => view! { <span>{euros(m)}</span> }.into_any(),
+                None => view! { <span class="doux">"non calculées"</span> }.into_any(),
+            }}
+            {penalites.indemnite.map(|i| view! { " · indemnité forfaitaire de recouvrement : "{euros(i)} })}
+            {penalites.manque.map(|m| view! { <p class="erreur-champ" role="note">{m}</p> })}
+        </div>
+    }
+}
+
+fn separer(destinataires: &str) -> Vec<String> {
+    destinataires
+        .split([',', ';', ' ', '\n'])
+        .map(str::trim)
+        .filter(|d| !d.is_empty())
+        .map(String::from)
+        .collect()
+}
+
+/// Dialogue d'envoi : destinataires, objet et corps modifiables.
+#[component]
+pub fn DialogueEnvoi(
+    id: Uuid,
+    relance: bool,
+    fermer: Callback<()>,
+    #[prop(optional)] fait: Option<Callback<()>>,
+) -> impl IntoView {
+    let c = ctx();
+    let prep = RwSignal::new(None::<Preparation>);
+    let erreur = RwSignal::new(None::<String>);
+    let destinataires = RwSignal::new(String::new());
+    let objet = RwSignal::new(String::new());
+    let corps = RwSignal::new(String::new());
+    let occupe = RwSignal::new(false);
+    let retour = RwSignal::new(None::<String>);
+    let erreur_envoi = RwSignal::new(None::<String>);
+
+    let charger = move || {
+        erreur.set(None);
+        leptos::task::spawn_local(async move {
+            match appeler::<Preparation>(
+                "preparer_envoi",
+                serde_json::json!({"id": id, "relance": relance}),
+            )
+            .await
+            {
+                Ok(p) => {
+                    let _ = destinataires.try_set(p.courriel.destinataires.join(", "));
+                    let _ = objet.try_set(p.courriel.objet.clone());
+                    let _ = corps.try_set(p.courriel.corps.clone());
+                    let _ = prep.try_set(Some(p));
+                }
+                Err(m) => {
+                    let _ = erreur.try_set(Some(m));
+                }
+            }
+        });
+    };
+    charger();
+
+    let envoyer = move |mode: &'static str| {
+        let liste = separer(&destinataires.get_untracked());
+        if liste.is_empty() {
+            erreur_envoi.set(Some(
+                "Ajoutez au moins une adresse de destinataire (la fiche du client n'a pas d'e-mail).".into(),
+            ));
+            crate::util::focus_id("envoi-destinataires".into());
+            return;
+        }
+        let courriel = Courriel {
+            destinataires: liste,
+            objet: objet.get_untracked(),
+            corps: corps.get_untracked(),
+        };
+        erreur_envoi.set(None);
+        occupe.set(true);
+        leptos::task::spawn_local(async move {
+            match appeler::<Resultat>(
+                "envoyer",
+                serde_json::json!({"id": id, "courriel": courriel, "relance": relance, "mode": mode}),
+            )
+            .await
+            {
+                Ok(r) => {
+                    let _ = retour.try_set(Some(r.message));
+                    if let Some(f) = fait {
+                        f.run(());
+                    }
+                }
+                Err(m) => {
+                    let _ = erreur_envoi.try_set(Some(m));
+                }
+            }
+            let _ = occupe.try_set(false);
+        });
+    };
+
+    let titre = if relance {
+        "Relancer par e-mail"
+    } else {
+        "Envoyer par e-mail"
+    };
+    view! {
+        <Modal titre=titre on_fermer=fermer>
+            <Bandeau erreur reessayer=Callback::new(move |()| charger()) />
+            {move || match (prep.get(), erreur.get()) {
+                (None, None) => view! { <Squelette /> }.into_any(),
+                (None, Some(_)) => view! {
+                    <div class="dialogue-actions"><button class="btn" data-autofocus on:click=move |_| fermer.run(())>"Fermer"</button></div>
+                }.into_any(),
+                (Some(p), _) => {
+                    let smtp = p.smtp;
+                    view! {
+                        {p.alerte.map(|a| view! { <p class="bandeau-info" role="note">{a}</p> })}
+                        {p.penalites.map(|pen| view! { <PenalitesIndicatives penalites=pen /> })}
+                        <div class="champ">
+                            <label for="envoi-destinataires">"Destinataires"</label>
+                            <input id="envoi-destinataires" type="text" data-autofocus aria-describedby="envoi-dest-aide"
+                                prop:value=move || destinataires.get() on:input=move |e| destinataires.set(valeur_evt(&e)) />
+                            <div id="envoi-dest-aide" class="aide">"Séparez plusieurs adresses par une virgule."</div>
+                        </div>
+                        <div class="champ">
+                            <label for="envoi-objet">"Objet"</label>
+                            <input id="envoi-objet" type="text" prop:value=move || objet.get() on:input=move |e| objet.set(valeur_evt(&e)) />
+                        </div>
+                        <div class="champ">
+                            <label for="envoi-corps">"Message"</label>
+                            <textarea id="envoi-corps" rows="9" prop:value=move || corps.get() on:input=move |e| corps.set(valeur_evt(&e))></textarea>
+                            <div class="aide">"Le PDF du document est joint automatiquement."</div>
+                        </div>
+                        {(!smtp).then(|| view! {
+                            <p class="doux">"Messagerie non configurée : « Ouvrir dans ma messagerie » prépare le message ; pour envoyer d'ici, configurez le serveur dans "
+                                <button class="lien" on:click=move |_| { fermer.run(()); c.aller(Route::Parametres); }>"Paramètres, Messagerie"</button>"."</p>
+                        })}
+                        {move || erreur_envoi.get().map(|m| view! { <p class="erreur-champ" role="alert">{m}</p> })}
+                        {move || retour.get().map(|m| view! { <p class="succes-texte" role="status">{m}</p> })}
+                        <div class="dialogue-actions">
+                            <button class="btn" on:click=move |_| fermer.run(())>{move || if retour.get().is_some() { "Fermer" } else { "Annuler" }}</button>
+                            <button class="btn" disabled=move || occupe.get() on:click=move |_| envoyer("messagerie")>"Ouvrir dans ma messagerie"</button>
+                            {smtp.then(|| view! {
+                                <button class="btn principal confirmer" disabled=move || occupe.get() || retour.get().is_some() on:click=move |_| envoyer("smtp")>
+                                    {move || if occupe.get() { "Envoi en cours…" } else { "Envoyer" }}
+                                </button>
+                            })}
+                        </div>
+                    }.into_any()
+                }
+            }}
+        </Modal>
+    }
+}
+
+#[derive(Deserialize, Clone)]
+struct LigneRelance {
+    resume: ResumeDocument,
+    echeance: Option<chrono::NaiveDate>,
+    reste_du: Decimal,
+    penalites: Penalites,
+    relances: usize,
+    derniere_relance: Option<String>,
+}
+
+#[component]
+pub fn Relances() -> impl IntoView {
+    let c = ctx();
+    let liste = RwSignal::new(None::<Vec<LigneRelance>>);
+    let erreur = RwSignal::new(None::<String>);
+    let version = RwSignal::new(0u64);
+    let relancer = RwSignal::new(None::<Uuid>);
+    Effect::new(move |_| {
+        version.track();
+        leptos::task::spawn_local(async move {
+            match appeler::<Vec<LigneRelance>>("relances", serde_json::json!({})).await {
+                Ok(l) => {
+                    let _ = liste.try_set(Some(l));
+                    let _ = erreur.try_set(None);
+                }
+                Err(m) => {
+                    let _ = erreur.try_set(Some(m));
+                }
+            }
+        });
+    });
+    view! {
+        <TitreEcran titre="Relances" />
+        <p class="doux">"Factures validées dont l'échéance est dépassée et qui ne sont pas payées. Les pénalités affichées sont indicatives : elles ne sont jamais facturées automatiquement."</p>
+        <Bandeau erreur reessayer=Callback::new(move |()| version.update(|v| *v += 1)) />
+        {move || match liste.get() {
+            None if erreur.get().is_none() => view! { <Squelette /> }.into_any(),
+            None => ().into_any(),
+            Some(l) if l.is_empty() => view! { <Vide texte="Aucune facture échue : rien à relancer." /> }.into_any(),
+            Some(l) => view! {
+                <div class="defile">
+                <table class="liste">
+                    <caption class="sr-only">"Factures échues"</caption>
+                    <thead><tr>
+                        <th scope="col">"Facture"</th><th scope="col">"Client"</th><th scope="col">"Échéance"</th>
+                        <th scope="col" class="num">"Retard"</th><th scope="col" class="num">"Reste dû"</th>
+                        <th scope="col">"Pénalités indicatives"</th><th scope="col">"Relances"</th><th scope="col"><span class="sr-only">"Action"</span></th>
+                    </tr></thead>
+                    <tbody>
+                        {l.into_iter().map(|r| {
+                            let id = r.resume.id;
+                            let numero = r.resume.numero.clone().unwrap_or_default();
+                            let p = r.penalites.clone();
+                            view! {
+                                <tr>
+                                    <th scope="row"><button class="lien" on:click=move |_| c.aller(Route::Editeur(crate::etat::Source::Id(id)))>{numero.clone()}</button></th>
+                                    <td>{r.resume.client_nom.clone().unwrap_or_default()}</td>
+                                    <td>{r.echeance.map(date_fr).unwrap_or_default()}</td>
+                                    <td class="num">{format!("{} j", p.jours)}</td>
+                                    <td class="num">{euros(r.reste_du)}</td>
+                                    <td>{match (p.montant, p.manque.clone()) {
+                                        (Some(m), _) => view! { <span>{euros(m)}</span>{p.indemnite.map(|i| view! { <br /><span class="doux">{format!("+ indemnité {}", euros(i))}</span> })} }.into_any(),
+                                        (None, Some(m)) => view! { <span class="erreur-champ">{m}</span> }.into_any(),
+                                        (None, None) => view! { <span class="doux">"Pas encore d'intérêts"</span> }.into_any(),
+                                    }}</td>
+                                    <td>{if r.relances == 0 { "Aucune".to_string() } else {
+                                        format!("{}{}", r.relances, r.derniere_relance.as_ref().and_then(|h| h.get(..10)).map(|j| format!(" (dernière le {})", j.split('-').rev().collect::<Vec<_>>().join("/"))).unwrap_or_default())
+                                    }}</td>
+                                    <td><button class="btn petit" aria-label=format!("Relancer la facture {numero}") on:click=move |_| relancer.set(Some(id))>"Relancer"</button></td>
+                                </tr>
+                            }
+                        }).collect_view()}
+                    </tbody>
+                </table>
+                </div>
+            }.into_any(),
+        }}
+        {move || relancer.get().map(|id| view! {
+            <DialogueEnvoi id relance=true fermer=Callback::new(move |()| relancer.set(None))
+                fait=Callback::new(move |()| version.update(|v| *v += 1)) />
+        })}
+    }
+}

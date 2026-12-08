@@ -96,6 +96,13 @@ fn actions(editeur: Option<&crate::etat::InfoEditeur>) -> Vec<Entree> {
                 Cible::Editeur(Commande::Exporter),
             ));
         }
+        if !br {
+            v.push(e(
+                "Envoyer par e-mail",
+                "Ctrl+Maj+M",
+                Cible::Editeur(Commande::EnvoyerEmail),
+            ));
+        }
         if i.statut == Statut::Envoye {
             v.push(e("Marquer accepté", "", Cible::Editeur(Commande::Accepter)));
             v.push(e("Marquer refusé", "", Cible::Editeur(Commande::Refuser)));

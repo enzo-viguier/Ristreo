@@ -282,3 +282,5 @@ input[type="color"] { width: 3rem; height: 2rem; padding: 0.1rem; border: 1px so
 .section-param { margin-top: 2rem; padding-top: 1rem; border-top: 1px solid var(--bordure); max-width: 48rem; }
 .dialogue-actions.gauche { justify-content: flex-start; flex-wrap: wrap; }
 .succes-texte { color: var(--succes); }
+.penalites { border: 1px solid var(--bordure); border-radius: var(--rayon); padding: 0.5rem 0.75rem; margin-bottom: 0.75rem; background: var(--surface-2); }
+.penalites p { margin: 0.25rem 0 0; }

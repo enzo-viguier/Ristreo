@@ -28,9 +28,10 @@ pub enum Route {
     Regles,
     Parametres,
     Sauvegarde,
+    Relances,
 }
 
-/// Ordre des entrées de la barre latérale (Ctrl+1 à Ctrl+8).
+/// Ordre des entrées de la barre latérale (Ctrl+1 à Ctrl+9).
 pub fn entrees_navigation() -> Vec<(&'static str, Route, &'static str)> {
     vec![
         ("Documents", Route::Documents, "1"),
@@ -41,6 +42,7 @@ pub fn entrees_navigation() -> Vec<(&'static str, Route, &'static str)> {
         ("Règles", Route::Regles, "6"),
         ("Paramètres", Route::Parametres, "7"),
         ("Sauvegarde", Route::Sauvegarde, "8"),
+        ("Relances", Route::Relances, "9"),
     ]
 }
 
@@ -68,6 +70,8 @@ pub enum Commande {
     /// Écran Clients.
     ExporterClients,
     ImporterClients,
+    /// Dialogue d'envoi par e-mail du document émis ouvert.
+    EnvoyerEmail,
 }
 
 #[derive(Clone, Debug, PartialEq)]

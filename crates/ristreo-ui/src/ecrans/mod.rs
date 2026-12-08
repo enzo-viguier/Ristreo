@@ -3,6 +3,7 @@ pub mod carte;
 pub mod clients;
 pub mod documents;
 pub mod editeur;
+pub mod envoi;
 pub mod grille;
 pub mod import_clients;
 pub mod melanges;

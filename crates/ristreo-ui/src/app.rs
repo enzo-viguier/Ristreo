@@ -68,7 +68,7 @@ fn raccourcis_globaux(c: Ctx, ev: web_sys::KeyboardEvent) {
             .filter(|_| matches!(c.route.get_untracked(), Route::Clients(_)))
             .map(Box::new);
         c.aller(Route::Editeur(Source::Nouveau(t, client)));
-    } else if ctrl && touche.len() == 1 && ("1"..="8").contains(&touche.as_str()) {
+    } else if ctrl && touche.len() == 1 && ("1"..="9").contains(&touche.as_str()) {
         ev.prevent_default();
         let i = touche.parse::<usize>().unwrap_or(1) - 1;
         if let Some((_, r, _)) = entrees_navigation().into_iter().nth(i) {
@@ -92,6 +92,7 @@ fn raccourcis_globaux(c: Ctx, ev: web_sys::KeyboardEvent) {
         let cmd = match touche.to_lowercase().as_str() {
             "enter" => Some(Commande::Valider),
             "e" => Some(Commande::Exporter),
+            "m" if ev.shift_key() => Some(Commande::EnvoyerEmail),
             "d" => Some(Commande::Dupliquer),
             "p" if ev.shift_key() => Some(Commande::BasculerApercu),
             _ => None,
@@ -165,6 +166,7 @@ fn Coque() -> impl IntoView {
                         Route::Regles => view! { <ecrans::regles::Regles /> }.into_any(),
                         Route::Parametres => view! { <ecrans::parametres::Parametres /> }.into_any(),
                         Route::Sauvegarde => view! { <ecrans::sauvegarde::Sauvegardes /> }.into_any(),
+                        Route::Relances => view! { <ecrans::envoi::Relances /> }.into_any(),
                     }}
                 </main>
             </div>
@@ -216,14 +218,15 @@ fn Aide() -> impl IntoView {
         ("Ctrl+N / Ctrl+Maj+N", "Nouveau devis / nouvelle facture"),
         ("Alt+N", "Nouveau client"),
         (
-            "Ctrl+1 … Ctrl+8",
-            "Documents, Clients, Carte, Mélanges, Profil, Règles, Paramètres, Sauvegarde",
+            "Ctrl+1 … Ctrl+9",
+            "Documents, Clients, Carte, Mélanges, Profil, Règles, Paramètres, Sauvegarde, Relances",
         ),
         ("/", "Aller à la recherche de l'écran"),
         ("Ctrl+B", "Replier la barre latérale"),
         ("Échap", "Fermer le panneau, la liste ou le dialogue ouvert"),
         ("Ctrl+Entrée", "Envoyer le devis / valider la facture"),
         ("Ctrl+E", "Exporter le PDF"),
+        ("Ctrl+Maj+M", "Envoyer le document émis par e-mail"),
         ("Ctrl+D", "Dupliquer le document"),
         ("Ctrl+Maj+P", "Aperçu / formulaire (fenêtre étroite)"),
         (

@@ -439,6 +439,7 @@ pub fn Editeur(source: Source) -> impl IntoView {
     let dialogue_facturer = RwSignal::new(false);
     let dialogue_avoir = RwSignal::new(false);
     let dialogue_variables = RwSignal::new(None::<Melange>);
+    let dialogue_email = RwSignal::new(false);
     let dialogue_acceptation = RwSignal::new(false);
     let sous_apercu = RwSignal::new(false);
     let _ = sous_apercu;
@@ -671,6 +672,11 @@ pub fn Editeur(source: Source) -> impl IntoView {
             Commande::Refuser => statut(Statut::Refuse),
             Commande::Payee => statut(Statut::Payee),
             Commande::BasculerApercu => onglet_apercu.update(|b| *b = !*b),
+            Commande::EnvoyerEmail
+                if !brouillon.get_untracked() && !doc.with_untracked(|d| d.id.is_nil()) =>
+            {
+                dialogue_email.set(true)
+            }
             _ => {}
         }
     });
@@ -734,6 +740,7 @@ pub fn Editeur(source: Source) -> impl IntoView {
                             derive=Callback::new(move |s: &'static str| derive(s))
                             facturer=Callback::new(move |()| dialogue_facturer.set(true))
                             avoir=Callback::new(move |()| dialogue_avoir.set(true))
+                            envoyer=Callback::new(move |()| dialogue_email.set(true))
                             statut=Callback::new(move |s: Statut| if s == Statut::Accepte { accepter() } else { statut(s) })
                             melange=Callback::new(move |()| dialogue_melange.set(true))
                             enreg_melange=Callback::new(move |()| dialogue_nom_melange.set(true))
@@ -927,6 +934,10 @@ pub fn Editeur(source: Source) -> impl IntoView {
                 </div>
             </Modal>
         })}
+        {move || dialogue_email.get().then(|| view! {
+            <crate::ecrans::envoi::DialogueEnvoi id=doc.with_untracked(|d| d.id) relance=false
+                fermer=Callback::new(move |()| dialogue_email.set(false)) />
+        })}
         {move || dialogue_variables.get().map(|m| view! {
             <DialogueVariables melange=m appliquer=Callback::new(move |(m, v): (Melange, BTreeMap<String, Decimal>)| appliquer_avec(m, Some(v)))
                 fermer=Callback::new(move |()| dialogue_variables.set(None)) />
@@ -963,6 +974,7 @@ fn ActionsEditeur(
     facturer: Callback<()>,
     avoir: Callback<()>,
     statut: Callback<Statut>,
+    envoyer: Callback<()>,
     melange: Callback<()>,
     enreg_melange: Callback<()>,
     supprimer: Callback<()>,
@@ -996,6 +1008,7 @@ fn ActionsEditeur(
                 (true, Statut::Envoye) if !expire.get() => {
                     v.push(btn("Marquer accepté", "", Callback::new(move |()| statut.run(Statut::Accepte)), false).into_any());
                     v.push(btn("Marquer refusé", "", Callback::new(move |()| statut.run(Statut::Refuse)), false).into_any());
+                    v.push(btn("Envoyer par e-mail", "Ctrl+Maj+M", envoyer, false).into_any());
                     v.push(btn("Exporter le PDF", "Ctrl+E", exporter, true).into_any());
                     v.push(btn("Nouvelle version", "", Callback::new(move |()| derive.run("nouvelle_version")), false).into_any());
                     v.push(btn("Dupliquer", "Ctrl+D", Callback::new(move |()| derive.run("dupliquer")), false).into_any());
@@ -1003,6 +1016,7 @@ fn ActionsEditeur(
                 (true, Statut::Accepte) => {
                     v.push(btn("Facturer…", "", facturer, true).into_any());
                     v.push(btn("Créer un avenant", "", Callback::new(move |()| derive.run("creer_avenant")), false).into_any());
+                    v.push(btn("Envoyer par e-mail", "Ctrl+Maj+M", envoyer, false).into_any());
                     v.push(btn("Exporter le PDF", "Ctrl+E", exporter, false).into_any());
                     v.push(btn("Dupliquer", "Ctrl+D", Callback::new(move |()| derive.run("dupliquer")), false).into_any());
                 }
@@ -1017,10 +1031,12 @@ fn ActionsEditeur(
                     }
                     v.push(btn("Exporter le PDF", "Ctrl+E", exporter, true).into_any());
                     v.push(btn("Créer un avoir…", "", avoir, false).into_any());
+                    v.push(btn("Envoyer par e-mail", "Ctrl+Maj+M", envoyer, false).into_any());
                     v.push(btn("Dupliquer", "Ctrl+D", Callback::new(move |()| derive.run("dupliquer")), false).into_any());
                 }
                 (false, _) => {
                     v.push(btn("Exporter le PDF", "Ctrl+E", exporter, true).into_any());
+                    v.push(btn("Envoyer par e-mail", "Ctrl+Maj+M", envoyer, false).into_any());
                     v.push(btn("Dupliquer", "Ctrl+D", Callback::new(move |()| derive.run("dupliquer")), false).into_any());
                 }
             }
