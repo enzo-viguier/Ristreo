@@ -2,6 +2,8 @@
 
 > Jalon exécuté le 08/12/2026 en mode autonome. Décision : **go avec post-traitement** ([ADR 0001](../decisions/0001-facturx-avec-typst.md)). J1 n'est pas commencé.
 
+> Points à arbitrer : [J0-choix-et-ecarts.md](J0-choix-et-ecarts.md).
+
 ## Réponses aux deux questions du jalon
 
 1. **Typst produit-il une facture Factur-X valide ?** Oui, avec un post-traitement. Typst 0.15.1 produit le PDF/A-3b et joint `factur-x.xml` en relation `Alternative`. Il ne sait pas écrire le schéma d'extension XMP Factur-X : `lopdf` l'ajoute ensuite. Les trois factures passent veraPDF et Mustang, avec 0 erreur.
