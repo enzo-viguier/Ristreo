@@ -45,6 +45,6 @@ pub struct Facture {
 
 impl Facture {
     pub fn totaux(&self) -> Totaux {
-        calculer_totaux(&self.lignes)
+        calculer_totaux(&self.lignes, None, false)
     }
 }

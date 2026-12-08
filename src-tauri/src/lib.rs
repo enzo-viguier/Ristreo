@@ -14,11 +14,15 @@ fn calculer_totaux_demo() -> Totaux {
         nature,
         ..Ligne::default()
     };
-    calculer_totaux(&[
-        ligne("Formation barista", 4, 8500, 20, Nature::Service),
-        ligne("Café en grains", 12, 1850, 10, Nature::Bien),
-        ligne("Entretien du moulin", 1, 12000, 20, Nature::Service),
-    ])
+    calculer_totaux(
+        &[
+            ligne("Formation barista", 4, 8500, 20, Nature::Service),
+            ligne("Café en grains", 12, 1850, 10, Nature::Bien),
+            ligne("Entretien du moulin", 1, 12000, 20, Nature::Service),
+        ],
+        None,
+        false,
+    )
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
