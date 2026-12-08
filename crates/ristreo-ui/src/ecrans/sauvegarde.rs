@@ -4,7 +4,7 @@ use leptos::prelude::*;
 use serde::Deserialize;
 
 use crate::api::appeler;
-use crate::composants::{Bandeau, Modal, Squelette, TitreEcran};
+use crate::composants::{Bandeau, Modal, Squelette, TitreEcran, Vide};
 use crate::etat::ctx;
 
 #[derive(Clone, Deserialize)]
@@ -74,7 +74,7 @@ pub fn Sauvegardes() -> impl IntoView {
         leptos::task::spawn_local(async move {
             match appeler::<Export>("exporter_tout", serde_json::json!({})).await {
                 Ok(e) => c.toast(format!(
-                    "{} document(s) exporté(s) dans {}",
+                    "{} document(s) exporté(s) dans {}.",
                     e.documents, e.dossier
                 )),
                 Err(m) => erreur.set(Some(m)),
@@ -83,6 +83,7 @@ pub fn Sauvegardes() -> impl IntoView {
         });
     };
     let verifier = move |_| {
+        occupe.set(true);
         leptos::task::spawn_local(async move {
             match appeler::<usize>("verifier_journal", serde_json::json!({})).await {
                 Ok(n) => c.toast(format!(
@@ -90,6 +91,7 @@ pub fn Sauvegardes() -> impl IntoView {
                 )),
                 Err(m) => erreur.set(Some(m)),
             }
+            occupe.set(false);
         });
     };
     let confirmer_restauration = move |_| {
@@ -119,7 +121,8 @@ pub fn Sauvegardes() -> impl IntoView {
         <TitreEcran titre="Sauvegarde et export">
             <button class="btn principal" disabled=move || occupe.get() on:click=sauvegarder>"Sauvegarder maintenant"</button>
             <button class="btn" disabled=move || occupe.get() on:click=exporter>"Exporter tout"</button>
-            <button class="btn" on:click=verifier>"Vérifier le journal"</button>
+            <button class="btn" disabled=move || occupe.get() on:click=verifier
+                title="Contrôle que l'historique des documents émis n'a pas été modifié">"Vérifier le journal"</button>
         </TitreEcran>
         <Bandeau erreur reessayer=Callback::new(move |()| version.update(|v| *v += 1)) />
         <p class="doux">
@@ -136,10 +139,13 @@ pub fn Sauvegardes() -> impl IntoView {
         </p>
         {move || match etat.get() {
             None => erreur.get().is_none().then(|| view! { <Squelette /> }).into_any(),
-            Some(e) => view! {
+            Some(e) => { let vide = e.sauvegardes.is_empty(); view! {
                 <p class="aide">"Dossier des sauvegardes : " <code>{e.dossier.clone()}</code>
                     " — copiez-y un fichier de sauvegarde pour le restaurer."</p>
-                <table class="liste">
+                {vide.then(|| view! {
+                    <Vide texte="Aucune sauvegarde pour l'instant. La première est faite automatiquement à la prochaine ouverture." />
+                })}
+                <table class="liste" hidden=vide>
                     <caption class="sr-only">"Sauvegardes"</caption>
                     <thead><tr>
                         <th scope="col">"Fichier"</th><th scope="col">"Type"</th>
@@ -159,7 +165,7 @@ pub fn Sauvegardes() -> impl IntoView {
                         }).collect_view()}
                     </tbody>
                 </table>
-            }.into_any(),
+            }.into_any() }
         }}
         {move || a_restaurer.get().map(|nom| view! {
             <Modal titre="Restaurer cette sauvegarde ?" alerte=true on_fermer=Callback::new(move |()| a_restaurer.set(None))>
@@ -168,7 +174,7 @@ pub fn Sauvegardes() -> impl IntoView {
                    "depuis cette sauvegarde seront perdus (ils restent dans la copie « avant-restauration »). "
                    "La restauration est refusée si la copie est altérée ou plus ancienne qu'un document déjà émis."</p>
                 <div class="dialogue-actions">
-                    <button class="btn" on:click=move |_| a_restaurer.set(None)>"Annuler"</button>
+                    <button class="btn" data-autofocus on:click=move |_| a_restaurer.set(None)>"Annuler"</button>
                     <button class="btn danger confirmer" disabled=move || occupe.get() on:click=confirmer_restauration>"Restaurer"</button>
                 </div>
             </Modal>

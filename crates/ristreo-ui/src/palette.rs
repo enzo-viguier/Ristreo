@@ -89,7 +89,12 @@ fn actions(editeur: Option<&crate::etat::InfoEditeur>) -> Vec<Entree> {
             v.push(e("Marquer refusé", "", Cible::Editeur(Commande::Refuser)));
         }
         if i.statut == Statut::Validee {
-            v.push(e("Marquer payée", "", Cible::Editeur(Commande::Payee)));
+            let libelle = if i.type_document == TypeDocument::Avoir {
+                "Marquer remboursé"
+            } else {
+                "Marquer payée"
+            };
+            v.push(e(libelle, "", Cible::Editeur(Commande::Payee)));
         }
         if devis && matches!(i.statut, Statut::Envoye | Statut::Refuse) {
             v.push(e(

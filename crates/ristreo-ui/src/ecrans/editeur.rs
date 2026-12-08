@@ -713,7 +713,7 @@ pub fn Editeur(source: Source) -> impl IntoView {
                 {move || (!brouillon.get()).then(|| view! {
                     <p class="bandeau-info" role="note">
                         {doc.with(|d| format!("{} le {} — non modifiable",
-                            if d.type_document == TypeDocument::Devis { "Envoyé" } else { "Validé(e)" }, date_fr(d.date_emission)))}
+                            match d.type_document { TypeDocument::Devis => "Envoyé", TypeDocument::Facture => "Validée", TypeDocument::Avoir => "Validé" }, date_fr(d.date_emission)))}
                         {doc.with(|d| d.facture_origine.as_ref().or(d.avenant_de.as_ref()).map(|r|
                             format!(" · se rapporte à {} du {}", r.numero, date_fr(r.date))))}
                     </p>
@@ -992,6 +992,7 @@ fn DialogueFacturer(
     let valeur = RwSignal::new("30".to_string());
     let en_euros = RwSignal::new(false);
     let erreur = RwSignal::new(None::<String>);
+    let occupe = RwSignal::new(false);
     leptos::task::spawn_local(async move {
         match appeler::<Vec<ristreo_domaine::FactureLiee>>(
             "factures_liees",
@@ -1027,6 +1028,7 @@ fn DialogueFacturer(
                 return;
             }
         };
+        occupe.set(true);
         leptos::task::spawn_local(async move {
             match appeler::<Document>(
                 "facturer",
@@ -1041,6 +1043,7 @@ fn DialogueFacturer(
                 }
                 Err(m) => erreur.set(Some(m)),
             }
+            occupe.set(false);
         });
     };
     let options = move || {
@@ -1075,7 +1078,7 @@ fn DialogueFacturer(
                     {l.iter().map(|f| format!("{} ({})", f.reference.numero, euros(f.reference.total_ttc))).collect::<Vec<_>>().join(", ")}
                 </p>
             })}
-            <fieldset class="choix-radio-groupe">
+            <fieldset class="choix-radio-groupe" aria-describedby="facturer-aide">
                 <legend>"Type de facture"</legend>
                 <div class="choix-radio">
                     {move || options().into_iter().map(|(v, l, aide)| view! {
@@ -1087,6 +1090,10 @@ fn DialogueFacturer(
                     }).collect_view()}
                 </div>
             </fieldset>
+            <p class="aide" id="facturer-aide">{move || {
+                let ch = choix.get();
+                options().into_iter().find(|o| o.0 == ch).map(|o| o.2)
+            }}</p>
             {move || matches!(choix.get().as_str(), "acompte" | "situation").then(|| view! {
                 <div class="champ">
                     <label for="facturer-valeur">{move || if choix.get() == "situation" {
@@ -1097,13 +1104,13 @@ fn DialogueFacturer(
                 </div>
                 {move || (choix.get() == "acompte").then(|| view! {
                     <label><input type="checkbox" prop:checked=move || en_euros.get()
-                        on:change=move |_| en_euros.update(|b| *b = !*b) />" Saisir un montant en euros"</label>
+                        on:change=move |_| { en_euros.update(|b| *b = !*b); valeur.set(String::new()) } />" Saisir un montant en euros"</label>
                 })}
             })}
             {move || erreur.get().map(|m| view! { <p class="erreur-champ" role="alert">{m}</p> })}
             <div class="dialogue-actions">
                 <button class="btn" on:click=move |_| on_fermer.run(())>"Annuler"</button>
-                <button class="btn principal confirmer" on:click=confirmer>"Créer la facture"</button>
+                <button class="btn principal confirmer" disabled=move || occupe.get() on:click=confirmer>"Créer la facture"</button>
             </div>
         </Modal>
     }
