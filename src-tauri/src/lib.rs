@@ -1,46 +1,69 @@
-//! Application Tauri de Ristréo : commandes et câblage.
+//! Application Tauri de Ristréo : état, commandes et câblage.
 
-use ristreo_domaine::{Ligne, Nature, Totaux, calculer_totaux};
+mod commandes;
+mod recherche;
 
-/// Totaux de la facture de démonstration A du J0 (deux taux).
-#[tauri::command]
-fn calculer_totaux_demo() -> Totaux {
-    let ligne = |designation: &str, quantite: i64, prix_centimes: i64, taux: i64, nature| Ligne {
-        designation: designation.into(),
-        quantite: quantite.into(),
-        unite: String::new(),
-        prix_unitaire_ht: rust_decimal::Decimal::new(prix_centimes, 2),
-        taux_tva: Some(taux.into()),
-        nature,
-        ..Ligne::default()
-    };
-    calculer_totaux(
-        &[
-            ligne("Formation barista", 4, 8500, 20, Nature::Service),
-            ligne("Café en grains", 12, 1850, 10, Nature::Bien),
-            ligne("Entretien du moulin", 1, 12000, 20, Nature::Service),
-        ],
-        None,
-        false,
-    )
+use std::sync::Mutex;
+
+use ristreo_stockage::Base;
+use tauri::Manager;
+
+/// Base unique ; le verrou n'est tenu que le temps des lectures et écritures.
+pub struct Etat {
+    pub base: Mutex<Base>,
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() -> tauri::Result<()> {
     tauri::Builder::default()
-        .invoke_handler(tauri::generate_handler![calculer_totaux_demo])
+        .setup(|app| {
+            let dossier = app.path().app_data_dir()?;
+            std::fs::create_dir_all(&dossier)?;
+            let base = Base::ouvrir(&dossier.join("ristreo.sqlite3"))
+                .map_err(|e| Box::new(e) as Box<dyn std::error::Error>)?;
+            tracing::info!("base ouverte dans {}", dossier.display());
+            app.manage(Etat {
+                base: Mutex::new(base),
+            });
+            Ok(())
+        })
+        .invoke_handler(tauri::generate_handler![
+            commandes::etat_initial,
+            commandes::lire_entreprise,
+            commandes::enregistrer_entreprise,
+            commandes::enregistrer_logo,
+            commandes::a_un_logo,
+            commandes::rechercher_entreprise,
+            commandes::chercher_clients,
+            commandes::enregistrer_client,
+            commandes::chercher_articles,
+            commandes::enregistrer_article,
+            commandes::supprimer_article,
+            commandes::unites,
+            commandes::ajouter_unite,
+            commandes::melanges,
+            commandes::enregistrer_melange,
+            commandes::supprimer_melange,
+            commandes::appliquer_melange,
+            commandes::melange_depuis_document,
+            commandes::nouveau_document,
+            commandes::lire_document,
+            commandes::documents,
+            commandes::enregistrer_brouillon,
+            commandes::supprimer_brouillon,
+            commandes::controler_document,
+            commandes::apercu,
+            commandes::emettre,
+            commandes::changer_statut,
+            commandes::dupliquer,
+            commandes::nouvelle_version,
+            commandes::facturer_devis,
+            commandes::exporter_pdf,
+            commandes::regles,
+            commandes::ajouter_regle,
+            commandes::series,
+            commandes::definir_premier_numero,
+            commandes::verifier_journal,
+        ])
         .run(tauri::generate_context!())
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use rust_decimal_macros::dec;
-
-    #[test]
-    fn f47_totaux_demo() {
-        let t = calculer_totaux_demo();
-        assert_eq!(t.total_ht, dec!(682.00));
-        assert_eq!(t.total_ttc, dec!(796.20));
-    }
 }
