@@ -10,7 +10,8 @@ use wasm_bindgen::JsCast;
 use crate::api::appeler;
 use crate::composants::{Bandeau, Champ, Squelette, TitreEcran, Vide};
 use crate::ecrans::documents::TableDocuments;
-use crate::etat::{Modif, Route, Source, autosave, ctx};
+use crate::ecrans::import_clients::DialogueImport;
+use crate::etat::{Commande, Modif, Route, Source, autosave, ctx};
 use crate::util::{anti_rebond, dans, focus_id, valeur_evt, vide_en_none};
 
 fn usage_cle(u: UsageAdresse) -> &'static str {
@@ -179,6 +180,33 @@ pub fn Clients(ouvrir: Option<Option<Client>>) -> impl IntoView {
     let historique = RwSignal::new(Vec::<ResumeDocument>::new());
     let modif = RwSignal::new(0u64);
     provide_context(Modif(modif));
+    let dialogue_import = RwSignal::new(false);
+    let exporter = move || {
+        leptos::task::spawn_local(async move {
+            match appeler::<String>("exporter_clients", serde_json::json!({})).await {
+                Ok(chemin) => c.toast(format!("Clients exportés dans {chemin}")),
+                Err(m) => {
+                    let _ = erreur.try_set(Some(m));
+                }
+            }
+        });
+    };
+    // Commandes de la palette.
+    let derniere = StoredValue::new(c.commande.get_untracked().map(|x| x.0));
+    Effect::new(move |_| {
+        let Some((n, cmd)) = c.commande.get() else {
+            return;
+        };
+        if derniere.get_value() == Some(n) {
+            return;
+        }
+        derniere.set_value(Some(n));
+        match cmd {
+            Commande::ExporterClients => exporter(),
+            Commande::ImporterClients => dialogue_import.set(true),
+            _ => {}
+        }
+    });
 
     let charger = move || {
         let q = recherche.get_untracked();
@@ -325,11 +353,17 @@ pub fn Clients(ouvrir: Option<Option<Client>>) -> impl IntoView {
 
     view! {
         <TitreEcran titre="Clients">
+            <button class="btn" on:click=move |_| exporter()>"Exporter"</button>
+            <button class="btn" on:click=move |_| dialogue_import.set(true)>"Importer…"</button>
             <button class="btn principal" on:click=move |_| ouvrir_fiche(Client::default())>
                 "Nouveau client " <kbd>"Alt+N"</kbd>
             </button>
         </TitreEcran>
         <Bandeau erreur reessayer=Callback::new(move |()| version.update(|v| *v += 1)) />
+        {move || dialogue_import.get().then(|| view! {
+            <DialogueImport fermer=Callback::new(move |()| dialogue_import.set(false))
+                fait=Callback::new(move |()| { dialogue_import.set(false); version.update(|v| *v += 1); }) />
+        })}
         <div class="deux-col">
             <div>
                 <input type="search" data-recherche aria-label="Rechercher un client" placeholder="Nom, SIREN ou ville (/)"

@@ -275,3 +275,7 @@ input[type="color"] { width: 3rem; height: 2rem; padding: 0.1rem; border: 1px so
 .variables-liste { list-style: none; margin: 0 0 0.5rem; padding: 0; }
 .variable-ligne { align-items: end; border-bottom: 1px solid var(--bordure); padding-bottom: 0.25rem; margin-bottom: 0.5rem; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); }
 .options-hors-total dt, .options-hors-total dd { color: var(--texte-doux); font-style: italic; }
+.import-liste { list-style: none; margin: 0 0 0.75rem; padding: 0; max-height: 10rem; overflow: auto; }
+.import-liste li { padding: 0.2rem 0; border-bottom: 1px solid var(--bordure); }
+.import-doublon { display: grid; gap: 0.25rem; }
+.dialogue:has(.import-liste) { width: min(720px, 94vw); }

@@ -671,6 +671,7 @@ pub fn Editeur(source: Source) -> impl IntoView {
             Commande::Refuser => statut(Statut::Refuse),
             Commande::Payee => statut(Statut::Payee),
             Commande::BasculerApercu => onglet_apercu.update(|b| *b = !*b),
+            _ => {}
         }
     });
 

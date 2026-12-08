@@ -20,6 +20,8 @@ enum Cible {
     Client(Client),
     Document(Uuid),
     Melange(Uuid),
+    /// Aller à Clients puis y lancer la commande.
+    Clients(Commande),
 }
 
 #[derive(Clone)]
@@ -44,6 +46,16 @@ fn actions(editeur: Option<&crate::etat::InfoEditeur>) -> Vec<Entree> {
         e("Nouveau devis", "Ctrl+N", Cible::NouveauDevis),
         e("Nouvelle facture", "Ctrl+Maj+N", Cible::NouvelleFacture),
         e("Nouveau client", "Alt+N", Cible::NouveauClient),
+        e(
+            "Exporter les clients (CSV)",
+            "",
+            Cible::Clients(Commande::ExporterClients),
+        ),
+        e(
+            "Importer des clients (CSV)…",
+            "",
+            Cible::Clients(Commande::ImporterClients),
+        ),
     ];
     if let Some(i) = editeur {
         let devis = i.type_document == TypeDocument::Devis;
@@ -220,6 +232,10 @@ pub fn Palette() -> impl IntoView {
             }
             Cible::Melange(id) => c.commander(Commande::AppliquerMelange(id)),
             Cible::Editeur(cmd) => c.commander(cmd),
+            Cible::Clients(cmd) => {
+                c.aller(Route::Clients(None));
+                crate::util::dans(100, move || c.commander(cmd));
+            }
             Cible::NouveauDevis => {
                 c.aller(Route::Editeur(Source::Nouveau(TypeDocument::Devis, None)))
             }

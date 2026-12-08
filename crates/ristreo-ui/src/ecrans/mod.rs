@@ -4,6 +4,7 @@ pub mod clients;
 pub mod documents;
 pub mod editeur;
 pub mod grille;
+pub mod import_clients;
 pub mod melanges;
 pub mod parametres;
 pub mod profil;

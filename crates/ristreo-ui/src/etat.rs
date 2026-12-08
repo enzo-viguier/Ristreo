@@ -65,6 +65,9 @@ pub enum Commande {
     Avoir,
     Avenant,
     BasculerApercu,
+    /// Écran Clients.
+    ExporterClients,
+    ImporterClients,
 }
 
 #[derive(Clone, Debug, PartialEq)]
