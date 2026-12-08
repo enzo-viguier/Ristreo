@@ -8,7 +8,7 @@ use std::sync::MutexGuard;
 use chrono::{Days, Local, NaiveDate};
 use ristreo_domaine::{
     Anomalie, Article, Client, Document, DocumentFige, Entreprise, Melange, Regle, Statut,
-    TypeDocument, Unite, controler, preparer,
+    TypeDocument, Unite, controler, controler_avoir, controler_franchise, preparer,
 };
 use ristreo_stockage::{Base, Emission, FiltreDocuments, Production, ResumeDocument, Serie};
 use serde::Serialize;
@@ -55,9 +55,19 @@ pub fn nouveau(base: &Base, type_document: TypeDocument, jour: NaiveDate) -> R<D
     Ok(doc)
 }
 
-/// Production à l'émission : contrôles bloquants refaits dans la transaction, figement, PDF.
-pub fn produire(e: Emission<'_>) -> Result<Production, String> {
-    let anomalies = controler(e.entreprise, e.document, e.regles);
+/// Production à l'émission : contrôles bloquants refaits dans la transaction (document,
+/// franchise, avoir), figement, puis Factur-X (facture, avoir) ou PDF/A-3b (devis).
+pub fn produire(e: Emission<'_>) -> R<Production> {
+    let mut anomalies = controler(e.entreprise, e.document, e.regles);
+    anomalies.extend(controler_franchise(
+        e.entreprise,
+        e.document,
+        e.cumul_franchise,
+        e.regles,
+    ));
+    if let Some((origine, deja)) = &e.origine {
+        anomalies.extend(controler_avoir(e.document, origine, *deja));
+    }
     if !anomalies.is_empty() {
         return Err(anomalies
             .into_iter()
@@ -65,12 +75,23 @@ pub fn produire(e: Emission<'_>) -> Result<Production, String> {
             .collect::<Vec<_>>()
             .join(" "));
     }
-    let fige =
+    let mut fige =
         preparer(e.entreprise, e.document, e.regles, Some(e.numero.into())).map_err(texte)?;
-    let pdf = ristreo_documents::rendre_pdf(&fige, e.logo, None).map_err(texte)?;
+    fige.logo_sha256 = e.logo_sha256.map(Into::into);
+    let (pdf, xml) = if e.document.type_document.est_facturation() {
+        let xml = ristreo_documents::generer_cii(&fige).map_err(texte)?;
+        let pdf = ristreo_documents::generer_facturx_avec(&fige, e.logo, &xml).map_err(texte)?;
+        (pdf, Some(xml))
+    } else {
+        (
+            ristreo_documents::rendre_pdf(&fige, e.logo, None).map_err(texte)?,
+            None,
+        )
+    };
     Ok(Production {
         fige: serde_json::to_string(&fige).map_err(texte)?,
         pdf,
+        xml,
     })
 }
 
@@ -485,6 +506,10 @@ mod tests {
             serde_json::from_str(&base.fige(doc.id).unwrap().unwrap()).unwrap();
         assert_eq!(fige.client.nom, "Café Lumière SARL");
         assert_eq!(fige.document.date_emission, jour);
+        // Factur-X stocké : le XML joint au PDF est celui stocké, identique au XML régénéré.
+        let xml = base.xml(doc.id).unwrap().unwrap();
+        assert_eq!(ristreo_documents::extraire_xml(&pdf).unwrap(), xml);
+        assert_eq!(ristreo_documents::generer_cii(&fige).unwrap(), xml);
         assert_eq!(base.verifier_journal().unwrap(), 1);
     }
 

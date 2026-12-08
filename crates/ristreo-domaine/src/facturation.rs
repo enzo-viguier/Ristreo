@@ -153,7 +153,11 @@ fn deduire(
     regles: &Regles,
     jour: NaiveDate,
 ) -> Result<(), Error> {
-    for f in deja {
+    // Une facture entièrement annulée par avoir n'a plus rien à déduire.
+    for f in deja
+        .iter()
+        .filter(|f| f.bases.iter().any(|b| !b.base_ht.is_zero()))
+    {
         let date = format::date(f.reference.date);
         let (designation, _) = regles.gabarit(
             "libelle.deduction",

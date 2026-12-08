@@ -1,13 +1,14 @@
 //! Brouillons, émission numérotée (devis envoyé, facture validée), statuts.
 
-use chrono::Datelike;
+use chrono::{Datelike, NaiveDate};
 use rusqlite::{Connection, OptionalExtension, Row, TransactionBehavior, params};
 use rust_decimal::Decimal;
 use uuid::Uuid;
 
 use ristreo_domaine::{
-    Document, Entreprise, FiltreDocuments, GenreLigne, Ligne, Regles, ResumeDocument, Serie,
-    Statut, TypeDocument, calculer_totaux, sans_tva,
+    CumulAnnuel, Document, DocumentFige, Entreprise, FactureLiee, FiltreDocuments, GenreLigne,
+    Ligne, NatureFacture, Regles, ResumeDocument, Serie, Statut, TypeDocument, calculer_totaux,
+    sans_tva,
 };
 
 use crate::journal::{self, sha256_hex};
@@ -18,14 +19,43 @@ pub struct Emission<'a> {
     pub document: &'a Document,
     pub entreprise: &'a Entreprise,
     pub logo: Option<&'a [u8]>,
+    /// Empreinte du logo, à écrire dans le figé (`DocumentFige::logo_sha256`).
+    pub logo_sha256: Option<&'a str>,
     pub regles: &'a Regles,
     pub numero: &'a str,
+    /// Facture en franchise : chiffre d'affaires de l'année avant ce document (FACTURE §4.1).
+    pub cumul_franchise: CumulAnnuel,
+    /// Avoir : facture d'origine figée et total TTC des avoirs déjà émis sur elle.
+    pub origine: Option<(DocumentFige, rust_decimal::Decimal)>,
 }
 
-/// Document figé (JSON) et PDF produits pour l'émission.
+/// Document figé (JSON), PDF et, pour une facture ou un avoir, XML CII joint.
 pub struct Production {
     pub fige: String,
     pub pdf: Vec<u8>,
+    pub xml: Option<Vec<u8>>,
+}
+
+/// Genre stocké : distingue l'avoir (type SQL « facture ») et la nature d'une facture.
+fn genre_code(d: &Document) -> Option<&'static str> {
+    match (d.type_document, d.nature_facture) {
+        (TypeDocument::Avoir, _) => Some("avoir"),
+        (TypeDocument::Devis, _) | (_, NatureFacture::Normale) => None,
+        (_, NatureFacture::Acompte) => Some("acompte"),
+        (_, NatureFacture::Situation) => Some("situation"),
+        (_, NatureFacture::Solde) => Some("solde"),
+    }
+}
+
+fn depuis_genre(t: &str, genre: Option<&str>) -> (TypeDocument, NatureFacture) {
+    match (t, genre) {
+        ("devis", _) => (TypeDocument::Devis, NatureFacture::Normale),
+        (_, Some("avoir")) => (TypeDocument::Avoir, NatureFacture::Normale),
+        (_, Some("acompte")) => (TypeDocument::Facture, NatureFacture::Acompte),
+        (_, Some("situation")) => (TypeDocument::Facture, NatureFacture::Situation),
+        (_, Some("solde")) => (TypeDocument::Facture, NatureFacture::Solde),
+        _ => (TypeDocument::Facture, NatureFacture::Normale),
+    }
 }
 
 fn type_code(t: TypeDocument) -> &'static str {
@@ -50,7 +80,7 @@ fn lire_document(conn: &Connection, id: Uuid) -> Result<Document> {
     document.statut = Statut::depuis_code(&statut).ok_or(Error::Introuvable)?;
     let mut requete = conn.prepare(
         "SELECT genre, designation, description, quantite, unite, code_unite, prix_unitaire_ht,
-                taux_tva, nature, remise_pct, categorie_travaux, garantie_conformite
+                taux_tva, nature, remise_pct, categorie_travaux, garantie_conformite, reference
          FROM ligne WHERE document_id = ?1 ORDER BY position",
     )?;
     let brutes = requete
@@ -77,6 +107,7 @@ struct LigneBrute {
     remise: Option<String>,
     categorie: Option<String>,
     garantie: bool,
+    reference: Option<String>,
 }
 
 impl LigneBrute {
@@ -94,6 +125,7 @@ impl LigneBrute {
             remise: r.get(9)?,
             categorie: r.get(10)?,
             garantie: r.get(11)?,
+            reference: r.get(12)?,
         })
     }
 
@@ -115,7 +147,7 @@ impl LigneBrute {
             remise_pct: self.remise.as_deref().map(dec).transpose()?,
             categorie_travaux: self.categorie.as_deref().map(depuis_code).transpose()?,
             garantie_conformite: self.garantie,
-            reference: None,
+            reference: self.reference,
         })
     }
 }
@@ -158,14 +190,15 @@ impl Base {
         let client = document.client.as_ref();
         tx.execute(
             "INSERT INTO document (id, type, statut, client_id, client_nom, date_emission, date_echeance,
-                 date_validite, total_ht, total_ttc, entete, devis_origine_id, version_de_id, modifie_le)
-             VALUES (?1, ?2, 'brouillon', ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)
+                 date_validite, total_ht, total_ttc, entete, devis_origine_id, version_de_id, modifie_le,
+                 genre, origine_id)
+             VALUES (?1, ?2, 'brouillon', ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)
              ON CONFLICT (id) DO UPDATE SET type = excluded.type, client_id = excluded.client_id,
                  client_nom = excluded.client_nom, date_emission = excluded.date_emission,
                  date_echeance = excluded.date_echeance, date_validite = excluded.date_validite,
                  total_ht = excluded.total_ht, total_ttc = excluded.total_ttc, entete = excluded.entete,
                  devis_origine_id = excluded.devis_origine_id, version_de_id = excluded.version_de_id,
-                 modifie_le = excluded.modifie_le",
+                 modifie_le = excluded.modifie_le, genre = excluded.genre, origine_id = excluded.origine_id",
             params![
                 id,
                 type_code(document.type_document),
@@ -181,6 +214,12 @@ impl Base {
                 document.devis_origine.map(|i| i.to_string()),
                 document.version_de.map(|i| i.to_string()),
                 horodatage,
+                genre_code(&document),
+                document
+                    .facture_origine
+                    .as_ref()
+                    .or(document.avenant_de.as_ref())
+                    .map(|r| r.id.to_string()),
             ],
         )?;
         tx.execute("DELETE FROM ligne WHERE document_id = ?1", [&id])?;
@@ -188,8 +227,8 @@ impl Base {
             tx.execute(
                 "INSERT INTO ligne (document_id, position, genre, designation, description, quantite, unite,
                      code_unite, prix_unitaire_ht, taux_tva, nature, remise_pct, categorie_travaux,
-                     garantie_conformite)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)",
+                     garantie_conformite, reference)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)",
                 params![
                     id,
                     position as i64,
@@ -205,6 +244,7 @@ impl Base {
                     l.remise_pct.map(|r| r.to_string()),
                     l.categorie_travaux.map(|c| code(&c)).transpose()?,
                     l.garantie_conformite,
+                    l.reference,
                 ],
             )?;
         }
@@ -240,19 +280,28 @@ impl Base {
 
     pub fn documents(&self, filtre: &FiltreDocuments) -> Result<Vec<ResumeDocument>> {
         let recherche = format!("%{}%", filtre.recherche.as_deref().unwrap_or("").trim());
+        // Avoir : type SQL « facture », genre « avoir ».
+        let (type_sql, avoir) = match filtre.type_document {
+            None => (None, None),
+            Some(TypeDocument::Devis) => (Some("devis"), None),
+            Some(TypeDocument::Facture) => (Some("facture"), Some(false)),
+            Some(TypeDocument::Avoir) => (Some("facture"), Some(true)),
+        };
         let mut requete = self.conn.prepare(
-            "SELECT id, type, numero, statut, client_id, client_nom, date_emission, date_validite, total_ttc
+            "SELECT id, type, numero, statut, client_id, client_nom, date_emission, date_validite, total_ttc, genre
              FROM document
              WHERE (?1 IS NULL OR type = ?1) AND (?2 IS NULL OR client_id = ?2)
                AND (IFNULL(numero, '') LIKE ?3 OR IFNULL(client_nom, '') LIKE ?3)
+               AND (?4 IS NULL OR (IFNULL(genre, '') = 'avoir') = ?4)
              ORDER BY date_emission DESC, modifie_le DESC LIMIT 500",
         )?;
         let lignes = requete
             .query_map(
                 params![
-                    filtre.type_document.map(type_code),
+                    type_sql,
                     filtre.client_id.map(|i| i.to_string()),
-                    recherche
+                    recherche,
+                    avoir
                 ],
                 |r| {
                     Ok((
@@ -265,36 +314,80 @@ impl Base {
                         r.get::<_, String>(6)?,
                         r.get::<_, Option<String>>(7)?,
                         r.get::<_, String>(8)?,
+                        r.get::<_, Option<String>>(9)?,
                     ))
                 },
             )?
             .collect::<rusqlite::Result<Vec<_>>>()?;
+        let avoirs = avoirs_par_facture(&self.conn)?;
         lignes
             .into_iter()
             .map(
-                |(id, t, numero, statut, client_id, client_nom, emission, validite, ttc)| {
+                |(id, t, numero, statut, client_id, client_nom, emission, validite, ttc, genre)| {
+                    let (type_document, nature_facture) = depuis_genre(&t, genre.as_deref());
                     Ok(ResumeDocument {
+                        avoirs_ttc: avoirs.get(&id).copied().unwrap_or_default(),
                         id: id.parse().map_err(|_| Error::Introuvable)?,
-                        type_document: if t == "devis" {
-                            TypeDocument::Devis
-                        } else {
-                            TypeDocument::Facture
-                        },
+                        type_document,
                         numero,
                         statut: Statut::depuis_code(&statut).ok_or(Error::Introuvable)?,
                         client_id: client_id.and_then(|c| c.parse().ok()),
                         client_nom,
                         date_emission: date(&emission)?,
                         date_validite: validite.as_deref().map(date).transpose()?,
-                        total_ttc: ttc.parse().map_err(|_| {
-                            Error::Production(format!("montant illisible en base : {ttc}"))
-                        })?,
-                        nature_facture: Default::default(),
-                        avoirs_ttc: Default::default(),
+                        total_ttc: decimal(&ttc)?,
+                        nature_facture,
                     })
                 },
             )
             .collect()
+    }
+
+    /// Factures validées émises sur un devis (acompte, situations, factures totales), chacune
+    /// avec ses bases nettes des avoirs qui la visent (FACTURE §7).
+    pub fn factures_liees(&self, devis_id: Uuid) -> Result<Vec<FactureLiee>> {
+        factures_liees(&self.conn, devis_id)
+    }
+
+    /// Avoirs validés d'une facture, figés.
+    pub fn avoirs_de(&self, facture_id: Uuid) -> Result<Vec<DocumentFige>> {
+        avoirs_de(&self.conn, facture_id)
+    }
+
+    /// Chiffre d'affaires HT de l'année de `jour`, par nature, avoirs déduits (FACTURE §4.1).
+    pub fn cumul_annuel(&self, jour: NaiveDate) -> Result<CumulAnnuel> {
+        cumul_annuel(&self.conn, jour)
+    }
+
+    /// Document figé d'un document émis.
+    pub fn document_fige(&self, id: Uuid) -> Result<DocumentFige> {
+        let fige = self.fige(id)?.ok_or(Error::Introuvable)?;
+        Ok(serde_json::from_str(&fige)?)
+    }
+
+    /// Logo imprimé sur un document émis, par son empreinte.
+    pub fn logo_fige(&self, sha256: &str) -> Result<Option<Vec<u8>>> {
+        Ok(self
+            .conn
+            .query_row(
+                "SELECT octets FROM logo_fige WHERE sha256 = ?1",
+                [sha256],
+                |r| r.get(0),
+            )
+            .optional()?)
+    }
+
+    /// XML CII stocké à la validation d'une facture ou d'un avoir.
+    pub fn xml(&self, id: Uuid) -> Result<Option<Vec<u8>>> {
+        Ok(self
+            .conn
+            .query_row(
+                "SELECT xml FROM document WHERE id = ?1",
+                [id.to_string()],
+                |r| r.get(0),
+            )
+            .optional()?
+            .flatten())
     }
 
     /// Émet le brouillon : devis → envoyé (série D), facture → validée (série F).
@@ -329,6 +422,8 @@ impl Base {
             .query_row("SELECT logo FROM entreprise WHERE id = 1", [], |r| r.get(0))
             .optional()?
             .flatten();
+        let logo_sha256 = logo.as_deref().map(sha256_hex);
+        let (cumul_franchise, origine) = liens_a_l_emission(&tx, &document, &entreprise)?;
 
         let date_emission = document.date_emission;
         let prefixe = document.type_document.code_serie();
@@ -361,21 +456,33 @@ impl Base {
             document: &document,
             entreprise: &entreprise,
             logo: logo.as_deref(),
+            logo_sha256: logo_sha256.as_deref(),
             regles: &regles,
             numero: &numero,
+            cumul_franchise,
+            origine,
         })
         .map_err(Error::Production)?;
+        if let (Some(octets), Some(sha)) = (&logo, &logo_sha256) {
+            tx.execute(
+                "INSERT OR IGNORE INTO logo_fige (sha256, octets) VALUES (?1, ?2)",
+                params![sha, octets],
+            )?;
+        }
 
         tx.execute(
             "UPDATE serie SET prochain = ?1, derniere_date = ?2 WHERE code = ?3",
             params![prochain + 1, date_emission.to_string(), code_serie],
         )?;
-        let donnees = serde_json::json!({
+        let mut donnees = serde_json::json!({
             "numero": numero,
             "sha256_fige": sha256_hex(production.fige.as_bytes()),
             "sha256_pdf": sha256_hex(&production.pdf),
-        })
-        .to_string();
+        });
+        if let Some(xml) = &production.xml {
+            donnees["sha256_xml"] = sha256_hex(xml).into();
+        }
+        let donnees = donnees.to_string();
         let empreinte =
             journal::ajouter(&tx, horodatage, "emission", Some(&id.to_string()), &donnees)?;
         let statut = match document.type_document {
@@ -383,8 +490,9 @@ impl Base {
             TypeDocument::Facture | TypeDocument::Avoir => Statut::Validee,
         };
         tx.execute(
-            "UPDATE document SET numero = ?1, statut = ?2, fige = ?3, pdf = ?4, empreinte = ?5, modifie_le = ?6
-             WHERE id = ?7",
+            "UPDATE document SET numero = ?1, statut = ?2, fige = ?3, pdf = ?4, empreinte = ?5, modifie_le = ?6,
+                 xml = ?7
+             WHERE id = ?8",
             params![
                 numero,
                 statut.code(),
@@ -392,6 +500,7 @@ impl Base {
                 production.pdf,
                 empreinte,
                 horodatage,
+                production.xml,
                 id.to_string()
             ],
         )?;
@@ -525,4 +634,134 @@ impl Base {
         tx.commit()?;
         Ok(())
     }
+}
+
+fn decimal(texte: &str) -> Result<Decimal> {
+    texte
+        .parse()
+        .map_err(|_| Error::Production(format!("montant illisible en base : {texte}")))
+}
+
+/// Figés des documents validés répondant à `condition` (SQL sur `document`).
+fn figes(conn: &Connection, condition: &str, parametre: &str) -> Result<Vec<DocumentFige>> {
+    let mut requete = conn.prepare(&format!(
+        "SELECT fige FROM document WHERE statut IN ('validee', 'payee') AND fige IS NOT NULL AND {condition}
+         ORDER BY numero"
+    ))?;
+    let lignes = requete
+        .query_map([parametre], |r| r.get::<_, String>(0))?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    lignes
+        .iter()
+        .map(|f| serde_json::from_str(f).map_err(Error::from))
+        .collect()
+}
+
+/// Total TTC des avoirs validés, par facture d'origine (calcul décimal, jamais `SUM` SQL en flottant).
+fn avoirs_par_facture(conn: &Connection) -> Result<std::collections::HashMap<String, Decimal>> {
+    let mut requete = conn.prepare(
+        "SELECT origine_id, total_ttc FROM document
+         WHERE genre = 'avoir' AND statut IN ('validee', 'payee') AND origine_id IS NOT NULL",
+    )?;
+    let lignes = requete
+        .query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    let mut totaux = std::collections::HashMap::new();
+    for (origine, ttc) in lignes {
+        *totaux.entry(origine).or_insert(Decimal::ZERO) += decimal(&ttc)?;
+    }
+    Ok(totaux)
+}
+
+fn avoirs_de(conn: &Connection, facture_id: Uuid) -> Result<Vec<DocumentFige>> {
+    figes(
+        conn,
+        "genre = 'avoir' AND origine_id = ?1",
+        &facture_id.to_string(),
+    )
+}
+
+fn factures_liees(conn: &Connection, devis_id: Uuid) -> Result<Vec<FactureLiee>> {
+    figes(
+        conn,
+        "type = 'facture' AND IFNULL(genre, '') <> 'avoir' AND devis_origine_id = ?1",
+        &devis_id.to_string(),
+    )?
+    .iter()
+    .map(|f| {
+        let avoirs = avoirs_de(conn, f.document.id)?;
+        FactureLiee::depuis(f, &avoirs).ok_or(Error::Introuvable)
+    })
+    .collect()
+}
+
+fn cumul_annuel(conn: &Connection, jour: NaiveDate) -> Result<CumulAnnuel> {
+    let annee = format!("{}-%", jour.year());
+    Ok(CumulAnnuel::depuis(
+        &figes(conn, "type = 'facture' AND date_emission LIKE ?1", &annee)?,
+        jour,
+    ))
+}
+
+type Liens = (CumulAnnuel, Option<(DocumentFige, Decimal)>);
+
+/// Données liées lues dans la transaction d'émission : cumul de franchise, facture d'origine
+/// d'un avoir ; refuse une situation ou un solde dont les factures déduites ne sont plus à jour.
+fn liens_a_l_emission(conn: &Connection, doc: &Document, entreprise: &Entreprise) -> Result<Liens> {
+    let cumul = if doc.type_document == TypeDocument::Facture
+        && entreprise.en_franchise_au(doc.date_emission)
+    {
+        cumul_annuel(conn, doc.date_emission)?
+    } else {
+        CumulAnnuel::default()
+    };
+    let origine = match (&doc.type_document, &doc.facture_origine) {
+        (TypeDocument::Avoir, Some(r)) => {
+            let fige: Option<String> = conn
+                .query_row(
+                    "SELECT fige FROM document WHERE id = ?1 AND type = 'facture'
+                     AND IFNULL(genre, '') <> 'avoir' AND statut IN ('validee', 'payee')",
+                    [r.id.to_string()],
+                    |row| row.get(0),
+                )
+                .optional()?
+                .flatten();
+            let fige: DocumentFige = serde_json::from_str(&fige.ok_or_else(|| {
+                Error::Production(format!(
+                    "la facture d'origine n° {} est introuvable ou n'est pas validée",
+                    r.numero
+                ))
+            })?)?;
+            let deja: Decimal = avoirs_de(conn, r.id)?
+                .iter()
+                .map(|a| a.totaux.total_ttc)
+                .sum();
+            Some((fige, deja))
+        }
+        _ => None,
+    };
+    if matches!(
+        doc.nature_facture,
+        NatureFacture::Situation | NatureFacture::Solde
+    ) && let Some(devis) = doc.devis_origine
+    {
+        let mut attendues: Vec<String> = factures_liees(conn, devis)?
+            .into_iter()
+            .filter(|f| !f.total_ht().is_zero())
+            .map(|f| f.reference.numero)
+            .collect();
+        let mut deduites: Vec<String> = doc
+            .factures_deduites
+            .iter()
+            .map(|r| r.numero.clone())
+            .collect();
+        attendues.sort();
+        deduites.sort();
+        if attendues != deduites {
+            return Err(Error::Production(
+                "les factures déjà émises sur ce devis ont changé depuis la préparation de cette facture : supprimez ce brouillon et recréez-le depuis le devis".into(),
+            ));
+        }
+    }
+    Ok((cumul, origine))
 }

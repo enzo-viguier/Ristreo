@@ -3,6 +3,7 @@
 
 mod documents;
 mod journal;
+mod sauvegarde;
 
 use std::path::Path;
 use std::time::Duration;
@@ -13,13 +14,14 @@ use serde::de::DeserializeOwned;
 use uuid::Uuid;
 
 use ristreo_domaine::{
-    Article, Client, Entreprise, LOT_0003, LOT_0004, LOT_INITIAL, Melange, Regle, Regles, Source,
-    Unite, lire_lot, verifier_regle,
+    Article, Client, Entreprise, LOT_0003, LOT_0004, LOT_0005, LOT_INITIAL, Melange, Regle, Regles,
+    Source, Unite, lire_lot, verifier_regle,
 };
 
 pub use documents::{Emission, Production};
 pub use journal::EntreeJournal;
 pub use ristreo_domaine::{FiltreDocuments, ResumeDocument, Serie};
+pub use sauvegarde::Export;
 
 /// Empreinte SHA-256 du lot de règles initial inséré par la migration 0002 : le lot ne doit
 /// jamais changer (un nouveau lot s'ajoute par une nouvelle migration).
@@ -37,7 +39,7 @@ pub enum Error {
     #[error("élément introuvable : il a peut-être été supprimé")]
     Introuvable,
     #[error(
-        "ce document est émis : il ne peut plus être modifié. Créez une nouvelle version (devis) ; pour une facture, la correction passe par un avoir (bientôt disponible)."
+        "ce document est émis : il ne peut plus être modifié. Créez une nouvelle version (devis) ; pour une facture, la correction passe par un avoir."
     )]
     DocumentVerrouille,
     #[error(
@@ -62,6 +64,14 @@ pub enum Error {
     JournalAltere(i64),
     #[error("cette base a été créée par une version plus récente de Ristréo")]
     VersionInconnue,
+    #[error("sauvegarde refusée : {0}")]
+    SauvegardeInvalide(String),
+    #[error(
+        "cette sauvegarde est plus ancienne que des documents déjà émis : la restaurer les ferait disparaître. Choisissez une sauvegarde plus récente."
+    )]
+    SauvegardePerime,
+    #[error("fichier inaccessible : {0}")]
+    Fichier(String),
 }
 
 pub type Result<T> = std::result::Result<T, Error>;
@@ -78,7 +88,7 @@ const UNITES: [(&str, &str); 8] = [
     ("kg", "KGM"),
 ];
 
-const MIGRATIONS: i64 = 4;
+pub(crate) const MIGRATIONS: i64 = 5;
 
 pub struct Base {
     conn: Connection,
@@ -140,6 +150,13 @@ impl Base {
             // 0004 : règles du J2 (avoirs, acomptes, situations, soldes, avenants, franchise).
             for regle in lire_lot(LOT_0004)? {
                 inserer_regle(&tx, &regle, "0004-j2")?;
+            }
+        }
+        if version < 5 {
+            // 0005 : schéma du J2 (genre, liens, XML, logo figé) et durée de conservation.
+            tx.execute_batch(include_str!("../migrations/0005_j2.sql"))?;
+            for regle in lire_lot(LOT_0005)? {
+                inserer_regle(&tx, &regle, "0005-conservation")?;
             }
         }
         tx.pragma_update(None, "user_version", MIGRATIONS)?;

@@ -35,6 +35,9 @@ pub const LOT_0003: &str = include_str!("../regles/0003-seuils.tsv");
 /// Avoirs, acomptes, situations, soldes, avenants, suivi de la franchise : migration 0004.
 pub const LOT_0004: &str = include_str!("../regles/0004-j2.tsv");
 
+/// Durée de conservation (export) : migration 0005.
+pub const LOT_0005: &str = include_str!("../regles/0005-conservation.tsv");
+
 /// Variables admises par gabarit ; toute autre clé n'en admet aucune.
 const VARIABLES: &[(&str, &[&str])] = &[
     ("mention.F-12.siret", &["numero"]),
@@ -89,6 +92,7 @@ impl Regles {
         let mut lignes = lire_lot(LOT_INITIAL)?;
         lignes.extend(lire_lot(LOT_0003)?);
         lignes.extend(lire_lot(LOT_0004)?);
+        lignes.extend(lire_lot(LOT_0005)?);
         Ok(Regles::new(lignes))
     }
 
@@ -284,7 +288,7 @@ mod tests {
         let regles = Regles::initiales().unwrap();
         assert_eq!(lire_lot(LOT_INITIAL).unwrap().len(), 79);
         assert_eq!(lire_lot(LOT_0004).unwrap().len(), 7);
-        assert_eq!(regles.lignes().len(), 88);
+        assert_eq!(regles.lignes().len(), 89);
     }
 
     #[test]

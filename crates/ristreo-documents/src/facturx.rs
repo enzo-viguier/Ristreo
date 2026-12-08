@@ -16,8 +16,16 @@ const VALEURS_FX: &str = r#"<rdf:Description rdf:about="" xmlns:fx="urn:factur-x
 
 /// Produit la facture Factur-X (profil EN 16931) : PDF/A-3b avec `factur-x.xml` joint.
 pub fn generer_facturx(facture: &DocumentFige, logo: Option<&[u8]>) -> Result<Vec<u8>, Error> {
-    let xml = generer_cii(facture)?;
-    let pdf = rendre_pdf(facture, logo, Some(&xml))?;
+    generer_facturx_avec(facture, logo, &generer_cii(facture)?)
+}
+
+/// Factur-X avec un XML déjà généré par `generer_cii` (stocké à part à la validation).
+pub fn generer_facturx_avec(
+    facture: &DocumentFige,
+    logo: Option<&[u8]>,
+    xml: &[u8],
+) -> Result<Vec<u8>, Error> {
+    let pdf = rendre_pdf(facture, logo, Some(xml))?;
     ajouter_xmp_facturx(&pdf)
 }
 

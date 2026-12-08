@@ -107,18 +107,25 @@ impl Base {
                 return Err(Error::JournalAltere(e.id));
             }
             if e.evenement == "emission" {
-                let (fige, pdf): (String, Vec<u8>) = self
+                let (fige, pdf, xml): (String, Vec<u8>, Option<Vec<u8>>) = self
                     .conn
                     .query_row(
-                        "SELECT fige, pdf FROM document WHERE id = ?1 AND empreinte = ?2",
+                        "SELECT fige, pdf, xml FROM document WHERE id = ?1 AND empreinte = ?2",
                         params![e.document_id, e.empreinte],
-                        |r| Ok((r.get(0)?, r.get(1)?)),
+                        |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
                     )
                     .optional()?
                     .ok_or(Error::JournalAltere(e.id))?;
                 let donnees: serde_json::Value = serde_json::from_str(&e.donnees)?;
+                // Entrées du J1 : pas de XML, pas de `sha256_xml`.
+                let xml_conforme = match (&donnees["sha256_xml"], &xml) {
+                    (serde_json::Value::Null, None) => true,
+                    (attendu, Some(x)) => *attendu == sha256_hex(x),
+                    _ => false,
+                };
                 if donnees["sha256_fige"] != sha256_hex(fige.as_bytes())
                     || donnees["sha256_pdf"] != sha256_hex(&pdf)
+                    || !xml_conforme
                 {
                     return Err(Error::JournalAltere(e.id));
                 }

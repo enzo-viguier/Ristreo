@@ -5,7 +5,7 @@ mod facturx;
 mod pdf;
 
 pub use cii::generer_cii;
-pub use facturx::{extraire_xml, generer_facturx};
+pub use facturx::{extraire_xml, generer_facturx, generer_facturx_avec};
 pub use pdf::{rendre_apercu, rendre_pdf, verifier_logo};
 
 /// Erreurs de production d'un document.
