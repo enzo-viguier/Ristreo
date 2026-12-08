@@ -24,6 +24,10 @@ serde_json = "1"
 reqwest = { version = "0.13", features = ["json"] }
 tracing = "0.1"
 tauri = { version = "2.13", features = [] }
+lettre = { version = "0.11.25", default-features = false, features = ["smtp-transport", "builder", "hostname", "rustls", "aws-lc-rs", "rustls-platform-verifier"] }
+keyring = "4.2.0"
+tauri-plugin-opener = "2.7.3"
+sha2 = "0.11"
 
 [dev-dependencies]
 rust_decimal_macros.workspace = true
