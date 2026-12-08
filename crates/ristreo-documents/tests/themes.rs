@@ -104,3 +104,37 @@ fn theme_inconnu_rendu_en_sobre() {
     let fige = donnees::figer(&entreprise, &donnees::facture_sas_b2b(), "F2026-000001").unwrap();
     assert!(ristreo_documents::rendre_pdf(&fige, None, None).is_ok());
 }
+
+#[test]
+fn dev9_options_rendues_dans_chaque_theme() {
+    let mut devis = donnees::devis_sas_b2b();
+    let mut option = devis.lignes[0].clone();
+    option.designation = "Extension de garantie optionnelle".into();
+    option.optionnelle = true;
+    devis.lignes.push(option);
+    for (nom, _) in THEMES {
+        let mut entreprise = donnees::sas();
+        entreprise.theme.nom = (*nom).into();
+        let fige = donnees::figer(&entreprise, &devis, "D2026-000101").unwrap();
+        let texte = texte_pdf(&ristreo_documents::rendre_pdf(&fige, None, None).unwrap());
+        // Certains thèmes impriment les étiquettes en capitales.
+        assert!(
+            texte
+                .to_lowercase()
+                .contains(&compact(fige.libelle_options.as_deref().unwrap()).to_lowercase()),
+            "{nom}"
+        );
+        assert!(
+            texte.contains(&compact("Extension de garantie optionnelle")),
+            "{nom}"
+        );
+        let options = fige.totaux_options.as_ref().unwrap();
+        assert!(
+            texte.contains(&compact(&ristreo_domaine::format::euros(options.total_ttc))),
+            "{nom}"
+        );
+        for m in &fige.mentions {
+            assert!(texte.contains(&compact(&m.texte)), "{nom} : {}", m.id);
+        }
+    }
+}

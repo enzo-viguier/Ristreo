@@ -376,3 +376,78 @@ fn csv_windows_1252_decode() {
     let noms: Vec<_> = apercu.nouveaux.iter().map(|c| c.nom.as_str()).collect();
     assert_eq!(noms, vec!["Café Lumière", "Œuvre"]);
 }
+
+#[test]
+fn dev9_acceptation_partielle_refusee_en_bloc() {
+    let mut base = base(&sas());
+    let id = devis_avec_options(&mut base);
+    let avant = base.journal().unwrap().len();
+    assert!(base.accepter_devis(id, &[3, 0], H).is_err());
+    let doc = base.document(id).unwrap();
+    assert_eq!(doc.statut, Statut::Envoye);
+    assert!(doc.options_retenues.is_empty());
+    assert_eq!(base.journal().unwrap().len(), avant);
+    // Un brouillon ne s'accepte pas.
+    let brouillon = base
+        .enregistrer_brouillon(
+            Document::nouveau(TypeDocument::Devis, date(2026, 12, 8), 30),
+            H,
+        )
+        .unwrap();
+    assert!(base.accepter_devis(brouillon.id, &[], H).is_err());
+}
+
+#[test]
+fn f10_envoi_journalise_seulement_les_champs_attendus() {
+    let mut base = base(&sas());
+    let id = facture(
+        &mut base,
+        date(2026, 11, 1),
+        vec![ligne(dec!(100), dec!(20), Nature::Service)],
+    );
+    let envoi = Envoi {
+        genre: GenreEnvoi::Relance,
+        mode: "smtp".into(),
+        destinataires: vec!["compta@cafe.example".into()],
+        objet: "Relance".into(),
+        sha256_pdf: Some("ab".into()),
+        penalites: Some(dec!(1.87)),
+        horodatage: String::new(),
+    };
+    base.journaliser_envoi(id, &envoi, H).unwrap();
+    let entree = base.journal().unwrap().into_iter().last().unwrap();
+    let json: serde_json::Value = serde_json::from_str(&entree.donnees).unwrap();
+    let mut cles: Vec<_> = json.as_object().unwrap().keys().cloned().collect();
+    cles.sort();
+    assert_eq!(
+        cles,
+        [
+            "destinataires",
+            "genre",
+            "mode",
+            "objet",
+            "penalites",
+            "sha256_pdf"
+        ]
+    );
+}
+
+#[test]
+fn csv_mal_forme_refuse_ou_rapporte_sans_panique() {
+    let mut base = base(&sas());
+    for octets in [
+        &b""[..],
+        "\u{feff}nom;siren\n".as_bytes(),
+        b"nom;siren\n\"Caf\xc3\xa9;123\n",
+        b"nom;siren\nA;900000002;x;y;z\n",
+        &[0xFF, 0xFE, 0x00, 0x41][..],
+    ] {
+        if let Ok(apercu) = base.analyser_import_clients(octets) {
+            base.importer_clients(&apercu, &[]).unwrap();
+        }
+    }
+    assert!(
+        base.analyser_import_clients(&vec![b'a'; 6 * 1024 * 1024])
+            .is_err()
+    );
+}

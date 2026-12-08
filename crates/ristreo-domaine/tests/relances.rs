@@ -177,3 +177,19 @@ fn configuration_smtp_verifiee_sans_mot_de_passe() {
     c.port = 0;
     assert!(c.verifier().is_err());
 }
+
+#[test]
+fn fac3_courriel_relance_particulier_sans_interets_ni_indemnite() {
+    let f = facture_echue(particulier());
+    let r = regles();
+    let jour = date(2026, 12, 20);
+    let p = penalites(&f, d("1200"), None, jour, &r);
+    let c = courriel_relance(&f, d("1200"), &p, &r, jour).unwrap();
+    assert!(
+        !c.corps.contains("pénalités de retard s'élèvent"),
+        "{}",
+        c.corps
+    );
+    assert!(!c.corps.contains("indemnité forfaitaire"), "{}", c.corps);
+    assert!(c.corps.contains("200,00"));
+}
