@@ -8,7 +8,7 @@
 
 Ristréo est une application de bureau (Windows, macOS, Linux) pour établir des devis et des factures conformes au droit français. Elle s'adresse aux entreprises et micro-entreprises. Elle fonctionne hors ligne, sans compte, et garde les données sur votre ordinateur.
 
-> **État du projet : conception.** Aucune fonctionnalité n'est encore développée. Ce document décrit ce qui est **prévu**.
+> **État du projet : socle technique (J0 terminé).** Le prototype Factur-X est validé ([ADR 0001](docs/decisions/0001-facturx-avec-typst.md)) ; aucune fonctionnalité n'est encore utilisable. Ce document décrit surtout ce qui est **prévu**.
 
 ## Priorités
 
@@ -75,7 +75,7 @@ Un Mélange regroupe des lignes, sections, textes, conditions, acompte et durée
 | Fonctionnalité | Jalon | Statut |
 |---|---|---|
 | PDF des devis et factures | J1 | prévu |
-| Factures Factur-X (PDF/A-3 + XML CII, EN 16931) | J2 | prévu |
+| Factures Factur-X (PDF/A-3 + XML CII, EN 16931) | J2 | en cours (prototype J0 validé par veraPDF et Mustang) |
 | Avoirs, suivi des statuts | J2 | prévu |
 | Au moins 8 thèmes (sobre, moderne, artisan, créatif, compact, élégant…) ; couleur, police, position du logo, colonnes ; aperçu immédiat | J3 | prévu |
 | Un thème ne peut jamais masquer une mention obligatoire | J1 | prévu |
@@ -113,6 +113,7 @@ Un Mélange regroupe des lignes, sections, textes, conditions, acompte et durée
 | Interface | [Leptos](https://leptos.dev/) (rendu client, WebAssembly), servi par [Trunk](https://trunkrs.dev/) | `leptos` 0.8.23, `trunk` 0.22.2 | Les types du domaine sont partagés avec l'interface, sans duplication en TypeScript |
 | Base de données | SQLite via `rusqlite` (SQLite embarqué, `bundled`) | `rusqlite` 0.43.0 | Local d'abord, un seul fichier à sauvegarder, transactions pour la numérotation |
 | PDF | [Typst](https://typst.app/) embarqué (`typst`, `typst-pdf`) | 0.15.1 | Mise en page déclarative pour les thèmes, export PDF/A et pièces jointes PDF (depuis 0.14) |
+| Factur-X | `quick-xml` (XML CII), `lopdf` (métadonnées XMP Factur-X que Typst n'écrit pas, [ADR 0001](docs/decisions/0001-facturx-avec-typst.md)) | 0.42.0, 0.48.0 | XML échappé correctement ; post-traitement minimal du PDF/A-3 |
 | Montants | `rust_decimal` | 1.43.0 | Calcul décimal exact, jamais de flottant |
 | Erreurs | `thiserror` | 2.0.21 | Erreurs typées dans les bibliothèques |
 
@@ -120,18 +121,19 @@ Les versions seront figées dans `Cargo.lock` à la création du workspace. Lept
 
 **Risques identifiés**
 
-1. **Factur-X réellement valide avec Typst** (risque n° 1, prototypé en premier) : PDF/A-3 conforme, XML CII joint avec la bonne relation (`AFRelationship`), métadonnées XMP Factur-X, et validation EN 16931 par un outil externe. Si Typst ne suffit pas, un post-traitement du PDF sera nécessaire.
+1. **Factur-X réellement valide avec Typst** (risque n° 1, **levé au J0** : go avec post-traitement `lopdf`, ADR 0001) : PDF/A-3 conforme, XML CII joint avec la bonne relation (`AFRelationship`), métadonnées XMP Factur-X, et validation EN 16931 par un outil externe. Si Typst ne suffit pas, un post-traitement du PDF sera nécessaire.
 2. **Composants Leptos** : peu de composants prêts à l'emploi. La palette de commandes, la grille de saisie au clavier et l'aperçu PDF seront développés sur mesure.
 3. **Polices** : Fraunces et DM Sans (licence SIL OFL) doivent être embarquées dans l'interface **et** dans les PDF (exigence PDF/A).
 
 ## Prérequis
 
-> Liste établie d'après la documentation de Tauri 2 et de Leptos. À confirmer lors de la création du workspace (jalon J0).
+> Vérifiés sur Linux (Ubuntu 24.04) au J0. macOS et Windows : non testés.
 
 Tous systèmes :
 
-- Rust stable via [rustup](https://rustup.rs/), puis `rustup target add wasm32-unknown-unknown`
-- `cargo install trunk` et `cargo install tauri-cli --version "^2" --locked`
+- Rust stable ≥ 1.97 via [rustup](https://rustup.rs/), puis `rustup target add wasm32-unknown-unknown`
+- `cargo install trunk --locked` (0.22.2) et `cargo install tauri-cli --version "^2" --locked`
+- Pour valider les factures Factur-X : Java 17+, puis veraPDF et Mustang dans `outils/` (voir l'en-tête de `scripts/valider-facturx.sh`)
 
 | OS | Dépendances système |
 |---|---|
@@ -141,49 +143,34 @@ Tous systèmes :
 
 ## Commandes
 
-Aujourd'hui, le dépôt ne contient qu'un squelette Cargo (`src/main.rs`) :
+Vérifiées au J0 sur Linux :
 
 ```sh
-cargo build
-cargo run
-```
-
-Prévues une fois le workspace créé (à confirmer au jalon J0) :
-
-```sh
-cargo tauri dev                                         # lancer l'application en développement
+cargo tauri dev                                         # lancer l'application en développement (Trunk sur le port 1430)
 cargo test --workspace                                  # tests
 cargo fmt --all -- --check                              # format
 cargo clippy --workspace --all-targets -- -D warnings   # lint
-cargo tauri build                                       # paquets d'installation pour l'OS courant
+cargo tauri build --bundles deb                         # paquet .deb (sans --bundles : tous les formats de l'OS, AppImage compris)
+cargo run -p ristreo-documents --example facturx_demo   # trois factures Factur-X de démonstration dans target/facturx/
+scripts/valider-facturx.sh                              # validation PDF/A-3 (veraPDF) et Factur-X (Mustang)
 ```
 
 ## Arborescence
-
-Actuelle :
-
-```
-.
-├── Cargo.toml, Cargo.lock, src/main.rs   squelette Cargo (sera remplacé par le workspace)
-├── assets/ristreo-logos/                 logos officiels (voir LISEZMOI.txt)
-├── docs/rules/                           règles métier de référence : DEVIS.md, FACTURE.md
-└── docs/jalons/                          détail des jalons (J0, J1)
-```
-
-Cible (prévue) :
 
 ```
 .
 ├── Cargo.toml                    workspace
 ├── crates/
 │   ├── ristreo-domaine/          règles pures, sans I/O : calculs, mentions, contrôles, règles datées
-│   ├── ristreo-stockage/         SQLite : migrations, numérotation, journal d'audit chaîné
-│   ├── ristreo-documents/        Typst → PDF, XML CII, assemblage Factur-X, thèmes
-│   └── ristreo-ui/               interface Leptos (WebAssembly)
+│   ├── ristreo-stockage/         SQLite : migrations, numérotation, journal d'audit chaîné (J1)
+│   ├── ristreo-documents/        XML CII, Typst → PDF/A-3, assemblage Factur-X, thèmes
+│   └── ristreo-ui/               interface Leptos (WebAssembly), servie par Trunk
 ├── src-tauri/                    application Tauri : commandes, câblage, icônes
+├── scripts/                      valider-facturx.sh
 ├── assets/
 │   ├── ristreo-logos/            logos officiels (ne pas redessiner)
-│   └── polices/                  Fraunces, DM Sans (OFL)
+│   └── polices/                  Fraunces, DM Sans (OFL, TTF statiques)
+├── outils/                       validateurs téléchargés (ignoré par Git)
 └── docs/                         rules/ (règles métier), jalons/, decisions/ (ADR)
 ```
 
@@ -207,7 +194,7 @@ Chaque jalon est livrable et testable. Détail : [`docs/jalons/J0.md`](docs/jalo
 
 | Jalon | Contenu | Critère de fin |
 |---|---|---|
-| **J0 — Prototype Factur-X** | Workspace, crate domaine minimale, une facture en dur → PDF/A-3 + XML CII via Typst | Le fichier passe un validateur Factur-X / EN 16931 externe (outil à choisir, ex. Mustang) |
+| **J0 — Prototype Factur-X** (fait) | Workspace, crate domaine minimale, trois factures en dur → PDF/A-3 + XML CII via Typst, coquille Tauri + Leptos | Fait : les 3 fichiers passent veraPDF et Mustang ([compte rendu](docs/jalons/J0-compte-rendu.md)) |
 | **J1 — Devis et factures PDF conformes** | Assistant entreprise, clients, Carte, Mélanges simples, saisie au clavier, palette, numérotation, validation immuable, journal d'audit, contrôles bloquants (DEVIS §10, FACTURE §17) | Cas de FACTURE §18 au vert, sauf seuil de franchise et acompte/solde (J2) ; devis courant en moins d'une minute |
 | **J2 — Facturation électronique** | Factur-X en production, acompte / situation / solde, avoirs, statuts, seuils de franchise, sauvegarde et export | Factures J1 régénérées en Factur-X valides |
 | **J3 — Confort** | 8 thèmes de document, Mélanges à variables, options de devis, CSV, e-mail, relances, personnalisation de l'interface | Thèmes vérifiés : aucune mention obligatoire masquée |

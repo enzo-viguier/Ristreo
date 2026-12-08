@@ -4,7 +4,7 @@
 - Ristréo : application de bureau (Windows, macOS, Linux) de devis et factures pour entreprises et micro-entreprises françaises.
 - Rust : Tauri 2 + Leptos (WebAssembly), SQLite (`rusqlite`), Typst pour le PDF, Factur-X (PDF/A-3 + XML CII, EN 16931).
 - Local d'abord : hors ligne, sans compte. Interface, documentation et messages en français.
-- État : conception. Le workspace n'existe pas encore (squelette `src/main.rs`). Feuille de route : `README.md`.
+- État : J0 terminé (workspace, prototype Factur-X validé : `go avec post-traitement`, ADR 0001). Feuille de route : `README.md`.
 - Ristréo n'est pas une plateforme agréée (PA) : il s'y raccorde derrière une interface abstraite.
 
 Priorités, dans l'ordre, en cas de conflit :
@@ -23,14 +23,18 @@ Priorités, dans l'ordre, en cas de conflit :
   - Interface : `1-horizontal/` (thème clair : `principal`, sombre : `blanc`), `3-symbole/`.
 - Identité : espresso `#3B2116`, caramel `#C8692D`, crème `#F7F0E6` ; Fraunces (titres), DM Sans (texte), embarquées.
 
-## Carte du dépôt (cible, à créer au jalon J0)
+## Carte du dépôt
 | Chemin | Responsabilité |
 |---|---|
 | `crates/ristreo-domaine` | Règles pures : modèle, calculs, mentions, contrôles bloquants, règles datées, Mélanges, trait `PlateformeAgreee`. Aucune I/O. |
-| `crates/ristreo-stockage` | SQLite : migrations, dépôts, numérotation transactionnelle, journal d'audit chaîné, sauvegarde/export. |
-| `crates/ristreo-documents` | Rendu Typst → PDF, thèmes, XML CII, assemblage Factur-X. |
-| `crates/ristreo-ui` | Interface Leptos (cible `wasm32-unknown-unknown`). |
-| `src-tauri` | Application Tauri : commandes, câblage, fichiers, réseau (API Recherche d'entreprises, e-mail, PA). |
+| `crates/ristreo-stockage` | SQLite : migrations, dépôts, numérotation transactionnelle, journal d'audit chaîné, sauvegarde/export. **À créer au J1.** |
+| `crates/ristreo-documents` | XML CII (`quick-xml`), rendu Typst → PDF/A-3b (`modeles/*.typ`), assemblage Factur-X (XMP par `lopdf`, ADR 0001), thèmes. Exemple `facturx_demo`. |
+| `crates/ristreo-ui` | Interface Leptos (binaire, cible `wasm32-unknown-unknown`), servie par Trunk (`Trunk.toml`, port 1430). |
+| `src-tauri` | Application Tauri (crate `ristreo`, bibliothèque `ristreo_lib`) : commandes, câblage, fichiers, réseau (API Recherche d'entreprises, e-mail, PA). |
+| `assets/polices` | Fraunces et DM Sans (TTF statiques, OFL), embarquées dans l'interface et les PDF. |
+| `scripts/valider-facturx.sh` | Validation PDF/A-3 (veraPDF) et Factur-X (Mustang) de `target/facturx/*.pdf`. |
+| `outils/` | Validateurs et outils téléchargés (ignoré par Git), installation décrite dans le script ci-dessus. |
+| `docs/decisions/` | ADR. |
 
 ## Dépendances autorisées entre crates
 ```
@@ -45,17 +49,18 @@ src-tauri          → domaine, stockage, documents
 - Implémentations de `PlateformeAgreee` : hors du domaine (dans `src-tauri` ou une crate dédiée, à signaler).
 
 ## Commandes
-Aujourd'hui (squelette) : `cargo build`, `cargo run`.
-
-Une fois le workspace créé :
+Vérifiées au J0 (Linux) :
 ```sh
 cargo build --workspace
 cargo test --workspace
 cargo fmt --all -- --check
 cargo clippy --workspace --all-targets -- -D warnings
-cargo tauri dev     # à confirmer au J0 (Trunk + tauri-cli 2)
-cargo tauri build   # à confirmer au J0
+cargo tauri dev                                               # lance Trunk (port 1430) puis l'application
+cargo tauri build --bundles deb                               # paquet .deb (autres formats : voir README)
+cargo run -p ristreo-documents --example facturx_demo         # écrit target/facturx/{a,b,c}.pdf
+scripts/valider-facturx.sh                                    # veraPDF + Mustang sur target/facturx/*.pdf
 ```
+`trunk` doit être dans le `PATH` (`cargo install trunk --locked`) ; sinon `PATH=$PWD/outils/trunk/bin:$PATH` s'il a été installé dans `outils/`.
 Si une commande change, mettre à jour ce fichier et `README.md` dans le même commit.
 
 ## Invariants métier non négociables
