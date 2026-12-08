@@ -8,7 +8,7 @@ use uuid::Uuid;
 
 use crate::api::appeler;
 use crate::composants::{Bandeau, Modal, Squelette, TitreEcran, Vide};
-use crate::etat::{Route, ctx};
+use crate::etat::{Route, Section, ctx};
 use crate::util::{date_fr, mod_actif, valeur_evt};
 
 #[derive(Deserialize, Clone)]
@@ -42,7 +42,7 @@ fn PenalitesIndicatives(
             {penalites.indemnite.map(|i| view! { " · indemnité forfaitaire de recouvrement : "{euros(i)} })}
             {penalites.manque.map(|m| view! {
                 <p class="bandeau-info" role="note">{m}" "
-                    <button class="lien" on:click=move |_| { if let Some(f) = fermer { f.run(()) } c.aller(Route::Regles); }>"Ouvrir l'écran Règles"</button>
+                    <button class="lien" on:click=move |_| { if let Some(f) = fermer { f.run(()) } c.aller(Route::Regles(None)); }>"Ouvrir l'écran Règles"</button>
                 </p>
             })}
         </div>
@@ -178,7 +178,7 @@ pub fn DialogueEnvoi(
                         </div>
                         {(!smtp).then(|| view! {
                             <p class="doux">"Messagerie non configurée : « Ouvrir dans ma messagerie » prépare le message ; pour envoyer d'ici, configurez le serveur dans "
-                                <button class="lien" on:click=move |_| { fermer.run(()); c.aller(Route::Parametres); }>"Paramètres, Messagerie"</button>"."</p>
+                                <button class="lien" on:click=move |_| { fermer.run(()); c.aller(Route::Parametres(Section::Messagerie)); }>"Paramètres, Messagerie"</button>"."</p>
                         })}
                         {move || erreur_envoi.get().map(|m| view! { <p class="erreur-champ" role="alert">{m}</p> })}
                         {move || retour.get().map(|m| view! { <p class="succes-texte" role="status">{m}</p> })}
@@ -264,7 +264,7 @@ pub fn Relances() -> impl IntoView {
                                     <td class="num">{euros(r.reste_du)}</td>
                                     <td>{match (p.montant, p.manque.clone()) {
                                         (Some(m), _) => view! { <span>{euros(m)}</span>{p.indemnite.map(|i| view! { <br /><span class="doux">{format!("+ indemnité {}", euros(i))}</span> })} }.into_any(),
-                                        (None, Some(m)) => view! { <span class="doux">{m}" "<button class="lien" on:click=move |_| c.aller(Route::Regles)>"Règles"</button></span> }.into_any(),
+                                        (None, Some(m)) => view! { <span class="doux">{m}" "<button class="lien" on:click=move |_| c.aller(Route::Regles(None))>"Règles"</button></span> }.into_any(),
                                         (None, None) => view! { <span class="doux">"Pas encore de pénalités"</span> }.into_any(),
                                     }}</td>
                                     <td>{if r.relances == 0 { "Aucune".to_string() } else {

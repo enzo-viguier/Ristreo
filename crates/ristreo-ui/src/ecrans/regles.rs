@@ -6,7 +6,7 @@ use ristreo_domaine::{Regle, Serie, Source};
 
 use crate::api::appeler;
 use crate::composants::{Bandeau, Modal, Squelette, TitreEcran};
-use crate::etat::ctx;
+use crate::etat::{Route, ctx};
 use crate::util::{date_fr, libelle_cle, norm, valeur_evt};
 
 const AIDE_C: &str =
@@ -25,8 +25,70 @@ fn nom_serie(code: &str) -> String {
     }
 }
 
+/// Conséquence d'une règle sans valeur (texte d'interface : ce que l'outil bloque).
+fn consequence(cle: &str) -> &'static str {
+    if cle.starts_with("taux.penalites_") {
+        "vos factures à des professionnels ne pourront plus être validées"
+    } else {
+        "les documents qui l'utilisent ne pourront plus être validés"
+    }
+}
+
+/// Bandeau « règles à renouveler » : non masquable, une ligne par règle. Après la fin de validité,
+/// la facturation est bloquée (`role="alert"`) ; avant, simple avertissement sans rôle vivant.
 #[component]
-pub fn Regles() -> impl IntoView {
+pub fn BandeauRegles() -> impl IntoView {
+    let c = ctx();
+    move || {
+        let liste = c.renouveler.get();
+        if liste.is_empty() {
+            return ().into_any();
+        }
+        let jour = c.aujourdhui.get();
+        let lendemain = |fin: NaiveDate| fin.succ_opt().unwrap_or(fin);
+        let bloque = liste.iter().any(|(_, fin)| *fin < jour);
+        let echeance = liste
+            .iter()
+            .map(|(_, f)| lendemain(*f))
+            .min()
+            .unwrap_or(jour);
+        let titre = if bloque {
+            "Facturation bloquée".to_string()
+        } else {
+            format!("À mettre à jour avant le {}", date_fr(echeance))
+        };
+        view! {
+            <section class="bandeau-regles" class:bloque=bloque role=bloque.then_some("alert") aria-label="Règles à renouveler">
+                <h2>{titre}</h2>
+                <ul>
+                    {liste.into_iter().map(|(cle, fin)| {
+                        let l = lendemain(fin);
+                        let nom = libelle_cle(&cle);
+                        let corps = if fin < jour {
+                            format!("{nom} n'a plus de valeur depuis le {} : {}.", date_fr(l), consequence(&cle))
+                        } else {
+                            format!(
+                                "{nom} n'a pas de valeur après le {}. Sans nouvelle valeur, {} à partir du {}.",
+                                date_fr(fin), consequence(&cle), date_fr(l)
+                            )
+                        };
+                        view! {
+                            <li>
+                                <span>{corps}</span>
+                                <button class="btn petit" on:click=move |_| c.aller(Route::Regles(Some((cle.clone(), l))))>
+                                    "Saisir la nouvelle valeur"
+                                </button>
+                            </li>
+                        }
+                    }).collect_view()}
+                </ul>
+            </section>
+        }.into_any()
+    }
+}
+
+#[component]
+pub fn Regles(ouvrir: Option<(String, NaiveDate)>) -> impl IntoView {
     let c = ctx();
     let regles = RwSignal::new(None::<Vec<Regle>>);
     let series = RwSignal::new(Vec::<Serie>::new());
@@ -34,7 +96,7 @@ pub fn Regles() -> impl IntoView {
     let version = RwSignal::new(0u64);
     let recherche = RwSignal::new(String::new());
     let seulement_c = RwSignal::new(false);
-    let ajout = RwSignal::new(None::<String>);
+    let ajout = RwSignal::new(ouvrir);
     let reprise = RwSignal::new(None::<String>);
     let integrite = RwSignal::new(None::<Result<usize, String>>);
 
@@ -77,6 +139,7 @@ pub fn Regles() -> impl IntoView {
 
     view! {
         <TitreEcran titre="Règles" />
+        <BandeauRegles />
         <p class="doux">"Les valeurs légales utilisées par Ristréo, avec leur période de validité. Une valeur n'est jamais modifiée : on en ajoute une nouvelle, datée."</p>
         <Bandeau erreur reessayer=Callback::new(move |()| version.update(|v| *v += 1)) />
         <div class="outils">
@@ -108,13 +171,13 @@ pub fn Regles() -> impl IntoView {
                 };
                 blocs.push(view! {
                     <tr class=classe tabindex="0"
-                        on:keydown=move |ev| if ev.key() == "Enter" { ajout.set(Some(cle.clone())) }>
+                        on:keydown=move |ev| if ev.key() == "Enter" { ajout.set(Some((cle.clone(), jour))) }>
                         <td><div>{libelle_cle(&r.cle)}</div><div class="cle">{r.cle.clone()}</div></td>
                         <td class="valeur">{r.valeur.clone()}</td>
                         <td>{date_fr(r.valide_du)}</td>
                         <td>{r.valide_au.map(date_fr).unwrap_or_else(|| "—".into())}</td>
                         <td>{source}</td>
-                        <td><button class="btn petit" on:click=move |_| ajout.set(Some(cle2.clone()))>"Ajouter une valeur"</button></td>
+                        <td><button class="btn petit" on:click=move |_| ajout.set(Some((cle2.clone(), jour)))>"Ajouter une valeur"</button></td>
                     </tr>
                 }.into_any());
             }
@@ -167,7 +230,7 @@ pub fn Regles() -> impl IntoView {
                 Err(m) => view! { <p class="erreur-champ" role="alert">{m}</p> }.into_any(),
             })}
         </section>
-        {move || ajout.get().map(|cle| view! { <DialogueRegle cle fermer=Callback::new(move |()| ajout.set(None))
+        {move || ajout.get().filter(|_| regles.with(|r| r.is_some())).map(|(cle, du)| view! { <DialogueRegle cle du fermer=Callback::new(move |()| ajout.set(None))
             fait=Callback::new(move |()| { ajout.set(None); version.update(|v| *v += 1); }) regles /> })}
         {move || reprise.get().map(|code| view! { <DialogueReprise code fermer=Callback::new(move |()| reprise.set(None))
             fait=Callback::new(move |()| { reprise.set(None); version.update(|v| *v += 1); }) /> })}
@@ -184,6 +247,7 @@ fn ev_coche(ev: &web_sys::Event) -> bool {
 #[component]
 fn DialogueRegle(
     cle: String,
+    du: NaiveDate,
     fermer: Callback<()>,
     fait: Callback<()>,
     regles: RwSignal<Option<Vec<Regle>>>,
@@ -198,7 +262,7 @@ fn DialogueRegle(
         .map(|r| r.valeur)
         .unwrap_or_else(|| "—".into());
     let valeur = RwSignal::new(String::new());
-    let du = RwSignal::new(jour.to_string());
+    let du = RwSignal::new(du.to_string());
     let au = RwSignal::new(String::new());
     let erreur = RwSignal::new(None::<String>);
     let cle2 = cle.clone();

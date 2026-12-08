@@ -667,7 +667,7 @@ pub fn Profil() -> impl IntoView {
     });
     let _ = c;
     view! {
-        <TitreEcran titre="Profil de l'entreprise" />
+        <TitreEcran titre="Profil de l'entreprise" sous=true />
         <Bandeau erreur reessayer=Callback::new(move |()| charger()) />
         {move || if !pret.get() {
             (erreur.get().is_none()).then(|| view! { <Squelette /> }).into_any()

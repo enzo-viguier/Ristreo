@@ -15,7 +15,7 @@ use crate::api::appeler;
 use crate::composants::{Case, Champ, Choix, LectureSeule, Modal, Pastille, libelle_statut};
 use crate::ecrans::clients::FicheClient;
 use crate::ecrans::grille::{Grille, GrilleVue, id_cellule};
-use crate::etat::{Commande, InfoEditeur, Modif, Route, Source, autosave, ctx};
+use crate::etat::{Commande, InfoEditeur, Modif, Route, Section, Source, autosave, ctx};
 use crate::util::{
     anti_rebond, date_fr, decimal, focus_id, norm, saisie, saisie_opt, valeur_evt, vide_en_none,
 };
@@ -325,6 +325,7 @@ pub fn Editeur(source: Source) -> impl IntoView {
             type_document: d.type_document,
             statut: d.statut,
             enregistre: !d.id.is_nil(),
+            particulier: d.client.as_ref().is_some_and(|c| !c.est_professionnel()),
         });
         c.editeur.set(Some(info));
     });
@@ -704,7 +705,7 @@ pub fn Editeur(source: Source) -> impl IntoView {
                 focus_id(id_cellule("ed", r.cle, "des"));
             }
         }
-        CibleAnomalie::Profil => c.aller(Route::Profil),
+        CibleAnomalie::Profil => c.aller(Route::Parametres(Section::Entreprise)),
         CibleAnomalie::Conditions => {
             ouvert_conditions.set(true);
             focus_id("ed-conditions-bouton".into());
@@ -835,7 +836,7 @@ pub fn Editeur(source: Source) -> impl IntoView {
                                                 <button class="lien" id=(i == 0).then_some("ed-premiere-anomalie")
                                                     on:click=move |_| aller_anomalie(id.clone())>{a.message.clone()}</button>
                                                 " "<span class="cle">{a.id.clone()}</span>
-                                                {profil.then(|| view! { <button class="lien" on:click=move |_| c.aller(Route::Profil)>"Ouvrir le Profil"</button> })}
+                                                {profil.then(|| view! { <button class="lien" on:click=move |_| c.aller(Route::Parametres(Section::Entreprise))>"Ouvrir le Profil"</button> })}
                                             </li>
                                         }
                                     }).collect_view()}

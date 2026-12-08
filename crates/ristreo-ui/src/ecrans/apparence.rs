@@ -172,7 +172,7 @@ pub fn SectionApparence(ent: RwSignal<Entreprise>) -> impl IntoView {
     };
     view! {
         <section aria-labelledby="apparence-titre">
-            <h2 id="apparence-titre">"Apparence des documents"</h2>
+            <h2 id="apparence-titre" tabindex="-1">"Apparence des documents"</h2>
             <p class="doux">"S'applique aux prochains documents et aux brouillons. Les documents déjà émis gardent l'apparence qu'ils avaient à l'émission. Aucun réglage ne peut masquer une mention obligatoire."</p>
             <div class="apparence">
                 <div>

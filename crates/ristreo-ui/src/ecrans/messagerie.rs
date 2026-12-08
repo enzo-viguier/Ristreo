@@ -119,8 +119,8 @@ pub fn Messagerie() -> impl IntoView {
     };
 
     view! {
-        <section aria-labelledby="messagerie-titre" class="section-param">
-            <h2 id="messagerie-titre">"Messagerie"</h2>
+        <section aria-labelledby="messagerie-titre">
+            <h2 id="messagerie-titre" tabindex="-1">"Messagerie"</h2>
             <p class="doux">"Pour envoyer vos devis et factures depuis Ristréo. Sans configuration, « Ouvrir dans ma messagerie » reste disponible. Le mot de passe est gardé dans le trousseau de votre système, jamais dans la base ni dans les sauvegardes."</p>
             <Bandeau erreur reessayer=Callback::new(move |()| charger()) />
             {move || if !pret.get() {

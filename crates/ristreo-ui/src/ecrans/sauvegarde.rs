@@ -125,7 +125,7 @@ pub fn Sauvegardes() -> impl IntoView {
     };
 
     view! {
-        <TitreEcran titre="Sauvegarde et export">
+        <TitreEcran titre="Sauvegarde et export" sous=true>
             <button class="btn principal" disabled=move || occupe.get() on:click=sauvegarder>"Sauvegarder maintenant"</button>
             <button class="btn" disabled=move || occupe.get() on:click=exporter>"Exporter tout"</button>
             <button class="btn" disabled=move || occupe.get() on:click=verifier

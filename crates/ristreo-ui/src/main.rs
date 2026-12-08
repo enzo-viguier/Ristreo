@@ -7,6 +7,7 @@ mod app;
 mod composants;
 mod ecrans;
 mod etat;
+mod pa;
 mod palette;
 mod util;
 

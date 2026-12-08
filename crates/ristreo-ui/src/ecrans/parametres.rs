@@ -3,7 +3,7 @@
 use leptos::prelude::*;
 
 use crate::composants::TitreEcran;
-use crate::etat::ctx;
+use crate::etat::{Section, ctx};
 
 #[component]
 fn Radios(
@@ -71,21 +71,61 @@ fn Accent() -> impl IntoView {
     }
 }
 
+/// Sommaire : (section, libellé).
+const SECTIONS: [(Section, &str); 5] = [
+    (Section::Interface, "Interface"),
+    (Section::Entreprise, "Entreprise"),
+    (Section::Messagerie, "Messagerie"),
+    (Section::Plateforme, "Plateforme agréée"),
+    (Section::Sauvegarde, "Sauvegarde"),
+];
+
 #[component]
-pub fn Parametres() -> impl IntoView {
+fn Interface() -> impl IntoView {
     let c = ctx();
     view! {
-        <TitreEcran titre="Paramètres d'interface" />
-        <p class="doux">"Ces préférences d'affichage restent sur cet ordinateur ; elles s'appliquent tout de suite."</p>
-        <Radios legende="Thème" nom="theme" valeur=c.theme
-            options=vec![("clair", "Clair"), ("sombre", "Sombre"), ("systeme", "Système")] />
-        <Radios legende="Taille du texte" nom="taille" valeur=c.taille
-            options=vec![("87.5", "87,5 %"), ("100", "100 %"), ("112.5", "112,5 %"), ("125", "125 %")] />
-        <Radios legende="Densité" nom="densite" valeur=c.densite
-            options=vec![("confortable", "Confortable"), ("compacte", "Compacte")] />
-        <Radios legende="Animations" nom="animations" valeur=c.animations
-            options=vec![("systeme", "Suivre le système"), ("normales", "Activées"), ("reduites", "Réduites")] />
-        <Accent />
-        <crate::ecrans::messagerie::Messagerie />
+        <section aria-labelledby="interface-titre">
+            <h2 id="interface-titre" tabindex="-1">"Interface"</h2>
+            <p class="doux">"Ces préférences d'affichage restent sur cet ordinateur ; elles s'appliquent tout de suite."</p>
+            <Radios legende="Thème" nom="theme" valeur=c.theme
+                options=vec![("clair", "Clair"), ("sombre", "Sombre"), ("systeme", "Système")] />
+            <Radios legende="Taille du texte" nom="taille" valeur=c.taille
+                options=vec![("87.5", "87,5 %"), ("100", "100 %"), ("112.5", "112,5 %"), ("125", "125 %")] />
+            <Radios legende="Densité" nom="densite" valeur=c.densite
+                options=vec![("confortable", "Confortable"), ("compacte", "Compacte")] />
+            <Radios legende="Animations" nom="animations" valeur=c.animations
+                options=vec![("systeme", "Suivre le système"), ("normales", "Activées"), ("reduites", "Réduites")] />
+            <Accent />
+        </section>
+    }
+}
+
+/// Page à sections : sommaire vertical à gauche, section choisie à droite.
+#[component]
+pub fn Parametres(section: Section) -> impl IntoView {
+    let courante = RwSignal::new(section);
+    view! {
+        <TitreEcran titre="Paramètres" />
+        <div class="deux-col parametres">
+            <nav aria-label="Sections des paramètres" class="sommaire">
+                <ul>
+                    {SECTIONS.into_iter().map(|(s, nom)| view! {
+                        <li>
+                            <button class="nav-section" aria-current=move || (courante.get() == s).then_some("true")
+                                on:click=move |_| courante.set(s)>{nom}</button>
+                        </li>
+                    }).collect_view()}
+                </ul>
+            </nav>
+            <div class="section-param">
+                {move || match courante.get() {
+                    Section::Interface => view! { <Interface /> }.into_any(),
+                    Section::Entreprise => view! { <crate::ecrans::profil::Profil /> }.into_any(),
+                    Section::Messagerie => view! { <crate::ecrans::messagerie::Messagerie /> }.into_any(),
+                    Section::Plateforme => view! { <Interface /> }.into_any(),
+                    Section::Sauvegarde => view! { <crate::ecrans::sauvegarde::Sauvegardes /> }.into_any(),
+                }}
+            </div>
+        </div>
     }
 }

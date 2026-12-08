@@ -6,7 +6,7 @@ use uuid::Uuid;
 
 use crate::api::appeler;
 use crate::composants::Modal;
-use crate::etat::{Commande, Route, Source, ctx, entrees_navigation};
+use crate::etat::{Commande, Route, Section, Source, ctx, entrees_navigation};
 use crate::util::{anti_rebond, norm, valeur_evt};
 
 #[derive(Clone)]
@@ -22,6 +22,9 @@ enum Cible {
     Melange(Uuid),
     /// Aller à Clients puis y lancer la commande.
     Clients(Commande),
+    ActualiserPa,
+    /// Aller à une section de Paramètres, puis donner le focus à son titre (`id`).
+    Section(Section, &'static str),
 }
 
 #[derive(Clone)]
@@ -108,12 +111,16 @@ fn actions(editeur: Option<&crate::etat::InfoEditeur>) -> Vec<Entree> {
             v.push(e("Marquer refusé", "", Cible::Editeur(Commande::Refuser)));
         }
         if i.statut == Statut::Validee {
-            let libelle = if i.type_document == TypeDocument::Avoir {
-                "Marquer remboursé"
+            if i.type_document == TypeDocument::Avoir {
+                v.push(e("Marquer remboursé", "", Cible::Editeur(Commande::Payee)));
             } else {
-                "Marquer payée"
-            };
-            v.push(e(libelle, "", Cible::Editeur(Commande::Payee)));
+                let libelle = if i.particulier {
+                    "Marquer payée…"
+                } else {
+                    "Encaisser…"
+                };
+                v.push(e(libelle, "", Cible::Editeur(Commande::Encaisser)));
+            }
         }
         if devis && matches!(i.statut, Statut::Envoye | Statut::Refuse) {
             v.push(e(
@@ -143,6 +150,25 @@ fn actions(editeur: Option<&crate::etat::InfoEditeur>) -> Vec<Entree> {
             Cible::Aller(route),
         ));
     }
+    // Les sections de Paramètres ne sont plus des entrées de la barre : entrées explicites.
+    for (nom, s, id) in [
+        (
+            "Profil de l'entreprise",
+            Section::Entreprise,
+            "titre-section",
+        ),
+        (
+            "Apparence des documents",
+            Section::Entreprise,
+            "apparence-titre",
+        ),
+        ("Messagerie", Section::Messagerie, "messagerie-titre"),
+        ("Plateforme agréée", Section::Plateforme, "plateforme-titre"),
+        ("Sauvegarde", Section::Sauvegarde, "titre-section"),
+    ] {
+        v.push(e(&format!("Aller à : {nom}"), "", Cible::Section(s, id)));
+    }
+    v.push(e("Actualiser la plateforme", "", Cible::ActualiserPa));
     v
 }
 
@@ -251,6 +277,20 @@ pub fn Palette() -> impl IntoView {
             }
             Cible::NouveauClient => c.aller(Route::Clients(Some(None))),
             Cible::Aller(r) => c.aller(r),
+            Cible::Section(s, id) => {
+                c.aller(Route::Parametres(s));
+                crate::util::dans(300, move || crate::util::focus_id(id.to_string()));
+            }
+            Cible::ActualiserPa => {
+                leptos::task::spawn_local(async move {
+                    match appeler::<()>("actualiser_pa", serde_json::json!({})).await {
+                        Ok(()) => c.toast("Actualisation demandée à la plateforme."),
+                        Err(m) => c.toast(m),
+                    }
+                    // La pompe travaille en tâche de fond : on recharge un peu plus tard.
+                    crate::util::dans(2000, move || c.actualiser());
+                });
+            }
             Cible::Client(cl) => c.aller(Route::Clients(Some(Some(cl)))),
             Cible::Document(id) => c.aller(Route::Editeur(Source::Id(id))),
         }

@@ -58,6 +58,7 @@ pub fn Documents() -> impl IntoView {
                 "Nouvelle facture " <kbd>"Ctrl+Maj+N"</kbd>
             </button>
         </TitreEcran>
+        <crate::ecrans::regles::BandeauRegles />
         <Bandeau erreur reessayer=Callback::new(move |()| version.update(|v| *v += 1)) />
         <Franchise version />
         <div class="outils">

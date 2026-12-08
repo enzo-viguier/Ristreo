@@ -24,25 +24,37 @@ pub enum Route {
     Clients(Option<Option<Client>>),
     Carte,
     Melanges,
-    Profil,
-    Regles,
-    Parametres,
-    Sauvegarde,
+    /// Écran Règles ; `Some((clé, date))` ouvre le dialogue d'ajout d'une valeur datée.
+    Regles(Option<(String, NaiveDate)>),
+    Parametres(Section),
     Relances,
+    Recues,
+    Ereporting,
 }
 
-/// Ordre des entrées de la barre latérale (Ctrl+1 à Ctrl+9).
+/// Sections de la page Paramètres.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Section {
+    Interface,
+    Entreprise,
+    Messagerie,
+    Plateforme,
+    Sauvegarde,
+}
+
+/// Ordre des entrées de la barre latérale (Ctrl+1 à Ctrl+9) : ce qui est « à traiter », puis ce
+/// qu'on prépare, puis l'administratif.
 pub fn entrees_navigation() -> Vec<(&'static str, Route, &'static str)> {
     vec![
         ("Documents", Route::Documents, "1"),
-        ("Clients", Route::Clients(None), "2"),
-        ("Carte", Route::Carte, "3"),
-        ("Mélanges", Route::Melanges, "4"),
-        ("Profil", Route::Profil, "5"),
-        ("Règles", Route::Regles, "6"),
-        ("Paramètres", Route::Parametres, "7"),
-        ("Sauvegarde", Route::Sauvegarde, "8"),
-        ("Relances", Route::Relances, "9"),
+        ("Relances", Route::Relances, "2"),
+        ("Factures reçues", Route::Recues, "3"),
+        ("Clients", Route::Clients(None), "4"),
+        ("Carte", Route::Carte, "5"),
+        ("Mélanges", Route::Melanges, "6"),
+        ("E-reporting", Route::Ereporting, "7"),
+        ("Règles", Route::Regles(None), "8"),
+        ("Paramètres", Route::Parametres(Section::Interface), "9"),
     ]
 }
 
@@ -72,6 +84,8 @@ pub enum Commande {
     ImporterClients,
     /// Dialogue d'envoi par e-mail du document émis ouvert.
     EnvoyerEmail,
+    /// Encaissement (ou « Marquer payée » pour un particulier) de la facture ouverte.
+    Encaisser,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -88,6 +102,8 @@ pub struct InfoEditeur {
     pub type_document: TypeDocument,
     pub statut: Statut,
     pub enregistre: bool,
+    /// Le client n'est pas un professionnel : « Marquer payée » au lieu d'« Encaisser ».
+    pub particulier: bool,
 }
 
 #[derive(Clone)]
@@ -123,6 +139,15 @@ pub struct Ctx {
     pub animations: RwSignal<String>,
     /// Couleur d'accent `#RRGGBB` choisie ; vide : couleur de la marque.
     pub accent: RwSignal<String>,
+    /// Réglage de la plateforme agréée et libellés de statuts (commande `config_pa`).
+    pub pa: RwSignal<Option<crate::pa::EtatConfigPa>>,
+    /// Factures échues (badge de Relances) et factures reçues sans réponse (badge).
+    pub echues: RwSignal<usize>,
+    pub a_traiter: RwSignal<usize>,
+    /// Règles à renouveler : (clé, dernier jour de validité).
+    pub renouveler: RwSignal<Vec<(String, NaiveDate)>>,
+    /// Incrémenté au focus de la fenêtre et après les actions : les écrans rechargent.
+    pub tic: RwSignal<u64>,
 }
 
 impl Ctx {
@@ -150,7 +175,17 @@ impl Ctx {
             densite: RwSignal::new(pref("ristreo.densite", "confortable")),
             animations: RwSignal::new(pref("ristreo.animations", "systeme")),
             accent: RwSignal::new(pref("ristreo.accent", "")),
+            pa: RwSignal::new(None),
+            echues: RwSignal::new(0),
+            a_traiter: RwSignal::new(0),
+            renouveler: RwSignal::new(vec![]),
+            tic: RwSignal::new(0),
         }
+    }
+
+    /// Demande aux écrans et aux badges de se recharger.
+    pub fn actualiser(&self) {
+        self.tic.update(|n| *n += 1);
     }
 
     /// Change d'écran après avoir laissé l'écran courant enregistrer.

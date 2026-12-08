@@ -193,11 +193,19 @@ pub fn Vide(
 #[component]
 pub fn TitreEcran(
     #[prop(into)] titre: String,
+    /// Titre de section dans une page qui a déjà son `h1` (Paramètres).
+    #[prop(optional)]
+    sous: bool,
     #[prop(optional)] children: Option<Children>,
 ) -> impl IntoView {
+    let h = if sous {
+        view! { <h2 id="titre-section" tabindex="-1">{titre}</h2> }.into_any()
+    } else {
+        view! { <h1 tabindex="-1" id="titre-ecran">{titre}</h1> }.into_any()
+    };
     view! {
         <header class="entete-ecran">
-            <h1 tabindex="-1" id="titre-ecran">{titre}</h1>
+            {h}
             <div class="entete-actions">{children.map(|c| c())}</div>
         </header>
     }

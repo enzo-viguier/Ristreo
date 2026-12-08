@@ -279,8 +279,49 @@ input[type="color"] { width: 3rem; height: 2rem; padding: 0.1rem; border: 1px so
 .import-liste li { padding: 0.2rem 0; border-bottom: 1px solid var(--bordure); }
 .import-doublon { display: grid; gap: 0.25rem; }
 .dialogue:has(.import-liste) { width: min(720px, 94vw); }
-.section-param { margin-top: 2rem; padding-top: 1rem; border-top: 1px solid var(--bordure); max-width: 48rem; }
+.section-param { min-width: 0; max-width: 56rem; }
+.section-param section + section { margin-top: 1.5rem; }
+.parametres { grid-template-columns: 13rem minmax(0, 1fr); }
+.sommaire ul { list-style: none; margin: 0; padding: 0; background: var(--surface); border: 1px solid var(--bordure); border-radius: var(--rayon); }
+.sommaire li + li { border-top: 1px solid var(--bordure); }
+.nav-section { display: block; width: 100%; text-align: left; background: none; border: 0; padding: 0.4rem 0.75rem; min-height: 2.25rem; color: var(--texte); font: 500 0.9375rem var(--police-texte); cursor: pointer; }
+.nav-section:hover { background: var(--surface-2); }
+.nav-section[aria-current="true"] { background: var(--surface-2); box-shadow: inset 3px 0 0 var(--accent); font-weight: 700; }
+@media (max-width: 800px) { .parametres { grid-template-columns: 1fr; } }
 .dialogue-actions.gauche { justify-content: flex-start; flex-wrap: wrap; }
 .succes-texte { color: var(--succes); }
 .penalites { border: 1px solid var(--bordure); border-radius: var(--rayon); padding: 0.5rem 0.75rem; margin-bottom: 0.75rem; background: var(--surface-2); }
 .penalites p { margin: 0.25rem 0 0; }
+
+/* J4 : plateforme agréée */
+.nav-badge { min-width: 1.3rem; padding: 0 0.35rem; border-radius: 999px; background: var(--bouton-fond); color: var(--bouton-texte); font: 700 0.75rem var(--police-texte); text-align: center; line-height: 1.3rem; }
+.replie .nav-entree { padding-inline: 0.35rem; gap: 0.15rem; }
+.bandeau-simulee { flex: 1; margin: 0; padding: 0.2rem 0.75rem; background: var(--avertissement-fond); color: var(--avertissement-texte); border: 1px solid var(--accent); border-radius: var(--rayon); font-size: 0.8125rem; }
+.bandeau-simulee .lien { color: var(--avertissement-texte); }
+.bandeau-regles { background: var(--avertissement-fond); color: var(--avertissement-texte); border: 1px solid var(--accent); border-radius: var(--rayon); padding: 0.6rem 0.9rem; margin-bottom: 1rem; }
+.bandeau-regles.bloque { border-color: var(--erreur); border-width: 2px; }
+.bandeau-regles h2 { font-size: 1rem; margin-bottom: 0.3rem; }
+.bandeau-regles ul { list-style: none; margin: 0; padding: 0; }
+.bandeau-regles li { display: flex; gap: 1rem; align-items: center; justify-content: space-between; flex-wrap: wrap; padding: 0.2rem 0; }
+.bandeau-regles .btn { color: var(--texte); }
+sup.simulee { font-size: 0.65rem; font-weight: 500; margin-left: 0.25rem; }
+.frise { list-style: none; margin: 0.5rem 0; padding: 0 0 0 1rem; border-left: 2px solid var(--bordure); }
+.frise li { padding: 0.25rem 0 0.25rem 0.5rem; }
+.frise-date { color: var(--texte-doux); font-size: 0.8125rem; margin-right: 0.5rem; font-variant-numeric: tabular-nums; }
+.frise-motif { margin-top: 0.15rem; }
+.frise-tete { font-weight: 700; }
+details.bloc-pa { border: 1px solid var(--bordure); border-radius: var(--rayon); padding: 0.4rem 0.75rem; margin-bottom: 1rem; background: var(--surface); }
+details.bloc-pa > summary { cursor: pointer; font-weight: 700; min-height: 1.75rem; }
+.resultats-annuaire { border: 1px solid var(--accent); border-radius: var(--rayon); padding: 0.5rem 0.75rem; margin: 0 0 0.75rem; background: var(--surface); }
+.resultats-annuaire ul { list-style: none; margin: 0; padding: 0; }
+.resultats-annuaire li { display: flex; gap: 1rem; justify-content: space-between; align-items: center; padding: 0.3rem 0; border-bottom: 1px solid var(--bordure); }
+.dl-grille { display: grid; grid-template-columns: max-content 1fr; gap: 0.2rem 1rem; margin: 0 0 1rem; }
+.dl-grille dt { color: var(--texte-doux); } .dl-grille dd { margin: 0; }
+.ligne-champ { display: flex; gap: 0.5rem; align-items: end; }
+.ligne-champ .champ { flex: 1; }
+.ligne-champ > .btn { margin-bottom: 0.75rem; }
+table.liste.fixe tbody tr { cursor: default; }
+table.liste tfoot td, table.liste tfoot th { font-weight: 700; padding: 0.35rem 0.75rem; }
+.onglets-tablist { display: inline-flex; gap: 0.25rem; border-bottom: 2px solid var(--bordure); margin-bottom: 0.75rem; }
+.onglets-tablist button { background: none; border: 0; border-bottom: 3px solid transparent; padding: 0.4rem 0.9rem; min-height: 2.25rem; color: var(--texte); font: 500 0.9375rem var(--police-texte); cursor: pointer; margin-bottom: -2px; }
+.onglets-tablist button[aria-selected="true"] { border-bottom-color: var(--accent); font-weight: 700; }

@@ -9,7 +9,8 @@ use crate::api::appeler;
 use crate::composants::{Bandeau, IndicateurSauvegarde, Modal, Squelette, Toasts};
 use crate::ecrans;
 use crate::etat::{
-    Commande, Ctx, Route, Source, appliquer_preferences, ctx, entrees_navigation, meme_ecran,
+    Commande, Ctx, Route, Section, Source, appliquer_preferences, ctx, entrees_navigation,
+    meme_ecran,
 };
 use crate::palette::Palette;
 use crate::util::{document_html, en_saisie, focus_sel, mod_actif, pref_ecrire};
@@ -121,6 +122,15 @@ pub fn App() -> impl IntoView {
     let erreur = RwSignal::new(None::<String>);
     charger(c, pret, erreur);
     let _ = window_event_listener(leptos::ev::keydown, move |ev| raccourcis_globaux(c, ev));
+    // La pompe d'envoi n'émet pas d'événement : on recharge au retour dans la fenêtre.
+    let _ = window_event_listener(leptos::ev::focus, move |_| c.actualiser());
+    Effect::new(move |_| {
+        c.tic.track();
+        c.route.track();
+        if pret.get() {
+            crate::pa::charger_indicateurs(c);
+        }
+    });
 
     view! {
         <a class="lien-evitement" href="#contenu">"Aller au contenu"</a>
@@ -149,6 +159,7 @@ fn Coque() -> impl IntoView {
             {move || (!assistant()).then(|| view! { <Navigation /> })}
             <div class="principal">
                 <div class="barre-haute">
+                    <BandeauSimulee />
                     <IndicateurSauvegarde />
                     <button class="btn" aria-keyshortcuts="Control+K" on:click=move |_| c.palette.set(true)>
                         "Commandes " <kbd>"Ctrl+K"</kbd>
@@ -162,11 +173,11 @@ fn Coque() -> impl IntoView {
                         Route::Clients(o) => view! { <ecrans::clients::Clients ouvrir=o /> }.into_any(),
                         Route::Carte => view! { <ecrans::carte::Carte /> }.into_any(),
                         Route::Melanges => view! { <ecrans::melanges::Melanges /> }.into_any(),
-                        Route::Profil => view! { <ecrans::profil::Profil /> }.into_any(),
-                        Route::Regles => view! { <ecrans::regles::Regles /> }.into_any(),
-                        Route::Parametres => view! { <ecrans::parametres::Parametres /> }.into_any(),
-                        Route::Sauvegarde => view! { <ecrans::sauvegarde::Sauvegardes /> }.into_any(),
+                        Route::Regles(o) => view! { <ecrans::regles::Regles ouvrir=o /> }.into_any(),
+                        Route::Parametres(s) => view! { <ecrans::parametres::Parametres section=s /> }.into_any(),
                         Route::Relances => view! { <ecrans::envoi::Relances /> }.into_any(),
+                        Route::Recues => view! { <ecrans::recues::Recues /> }.into_any(),
+                        Route::Ereporting => view! { <ecrans::ereporting::Ereporting /> }.into_any(),
                     }}
                 </main>
             </div>
@@ -189,24 +200,66 @@ fn Navigation() -> impl IntoView {
                 {entrees_navigation().into_iter().enumerate().map(|(i, (nom, route, touche))| {
                     let r2 = route.clone();
                     let r3 = route.clone();
+                    let genre = match route {
+                        Route::Relances => 1u8,
+                        Route::Recues => 2,
+                        Route::Regles(_) => 3,
+                        _ => 0,
+                    };
+                    // Badge : nombre dans le nom accessible, pastille visuelle masquée aux lecteurs d'écran.
+                    let badge = move || match genre {
+                        1 => c.echues.get(),
+                        2 => c.a_traiter.get(),
+                        3 => c.renouveler.with(|r| r.len()),
+                        _ => 0,
+                    };
+                    let nom_acc = move || {
+                        let n = badge();
+                        match (nom, n) {
+                            (_, 0) => nom.to_string(),
+                            ("Relances", n) => format!("{nom}, {n} {}", if n > 1 { "factures échues" } else { "facture échue" }),
+                            ("Factures reçues", n) => format!("{nom}, {n} à traiter"),
+                            (_, _) => format!("{nom}, règles à renouveler"),
+                        }
+                    };
                     view! {
-                        <li class:separe=move || i == 4>
+                        <li class:separe=move || i == 3 || i == 6>
                             <button class="nav-entree" title=format!("{nom} (Ctrl+{touche})")
                                 aria-keyshortcuts=format!("Control+{touche}")
+                                aria-label=nom_acc
                                 aria-current=move || {
                                     let actif = c.route.with(|cur| meme_ecran(cur, &r2)
                                         || (matches!(r2, Route::Documents) && matches!(cur, Route::Editeur(_))));
                                     actif.then_some("page")
                                 }
                                 on:click=move |_| c.aller(r3.clone())>
-                                <span class="nav-nom">{nom}</span>
-                                <kbd class="nav-touche">{format!("Ctrl+{touche}")}</kbd>
+                                <span class="nav-nom" aria-hidden="true">{nom}</span>
+                                {move || (badge() > 0).then(|| view! {
+                                    <span class="nav-badge" aria-hidden="true">
+                                        {move || if matches!(nom, "Règles") { "!".to_string() } else { badge().to_string() }}
+                                    </span>
+                                })}
+                                <kbd class="nav-touche" aria-hidden="true">{format!("Ctrl+{touche}")}</kbd>
                             </button>
                         </li>
                     }
                 }).collect_view()}
             </ul>
         </nav>
+    }
+}
+
+/// Bande permanente et non masquable tant que la plateforme est simulée : rien n'est transmis.
+#[component]
+fn BandeauSimulee() -> impl IntoView {
+    let c = ctx();
+    view! {
+        {move || c.pa.get().filter(|p| p.simulee()).map(|p| view! {
+            <p class="bandeau-simulee" role="note">
+                <span>{p.alerte_simulee}</span>" "
+                <button class="lien" on:click=move |_| c.aller(Route::Parametres(Section::Plateforme))>"Paramètres"</button>
+            </p>
+        })}
     }
 }
 
@@ -219,7 +272,7 @@ fn Aide() -> impl IntoView {
         ("Alt+N", "Nouveau client"),
         (
             "Ctrl+1 … Ctrl+9",
-            "Documents, Clients, Carte, Mélanges, Profil, Règles, Paramètres, Sauvegarde, Relances",
+            "Documents, Relances, Factures reçues, Clients, Carte, Mélanges, E-reporting, Règles, Paramètres",
         ),
         ("/", "Aller à la recherche de l'écran"),
         ("Ctrl+B", "Replier la barre latérale"),
