@@ -82,6 +82,7 @@ pub async fn enregistrer_pa(
         ));
     }
     let ancienne = pa::config(&*base(&etat)?)?;
+    let ancienne_plateforme = ancienne.plateforme.clone();
     let nouvelle = config.clone();
     tauri::async_runtime::spawn_blocking(move || {
         if let Some(s) = secret.filter(|s| !s.is_empty()) {
@@ -99,6 +100,16 @@ pub async fn enregistrer_pa(
     .await
     .map_err(texte)??;
     pa::enregistrer_config(&*base(&etat)?, &config)?;
+    // Nouvelle plateforme : les factures déposées ailleurs (la simulée…) y sont redéposées.
+    if config.configuree() && ancienne_plateforme != config.plateforme {
+        let n = base(&etat)?
+            .remettre_en_file_depots(&config.plateforme, &horodatage())
+            .map_err(texte)?;
+        tracing::info!(
+            "{n} facture(s) remise(s) en file pour {}",
+            config.plateforme
+        );
+    }
     pompe::reveiller(&app, true);
     Ok(())
 }

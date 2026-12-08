@@ -17,7 +17,7 @@ use uuid::Uuid;
 
 use ristreo_domaine::{
     Article, Client, Entreprise, LOT_0003, LOT_0004, LOT_0005, LOT_0006, LOT_0007, LOT_0009,
-    LOT_INITIAL, Melange, Regle, Regles, Source, Unite, lire_lot, verifier_regle,
+    LOT_0011, LOT_INITIAL, Melange, Regle, Regles, Source, Unite, lire_lot, verifier_regle,
 };
 
 pub use csv_clients::{ApercuImport, ChoixDoublon, Doublon, RapportImport, Rejet};
@@ -99,7 +99,7 @@ const UNITES: [(&str, &str); 8] = [
     ("kg", "KGM"),
 ];
 
-pub(crate) const MIGRATIONS: i64 = 10;
+pub(crate) const MIGRATIONS: i64 = 11;
 
 pub struct Base {
     conn: Connection,
@@ -193,6 +193,12 @@ impl Base {
         }
         if version < 10 {
             tx.execute_batch(include_str!("../migrations/0010_j4.sql"))?;
+        }
+        if version < 11 {
+            // 0011 : choix [C] du J4 rendus configurables (ajout seul, nouvelles clés).
+            for regle in lire_lot(LOT_0011)? {
+                inserer_regle(&tx, &regle, "0011-j4-decisions")?;
+            }
         }
         tx.pragma_update(None, "user_version", MIGRATIONS)?;
         tx.commit()?;

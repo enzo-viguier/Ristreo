@@ -32,19 +32,69 @@ fn mixte() -> Vec<Ligne> {
     ]
 }
 
+/// Flux au 01/09/2027 avec les règles livrées.
+fn f(client: &Client, type_document: TypeDocument) -> Flux {
+    flux(client, type_document, date(2027, 9, 1), &regles()).unwrap()
+}
+
+/// Règles livrées, une valeur `[C]` remplacée par l'utilisateur à partir du 01/01/2027.
+fn regles_avec(cle: &str, valeur: &str) -> Regles {
+    let mut r = regles();
+    r.ajouter(Regle {
+        cle: cle.into(),
+        valide_du: date(2027, 1, 1),
+        valide_au: None,
+        valeur: valeur.into(),
+        source: Source::Utilisateur,
+    })
+    .unwrap();
+    r
+}
+
+#[test]
+fn choix_c_du_j4_configurables_par_les_regles() {
+    let jour = date(2027, 9, 1);
+    // Association avec n° de TVA : assujettie par défaut, pas avec « non ».
+    let asso = association(Some("FR00123456789"));
+    assert_eq!(
+        f(&asso, TypeDocument::Facture),
+        Flux::FacturationElectronique
+    );
+    let r = regles_avec("flux.association_assujettie_si_tva", "non");
+    assert_eq!(
+        flux(&asso, TypeDocument::Facture, jour, &r).unwrap(),
+        Flux::EReportingTransaction
+    );
+    // Périodes : seules les périodes calendaires sont calculées.
+    assert!(verifier_periodes(jour, &regles()).is_ok());
+    let r = regles_avec("ereporting.periodes_calendaires", "non");
+    assert!(verifier_periodes(jour, &r).is_err());
+    // Statuts finaux lus dans la règle ; un statut inconnu est refusé.
+    assert_eq!(
+        statuts_finaux(jour, &regles()).unwrap(),
+        vec![
+            CodeStatut::Rejetee,
+            CodeStatut::Refusee,
+            CodeStatut::Encaissee
+        ]
+    );
+    let r = regles_avec("pa.statuts_finaux", "rejetee payee");
+    assert!(statuts_finaux(jour, &r).is_err());
+}
+
 #[test]
 fn fac91_facture_b2b_france_en_facturation_electronique_franchise_comprise() {
     // La franchise du vendeur ne change pas le flux : il dépend du client.
     assert_eq!(
-        flux(&pro_fr(), TypeDocument::Facture),
+        f(&pro_fr(), TypeDocument::Facture),
         Flux::FacturationElectronique
     );
     assert_eq!(
-        flux(&pro_fr(), TypeDocument::Avoir),
+        f(&pro_fr(), TypeDocument::Avoir),
         Flux::FacturationElectronique
     );
     assert_eq!(
-        flux(&association(Some("FR00123456789")), TypeDocument::Facture),
+        f(&association(Some("FR00123456789")), TypeDocument::Facture),
         Flux::FacturationElectronique
     );
 }
@@ -53,7 +103,7 @@ fn fac91_facture_b2b_france_en_facturation_electronique_franchise_comprise() {
 fn fac91_particulier_etranger_et_association_sans_tva_en_ereporting() {
     for client in [particulier(), pro_belge(), association(None)] {
         assert_eq!(
-            flux(&client, TypeDocument::Facture),
+            f(&client, TypeDocument::Facture),
             Flux::EReportingTransaction
         );
     }
@@ -65,8 +115,8 @@ fn fac91_secteur_public_hors_perimetre_et_devis_jamais_depose() {
         type_client: TypeClient::Public,
         ..pro_fr()
     };
-    assert_eq!(flux(&public, TypeDocument::Facture), Flux::HorsPerimetre);
-    assert_eq!(flux(&pro_fr(), TypeDocument::Devis), Flux::Aucun);
+    assert_eq!(f(&public, TypeDocument::Facture), Flux::HorsPerimetre);
+    assert_eq!(f(&pro_fr(), TypeDocument::Devis), Flux::Aucun);
 }
 
 #[test]

@@ -46,6 +46,7 @@ pub const LOT_0007: &str = include_str!("../regles/0007-j3.tsv");
 
 /// Plateforme agréée, e-reporting, statuts du cycle de vie (J4) : migration 0009.
 pub const LOT_0009: &str = include_str!("../regles/0009-j4.tsv");
+pub const LOT_0011: &str = include_str!("../regles/0011-j4-decisions.tsv");
 
 /// Variables admises par gabarit ; toute autre clé n'en admet aucune.
 const VARIABLES: &[(&str, &[&str])] = &[
@@ -143,6 +144,7 @@ impl Regles {
         lignes.extend(lire_lot(LOT_0006)?);
         lignes.extend(lire_lot(LOT_0007)?);
         lignes.extend(lire_lot(LOT_0009)?);
+        lignes.extend(lire_lot(LOT_0011)?);
         Ok(Regles::new(lignes))
     }
 
@@ -366,7 +368,7 @@ mod tests {
         let regles = Regles::initiales().unwrap();
         assert_eq!(lire_lot(LOT_INITIAL).unwrap().len(), 79);
         assert_eq!(lire_lot(LOT_0004).unwrap().len(), 7);
-        assert_eq!(regles.lignes().len(), 120);
+        assert_eq!(regles.lignes().len(), 124);
     }
 
     #[test]

@@ -1,0 +1,9 @@
+# Lot 0011 (migration 11) : choix [C] du J4 rendus configurables (relecture du J4). Ne jamais modifier ce fichier : ajouter un nouveau lot.
+# FACTURE §9.1 : une association est traitée comme assujettie si elle a un n° de TVA ([C]). « non » : jamais assujettie.
+flux.association_assujettie_si_tva	2000-01-01		C	oui
+# FACTURE §9.3 : encaissement B2B français transmis comme statut « encaissée » plutôt qu'en e-reporting ([C]). « non » : déclaré en e-reporting des paiements.
+ereporting.encaissement_b2b_en_statut	2000-01-01		C	oui
+# FACTURE §9.3 : périodes d'e-reporting calées sur le calendrier ([C]). « non » : Ristréo refuse de calculer la période (non pris en charge).
+ereporting.periodes_calendaires	2000-01-01		C	oui
+# FACTURE §9.3 : statuts après lesquels la PA n'est plus interrogée ([C]), clés séparées par des espaces.
+pa.statuts_finaux	2000-01-01		C	rejetee refusee encaissee

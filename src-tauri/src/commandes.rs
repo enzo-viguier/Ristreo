@@ -93,7 +93,14 @@ pub fn produire(e: Emission<'_>, pa_configuree: bool) -> R<Production> {
     // FACTURE §9.1 et §9.2 : facture B2B française, déposée à l'obligation ou dès qu'une PA
     // est choisie. Sans PA avant l'échéance, rien n'est mis en file : configurer une PA plus
     // tard ne redépose pas des factures déjà envoyées autrement.
-    let depot_pa = flux(&fige.client, fige.document.type_document) == Flux::FacturationElectronique
+    let depot_pa = flux(
+        &fige.client,
+        fige.document.type_document,
+        e.document.date_emission,
+        e.regles,
+    )
+    .map_err(texte)?
+        == Flux::FacturationElectronique
         && (pa_configuree
             || depot_obligatoire(e.entreprise, e.document.date_emission, e.regles)
                 .map_err(texte)?);

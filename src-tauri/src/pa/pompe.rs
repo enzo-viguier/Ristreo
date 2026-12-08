@@ -7,7 +7,7 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
-use ristreo_domaine::{ErreurPa, PlateformeAgreee};
+use ristreo_domaine::{ErreurPa, PlateformeAgreee, statuts_finaux};
 use ristreo_stockage::{Base, EnvoiPa, Tentative};
 use tauri::Manager;
 
@@ -78,7 +78,12 @@ pub fn relever(
     secret: Option<&Secret>,
     maintenant: &str,
 ) -> R<(usize, usize)> {
-    let a_relever = verrou(base)?.documents_a_relever().map_err(texte)?;
+    let a_relever = {
+        let b = verrou(base)?;
+        let regles = b.regles().map_err(texte)?;
+        let finaux = statuts_finaux(crate::commandes::aujourdhui(), &regles).map_err(texte)?;
+        b.documents_a_relever(pa.nom(), &finaux).map_err(texte)?
+    };
     let mut statuts = 0;
     for (document_id, identifiant_pa) in a_relever {
         match pa.statuts(&identifiant_pa) {

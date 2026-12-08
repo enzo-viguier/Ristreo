@@ -9,8 +9,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::ligne::arrondir;
 use crate::{
-    Client, DocumentFige, Entreprise, Error, MotifTva, Nature, RegimeTva, Regles, Taille,
-    TypeClient, TypeDocument,
+    Client, CodeStatut, DocumentFige, Entreprise, Error, MotifTva, Nature, RegimeTva, Regles,
+    Taille, TypeClient, TypeDocument,
 };
 
 /// Flux d'un document vers l'administration (FACTURE §9.1).
@@ -27,22 +27,80 @@ pub enum Flux {
     Aucun,
 }
 
-/// FACTURE §9.1. Une association est assujettie si elle a un n° de TVA (`[C]`).
-pub fn flux(client: &Client, type_document: TypeDocument) -> Flux {
+/// FACTURE §9.1. Une association est assujettie si elle a un n° de TVA (`[C]`, règle
+/// `flux.association_assujettie_si_tva`).
+pub fn flux(
+    client: &Client,
+    type_document: TypeDocument,
+    date: NaiveDate,
+    regles: &Regles,
+) -> Result<Flux, Error> {
     if type_document == TypeDocument::Devis {
-        return Flux::Aucun;
+        return Ok(Flux::Aucun);
     }
     let assujetti = match client.type_client {
         TypeClient::Professionnel => true,
-        TypeClient::Association => client.num_tva.as_deref().is_some_and(|t| !t.is_empty()),
+        TypeClient::Association => {
+            client
+                .num_tva
+                .as_deref()
+                .is_some_and(|t| !t.trim().is_empty())
+                && regles.oui("flux.association_assujettie_si_tva", date)?
+        }
         TypeClient::Particulier => false,
-        TypeClient::Public => return Flux::HorsPerimetre,
+        TypeClient::Public => return Ok(Flux::HorsPerimetre),
     };
-    if assujetti && client.pays() == "FR" {
+    Ok(if assujetti && client.pays().eq_ignore_ascii_case("FR") {
         Flux::FacturationElectronique
     } else {
         Flux::EReportingTransaction
+    })
+}
+
+/// Flux d'un document figé, à sa date d'émission.
+fn flux_fige(f: &DocumentFige, regles: &Regles) -> Result<Flux, Error> {
+    flux(
+        &f.client,
+        f.document.type_document,
+        f.document.date_emission,
+        regles,
+    )
+}
+
+/// Encaissement B2B français transmis comme statut « encaissée » (`[C]`).
+fn b2b_en_statut(f: &DocumentFige, regles: &Regles) -> Result<bool, Error> {
+    regles.oui(
+        "ereporting.encaissement_b2b_en_statut",
+        f.document.date_emission,
+    )
+}
+
+/// Seules les périodes calendaires sont calculées (`[C]`, règle `ereporting.periodes_calendaires`).
+pub fn verifier_periodes(jour: NaiveDate, regles: &Regles) -> Result<(), Error> {
+    if regles.oui("ereporting.periodes_calendaires", jour)? {
+        Ok(())
+    } else {
+        Err(Error::RegleInvalide {
+            cle: "ereporting.periodes_calendaires".into(),
+            raison: "Ristréo ne calcule que des périodes calées sur le calendrier".into(),
+        })
     }
+}
+
+/// Statuts après lesquels la PA n'est plus interrogée (`[C]`, règle `pa.statuts_finaux`).
+pub fn statuts_finaux(jour: NaiveDate, regles: &Regles) -> Result<Vec<CodeStatut>, Error> {
+    let cle = "pa.statuts_finaux";
+    regles
+        .valeur(cle, jour)?
+        .split_whitespace()
+        .map(|c| match CodeStatut::depuis_cle(c) {
+            CodeStatut::Autre if c != CodeStatut::Autre.cle() => Err(Error::RegleInvalide {
+                cle: cle.into(),
+                raison: format!("statut « {c} » inconnu"),
+            }),
+            code => Ok(code),
+        })
+        .collect()
 }
 
 fn taille(vendeur: &Entreprise) -> &'static str {
@@ -239,6 +297,7 @@ pub fn periode_paiements(
         RegimeTva::ReelNormal => "reel_normal",
         RegimeTva::ReelSimplifie => "reel_simplifie",
     };
+    verifier_periodes(jour, regles)?;
     let mois = regles.entier(
         &format!("ereporting.paiements.periodicite_mois.{regime}"),
         jour,
@@ -299,11 +358,17 @@ pub fn ereporting_transactions(
     periode: Periode,
     regles: &Regles,
 ) -> Result<EReporting, Error> {
-    let lignes = documents
-        .iter()
-        .filter(|f| f.document.type_document.est_facturation())
-        .filter(|f| periode.contient(f.document.date_emission))
-        .filter(|f| flux(&f.client, f.document.type_document) == Flux::EReportingTransaction)
+    let mut retenus = Vec::new();
+    for f in documents {
+        if f.document.type_document.est_facturation()
+            && periode.contient(f.document.date_emission)
+            && flux_fige(f, regles)? == Flux::EReportingTransaction
+        {
+            retenus.push(f);
+        }
+    }
+    let lignes = retenus
+        .into_iter()
         .map(|f| {
             let montants = f
                 .totaux
@@ -349,9 +414,12 @@ pub fn ereporting_paiements(
             .to_string(),
     ];
     for (fige, enc) in encaissements {
-        if !periode.contient(enc.date)
-            || flux(&fige.client, fige.document.type_document) != Flux::EReportingTransaction
-        {
+        let declare = match flux_fige(fige, regles)? {
+            Flux::EReportingTransaction => true,
+            Flux::FacturationElectronique => !b2b_en_statut(fige, regles)?,
+            Flux::HorsPerimetre | Flux::Aucun => false,
+        };
+        if !periode.contient(enc.date) || !declare {
             continue;
         }
         let Some(manque) = paiement_a_declarer(fige, regles)? else {
@@ -373,10 +441,9 @@ pub fn ereporting_paiements(
 /// Encaissement à transmettre en statut « encaissée » : facture B2B française dont le paiement
 /// serait déclarable (services, hors débits et autoliquidation).
 pub fn encaissement_a_transmettre(fige: &DocumentFige, regles: &Regles) -> Result<bool, Error> {
-    Ok(
-        flux(&fige.client, fige.document.type_document) == Flux::FacturationElectronique
-            && paiement_a_declarer(fige, regles)?.is_some(),
-    )
+    Ok(flux_fige(fige, regles)? == Flux::FacturationElectronique
+        && b2b_en_statut(fige, regles)?
+        && paiement_a_declarer(fige, regles)?.is_some())
 }
 
 #[cfg(test)]

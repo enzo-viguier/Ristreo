@@ -115,9 +115,65 @@ fn fac92_depot_reussi_jamais_rejoue() {
     assert_eq!(etat.file, Some(EtatFile::Transmise));
     assert!(etat.simulee);
     assert_eq!(
-        base.documents_a_relever().unwrap(),
+        base.documents_a_relever(
+            "simulee",
+            &[
+                CodeStatut::Rejetee,
+                CodeStatut::Refusee,
+                CodeStatut::Encaissee
+            ]
+        )
+        .unwrap(),
         vec![(id, "SIM-ok-1".into())]
     );
+    // Statut final reçu : plus de relève. Autre plateforme : rien à relever.
+    assert!(
+        base.documents_a_relever(
+            "autre",
+            &[
+                CodeStatut::Rejetee,
+                CodeStatut::Refusee,
+                CodeStatut::Encaissee
+            ]
+        )
+        .unwrap()
+        .is_empty()
+    );
+    base.ajouter_statuts(id, &[statut(CodeStatut::Refusee, "t")], "simulee", H)
+        .unwrap();
+    assert!(
+        base.documents_a_relever(
+            "simulee",
+            &[
+                CodeStatut::Rejetee,
+                CodeStatut::Refusee,
+                CodeStatut::Encaissee
+            ]
+        )
+        .unwrap()
+        .is_empty()
+    );
+}
+
+#[test]
+fn changement_de_plateforme_redepose_les_factures_deposees_ailleurs() {
+    let mut base = base(&sas());
+    let id = facture_pro(&mut base);
+    let (op, _) = depot(&mut base, H);
+    base.noter_tentative(op, &reussie("SIM-ok-1"), "simulee", H)
+        .unwrap();
+    assert_eq!(base.remettre_en_file_depots("simulee", H).unwrap(), 0);
+    assert_eq!(base.remettre_en_file_depots("reelle", H).unwrap(), 1);
+    // Une seule fois : le redépôt en attente n'est pas doublé.
+    assert_eq!(base.remettre_en_file_depots("reelle", H).unwrap(), 0);
+    let (nouvelle, d) = depot(&mut base, PLUS_TARD);
+    assert_ne!(nouvelle, op);
+    assert_eq!(d.reference, nouvelle);
+    // Tant que le redépôt n'a pas réussi, aucun identifiant de la simulée n'est réutilisé.
+    let fige = base.document_fige(id).unwrap();
+    base.encaisser(id, &ventiler(&fige, dec!(20), date(2026, 12, 10)), true, H)
+        .unwrap();
+    assert_eq!(base.operations_a_traiter(PLUS_TARD).unwrap().len(), 1);
 }
 
 #[test]
@@ -468,7 +524,7 @@ fn sha(texte: &str) -> String {
 /// Les lots de règles livrés (0003 à 0009) ne changent jamais : un nouveau lot s'ajoute par
 /// une nouvelle migration (il n'y a pas de lot TSV 0008).
 #[test]
-fn lots_de_regles_0003_a_0009_jamais_modifies() {
+fn lots_de_regles_0003_a_0011_jamais_modifies() {
     let attendus = [
         (
             "0003-seuils",
@@ -499,6 +555,11 @@ fn lots_de_regles_0003_a_0009_jamais_modifies() {
             "0009-j4",
             LOT_0009,
             "82370f0f28e32682a49b920c40ce6bf1cea0096e018384d32f3079a910ef0481",
+        ),
+        (
+            "0011-j4-decisions",
+            LOT_0011,
+            "6cc608f9179290f0281cbe0b5247b92bfb0fc2126d7166e77991675970dd6cce",
         ),
     ];
     for (nom, lot, empreinte) in attendus {
@@ -572,7 +633,18 @@ fn fac92_pdf_altere_jamais_depose_echec_definitif() {
     ));
     // Aucun nouveau passage : l'échec définitif ne se rejoue pas tout seul.
     assert!(base.operations_a_traiter(PLUS_TARD).unwrap().is_empty());
-    assert!(base.documents_a_relever().unwrap().is_empty());
+    assert!(
+        base.documents_a_relever(
+            "simulee",
+            &[
+                CodeStatut::Rejetee,
+                CodeStatut::Refusee,
+                CodeStatut::Encaissee
+            ]
+        )
+        .unwrap()
+        .is_empty()
+    );
     std::fs::remove_file(&chemin).ok();
 }
 

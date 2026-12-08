@@ -181,13 +181,16 @@ fn remplacee(conn: &Connection, operation_id: &str) -> Result<bool> {
 fn identifiant_depot(conn: &Connection, document_id: &str) -> Result<Option<String>> {
     Ok(conn
         .query_row(
-            "SELECT t.identifiant_pa FROM tentative_pa t JOIN operation_pa o ON o.id = t.operation_id
-             WHERE o.document_id = ?1 AND o.genre = 'depot' AND t.resultat = 'reussi'
-             ORDER BY t.id DESC LIMIT 1",
+            // Dernier dépôt seulement : un redépôt en attente (changement de plateforme) fait attendre.
+            "SELECT t.identifiant_pa FROM operation_pa o
+             LEFT JOIN tentative_pa t ON t.operation_id = o.id AND t.resultat = 'reussi'
+             WHERE o.document_id = ?1 AND o.genre = 'depot'
+             ORDER BY o.rowid DESC LIMIT 1",
             [document_id],
-            |r| r.get(0),
+            |r| r.get::<_, Option<String>>(0),
         )
-        .optional()?)
+        .optional()?
+        .flatten())
 }
 
 impl Base {
@@ -504,22 +507,61 @@ impl Base {
         }))
     }
 
-    /// Documents déposés sans statut final : à relever auprès de la PA.
-    pub fn documents_a_relever(&self) -> Result<Vec<(Uuid, String)>> {
+    /// Documents déposés sur `plateforme` sans statut final (`finaux`, règle `pa.statuts_finaux`) :
+    /// à relever auprès de la PA.
+    pub fn documents_a_relever(
+        &self,
+        plateforme: &str,
+        finaux: &[CodeStatut],
+    ) -> Result<Vec<(Uuid, String)>> {
         let mut requete = self.conn.prepare(
             "SELECT o.document_id, t.identifiant_pa FROM operation_pa o
              JOIN tentative_pa t ON t.operation_id = o.id AND t.resultat = 'reussi'
-             WHERE o.genre = 'depot' AND NOT EXISTS (
-                 SELECT 1 FROM statut_pa s WHERE s.document_id = o.document_id
-                   AND s.code IN ('rejetee', 'refusee', 'encaissee'))",
+             WHERE o.genre = 'depot' AND t.plateforme = ?1 ORDER BY o.rowid",
         )?;
         let lignes = requete
-            .query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))?
+            .query_map([plateforme], |r| {
+                Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))
+            })?
             .collect::<rusqlite::Result<Vec<_>>>()?;
-        lignes
-            .into_iter()
-            .map(|(d, i)| Ok((uuid(&d)?, i)))
-            .collect()
+        let mut codes = self
+            .conn
+            .prepare("SELECT code FROM statut_pa WHERE document_id = ?1")?;
+        let mut sortie = Vec::new();
+        for (d, i) in lignes {
+            let fini = codes
+                .query_map([&d], |r| r.get::<_, String>(0))?
+                .collect::<rusqlite::Result<Vec<_>>>()?
+                .iter()
+                .any(|c| finaux.contains(&CodeStatut::depuis_cle(c)));
+            if !fini {
+                sortie.push((uuid(&d)?, i));
+            }
+        }
+        Ok(sortie)
+    }
+
+    /// Changement de plateforme : les factures dont le dernier dépôt a réussi sur une autre
+    /// plateforme (la simulée…) sont remises en file pour `plateforme`. Renvoie leur nombre.
+    pub fn remettre_en_file_depots(&mut self, plateforme: &str, horodatage: &str) -> Result<usize> {
+        let tx = self
+            .conn
+            .transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let documents = tx
+            .prepare(
+                "SELECT o.document_id FROM operation_pa o
+                 JOIN tentative_pa t ON t.operation_id = o.id AND t.resultat = 'reussi'
+                 WHERE o.genre = 'depot' AND t.plateforme <> ?1 AND NOT EXISTS (
+                     SELECT 1 FROM operation_pa n WHERE n.genre = 'depot'
+                       AND n.document_id = o.document_id AND n.rowid > o.rowid)",
+            )?
+            .query_map([plateforme], |r| r.get::<_, String>(0))?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        for d in &documents {
+            mettre_en_file(&tx, "depot", Some(uuid(d)?), None, "{}", horodatage)?;
+        }
+        tx.commit()?;
+        Ok(documents.len())
     }
 
     /// Ajoute les statuts reçus d'un document ; un statut déjà connu est ignoré. Renvoie le
@@ -861,9 +903,14 @@ impl Base {
     pub fn derniere_facture_recue(&self) -> Result<Option<String>> {
         Ok(self
             .conn
-            .query_row("SELECT MAX(identifiant_pa) FROM facture_recue", [], |r| {
-                r.get(0)
-            })?)
+            // Dernière reçue dans l'ordre rendu par la PA (ordre d'insertion), pas le plus grand
+            // identifiant : les identifiants d'une PA ne sont pas forcément triables.
+            .query_row(
+                "SELECT identifiant_pa FROM facture_recue ORDER BY rowid DESC LIMIT 1",
+                [],
+                |r| r.get(0),
+            )
+            .optional()?)
     }
 
     pub fn factures_recues(&self) -> Result<Vec<ResumeRecue>> {

@@ -17,7 +17,9 @@ pub trait PlateformeAgreee {
     fn statuts(&self, identifiant_pa: &str) -> Result<Vec<StatutRecu>, ErreurPa>;
     fn envoyer_statut(&self, statut: &StatutEmis) -> Result<Accuse, ErreurPa>;
     fn annuaire(&self, siren: &str) -> Result<Vec<EntreeAnnuaire>, ErreurPa>;
-    /// Factures fournisseurs reçues après l'identifiant donné (toutes si `None`).
+    /// Factures fournisseurs reçues après l'identifiant donné (toutes si `None`), dans l'ordre
+    /// d'arrivée chez la PA : `apres` est la dernière facture rendue par l'appel précédent.
+    /// L'adaptateur traduit ce repère dans le curseur de sa PA.
     fn factures_recues(&self, apres: Option<&str>) -> Result<Vec<FactureRecue>, ErreurPa>;
     fn transmettre_ereporting(&self, declaration: &EReporting) -> Result<Accuse, ErreurPa>;
 }
@@ -89,11 +91,6 @@ impl CodeStatut {
         .into_iter()
         .find(|c| c.cle() == cle)
         .unwrap_or(Self::Autre)
-    }
-
-    /// Statut après lequel aucun autre n'est attendu : la relève s'arrête.
-    pub fn est_final(self) -> bool {
-        matches!(self, Self::Rejetee | Self::Refusee | Self::Encaissee)
     }
 }
 
@@ -222,6 +219,5 @@ mod tests {
     fn fac93_statut_inconnu_conserve_en_autre() {
         assert_eq!(CodeStatut::depuis_cle("deposee"), CodeStatut::Deposee);
         assert_eq!(CodeStatut::depuis_cle("XYZ-42"), CodeStatut::Autre);
-        assert!(CodeStatut::Encaissee.est_final() && !CodeStatut::Deposee.est_final());
     }
 }

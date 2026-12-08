@@ -101,7 +101,14 @@ pub fn produire(e: Emission<'_>) -> Result<Production, String> {
         pdf: format!("%PDF {}", e.numero).into_bytes(),
         xml: facturation.then(|| format!("<xml>{}</xml>", e.numero).into_bytes()),
         // Comme l'application : facture ou avoir à un professionnel établi en France.
-        depot_pa: flux(&fige.client, fige.document.type_document) == Flux::FacturationElectronique,
+        depot_pa: flux(
+            &fige.client,
+            fige.document.type_document,
+            fige.document.date_emission,
+            e.regles,
+        )
+        .map_err(|e| e.to_string())?
+            == Flux::FacturationElectronique,
     })
 }
 

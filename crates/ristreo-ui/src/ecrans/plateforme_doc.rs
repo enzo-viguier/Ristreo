@@ -75,7 +75,11 @@ pub fn BlocPlateforme(id: Uuid, #[prop(optional)] avoir: Option<Callback<()>>) -
         let echec = file
             .iter()
             .any(|l| matches!(l.etat, EtatFile::EnEchec { .. }));
-        let ouvert = echec || histo.last().is_some_and(|s| s.code.est_final());
+        // Ouvert quand une action est attendue : échec, rejet ou refus (créer un avoir).
+        let ouvert = echec
+            || histo
+                .last()
+                .is_some_and(|s| matches!(s.code, CodeStatut::Rejetee | CodeStatut::Refusee));
         let refus = histo
             .iter()
             .rev()
