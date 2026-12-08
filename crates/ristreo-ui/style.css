@@ -299,6 +299,9 @@ input[type="color"] { width: 3rem; height: 2rem; padding: 0.1rem; border: 1px so
 .bandeau-simulee { flex: 1; margin: 0; padding: 0.2rem 0.75rem; background: var(--avertissement-fond); color: var(--avertissement-texte); border: 1px solid var(--accent); border-radius: var(--rayon); font-size: 0.8125rem; }
 .bandeau-simulee .lien { color: var(--avertissement-texte); }
 .bandeau-regles { background: var(--avertissement-fond); color: var(--avertissement-texte); border: 1px solid var(--accent); border-radius: var(--rayon); padding: 0.6rem 0.9rem; margin-bottom: 1rem; }
+.bandeau-avert { background: var(--avertissement-fond); color: var(--avertissement-texte); border: 1px solid var(--accent); border-radius: var(--rayon); padding: 0.5rem 0.9rem; margin: 0 0 1rem; }
+.bandeau-avert h3 { margin-bottom: 0.25rem; }
+.bandeau-avert ul { margin: 0; padding-left: 1.2rem; }
 .bandeau-regles.bloque { border-color: var(--erreur); border-width: 2px; }
 .bandeau-regles h2 { font-size: 1rem; margin-bottom: 0.3rem; }
 .bandeau-regles ul { list-style: none; margin: 0; padding: 0; }
