@@ -1,0 +1,365 @@
+//! Composants communs : champs, états (chargement, erreur, vide), dialogues, toasts, indicateur.
+
+use leptos::prelude::*;
+use ristreo_domaine::{Statut, TypeDocument};
+use wasm_bindgen::JsCast;
+
+use crate::etat::{Indicateur, Modif, ctx};
+use crate::util::{element_actif, norm, valeur_evt};
+
+/// Fourni par un écran dont tous les champs sont en lecture seule (document émis).
+#[derive(Clone, Copy)]
+pub struct LectureSeule(pub Signal<bool>);
+
+fn ro() -> impl Fn() -> bool + Copy {
+    let c = use_context::<LectureSeule>();
+    move || c.is_some_and(|c| c.0.get())
+}
+
+fn notifier() {
+    if let Some(m) = use_context::<Modif>() {
+        m.0.update(|n| *n += 1);
+    }
+}
+
+fn identifiant(id: Option<String>, label: &str) -> String {
+    id.unwrap_or_else(|| {
+        format!(
+            "f-{}",
+            norm(label).replace(|c: char| !c.is_alphanumeric(), "-")
+        )
+    })
+}
+
+/// Champ texte lié à une partie de `etat` ; chaque saisie incrémente le compteur `Modif`.
+#[component]
+pub fn Champ<T>(
+    #[prop(into)] label: String,
+    etat: RwSignal<T>,
+    lire: fn(&T) -> String,
+    ecrire: fn(&mut T, String),
+    #[prop(optional, into)] id: Option<String>,
+    #[prop(optional)] requis: bool,
+    #[prop(optional)] type_: Option<&'static str>,
+    #[prop(optional)] multiligne: bool,
+    #[prop(optional, into)] aide: Option<String>,
+    #[prop(optional, into)] erreur: Option<Signal<Option<String>>>,
+) -> impl IntoView
+where
+    T: Send + Sync + 'static,
+{
+    let id = identifiant(id, &label);
+    let lecture = ro();
+    let id_aide = format!("{id}-aide");
+    let a_aide = aide.is_some() || erreur.is_some();
+    let saisie = move |e: web_sys::Event| {
+        let v = valeur_evt(&e);
+        etat.update(|t| ecrire(t, v));
+        notifier();
+    };
+    let champ = if multiligne {
+        view! {
+            <textarea id=id.clone() rows="3" readonly=lecture aria-required=requis.then_some("true")
+                aria-describedby=a_aide.then(|| id_aide.clone())
+                prop:value=move || etat.with(lire) on:input=saisie></textarea>
+        }
+        .into_any()
+    } else {
+        view! {
+            <input id=id.clone() readonly=lecture type=type_.unwrap_or("text") aria-required=requis.then_some("true")
+                aria-describedby=a_aide.then(|| id_aide.clone())
+                aria-invalid=move || erreur.is_some_and(|e| e.get().is_some()).then_some("true")
+                prop:value=move || etat.with(lire) on:input=saisie />
+        }
+        .into_any()
+    };
+    view! {
+        <div class="champ">
+            <label for=id>{label}{requis.then(|| view! { <span class="requis" aria-hidden="true">" *"</span> })}</label>
+            {champ}
+            <div id=id_aide class="aide">
+                {aide}
+                {move || erreur.and_then(|e| e.get()).map(|m| view! { <span class="erreur-champ">{m}</span> })}
+            </div>
+        </div>
+    }
+}
+
+#[component]
+pub fn Case<T>(
+    #[prop(into)] label: String,
+    etat: RwSignal<T>,
+    lire: fn(&T) -> bool,
+    ecrire: fn(&mut T, bool),
+    #[prop(optional, into)] aide: Option<String>,
+) -> impl IntoView
+where
+    T: Send + Sync + 'static,
+{
+    let id = identifiant(None, &label);
+    let lecture = ro();
+    view! {
+        <div class="champ case">
+            <label>
+                <input type="checkbox" id=id disabled=lecture prop:checked=move || etat.with(lire)
+                    on:change=move |e| {
+                        let v = e.target().and_then(|t| t.dyn_into::<web_sys::HtmlInputElement>().ok())
+                            .is_some_and(|i| i.checked());
+                        etat.update(|t| ecrire(t, v));
+                        notifier();
+                    } />
+                <span>{label}</span>
+            </label>
+            {aide.map(|a| view! { <div class="aide">{a}</div> })}
+        </div>
+    }
+}
+
+/// Liste déroulante : `options` = (valeur, libellé).
+#[component]
+pub fn Choix<T>(
+    #[prop(into)] label: String,
+    etat: RwSignal<T>,
+    lire: fn(&T) -> String,
+    ecrire: fn(&mut T, String),
+    options: Vec<(String, String)>,
+    #[prop(optional, into)] id: Option<String>,
+    #[prop(optional, into)] aide: Option<String>,
+) -> impl IntoView
+where
+    T: Send + Sync + 'static,
+{
+    let id = identifiant(id, &label);
+    let lecture = ro();
+    view! {
+        <div class="champ">
+            <label for=id.clone()>{label}</label>
+            <select id=id disabled=lecture prop:value=move || etat.with(lire)
+                on:change=move |e| {
+                    let v = valeur_evt(&e);
+                    etat.update(|t| ecrire(t, v));
+                    notifier();
+                }>
+                {options.into_iter().map(|(v, l)| {
+                    let v2 = v.clone();
+                    view! { <option value=v selected=move || etat.with(lire) == v2>{l}</option> }
+                }).collect_view()}
+            </select>
+            {aide.map(|a| view! { <div class="aide">{a}</div> })}
+        </div>
+    }
+}
+
+/// Squelette de chargement : n'apparaît qu'après 150 ms (délai CSS).
+#[component]
+pub fn Squelette() -> impl IntoView {
+    view! {
+        <div class="squelette" aria-hidden="true">
+            <div></div><div></div><div></div><div></div><div></div>
+        </div>
+    }
+}
+
+/// Bandeau d'erreur : message de la commande + « Réessayer ».
+#[component]
+pub fn Bandeau(erreur: RwSignal<Option<String>>, reessayer: Callback<()>) -> impl IntoView {
+    view! {
+        {move || erreur.get().map(|m| view! {
+            <div class="bandeau-erreur" role="alert">
+                <span>{m}</span>
+                <button class="btn" on:click=move |_| { erreur.set(None); reessayer.run(()) }>"Réessayer"</button>
+            </div>
+        })}
+    }
+}
+
+/// Écran vide : une phrase et une action principale avec son raccourci.
+#[component]
+pub fn Vide(
+    #[prop(into)] texte: String,
+    #[prop(optional, into)] action: Option<String>,
+    #[prop(optional)] sur_action: Option<Callback<()>>,
+) -> impl IntoView {
+    view! {
+        <div class="vide">
+            <p>{texte}</p>
+            {action.zip(sur_action).map(|(a, f)| view! {
+                <button class="btn principal" on:click=move |_| f.run(())>{a}</button>
+            })}
+        </div>
+    }
+}
+
+#[component]
+pub fn TitreEcran(
+    #[prop(into)] titre: String,
+    #[prop(optional)] children: Option<Children>,
+) -> impl IntoView {
+    view! {
+        <header class="entete-ecran">
+            <h1 tabindex="-1" id="titre-ecran">{titre}</h1>
+            <div class="entete-actions">{children.map(|c| c())}</div>
+        </header>
+    }
+}
+
+#[component]
+pub fn IndicateurSauvegarde() -> impl IntoView {
+    let c = ctx();
+    view! {
+        <div class="indicateur" role="status">
+            {move || match c.indicateur.get() {
+                Indicateur::Rien => view! { <span></span> }.into_any(),
+                Indicateur::EnCours => view! { <span>"Enregistrement…"</span> }.into_any(),
+                Indicateur::Ok => view! { <span class="ok">"Enregistré"</span> }.into_any(),
+                Indicateur::Echec(m) => view! {
+                    <span class="echec" title=m>"Non enregistré — "
+                        <button class="lien" on:click=move |_| c.reessai.update(|n| *n += 1)>"Réessayer"</button>
+                    </span>
+                }.into_any(),
+            }}
+        </div>
+    }
+}
+
+#[component]
+pub fn Toasts() -> impl IntoView {
+    let c = ctx();
+    view! {
+        <div class="toasts" role="status"
+            on:mouseenter=move |_| c.toasts_pause.set(true)
+            on:mouseleave=move |_| c.toasts_pause.set(false)
+            on:focusin=move |_| c.toasts_pause.set(true)
+            on:focusout=move |_| c.toasts_pause.set(false)>
+            <For each=move || c.toasts.get() key=|t| t.id let:t>
+                <div class="toast">
+                    <span class="toast-texte">{t.texte.clone()}</span>
+                    {t.action.clone().map(|(l, f)| view! {
+                        <button class="lien" on:click=move |_| { f.run(()); c.retirer_toast(t.id) }>{l}</button>
+                    })}
+                    <button class="lien" aria-label="Fermer la notification" on:click=move |_| c.retirer_toast(t.id)>"×"</button>
+                </div>
+            </For>
+        </div>
+    }
+}
+
+/// Dialogue modal : focus piégé, Échap annule, Entrée active `.confirmer`, focus rendu à la fermeture.
+#[component]
+pub fn Modal(
+    #[prop(into)] titre: String,
+    #[prop(optional)] alerte: bool,
+    #[prop(optional)] palette: bool,
+    on_fermer: Callback<()>,
+    children: Children,
+) -> impl IntoView {
+    let racine = NodeRef::<leptos::html::Div>::new();
+    let precedent = StoredValue::new_local(element_actif());
+    Effect::new(move |_| {
+        if let Some(r) = racine.get() {
+            let cible = r
+                .query_selector("[data-autofocus]")
+                .ok()
+                .flatten()
+                .or_else(|| r.query_selector(".confirmer").ok().flatten())
+                .or_else(|| r.query_selector("input, button").ok().flatten());
+            if let Some(h) = cible.and_then(|e| e.dyn_into::<web_sys::HtmlElement>().ok()) {
+                let _ = h.focus();
+            }
+        }
+    });
+    on_cleanup(move || {
+        if let Some(Some(el)) = precedent.try_get_value() {
+            let _ = el.focus();
+        }
+    });
+    let touche = move |e: web_sys::KeyboardEvent| match e.key().as_str() {
+        "Escape" => {
+            e.stop_propagation();
+            e.prevent_default();
+            on_fermer.run(());
+        }
+        "Enter" if !e.shift_key() => {
+            let cible = e
+                .target()
+                .and_then(|t| t.dyn_into::<web_sys::HtmlElement>().ok());
+            let sur_bouton_ou_zone = cible
+                .as_ref()
+                .is_some_and(|c| matches!(c.tag_name().as_str(), "BUTTON" | "TEXTAREA" | "A"));
+            if !sur_bouton_ou_zone
+                && let Some(b) = racine
+                    .get()
+                    .and_then(|r| r.query_selector(".confirmer").ok().flatten())
+                    .and_then(|b| b.dyn_into::<web_sys::HtmlElement>().ok())
+            {
+                e.prevent_default();
+                b.click();
+            }
+        }
+        "Tab" => {
+            let Some(r) = racine.get() else { return };
+            let Ok(liste) = r.query_selector_all(
+                    "button:not([disabled]), input:not([disabled]), select, textarea, a[href], [tabindex='0']",
+                ) else {
+                    return;
+                };
+            let n = liste.length();
+            if n == 0 {
+                return;
+            }
+            let au = |i: u32| {
+                liste
+                    .item(i)
+                    .and_then(|x| x.dyn_into::<web_sys::HtmlElement>().ok())
+            };
+            let actif = element_actif();
+            let (premier, dernier) = (au(0), au(n - 1));
+            if e.shift_key() && actif == premier {
+                e.prevent_default();
+                if let Some(d) = dernier {
+                    let _ = d.focus();
+                }
+            } else if !e.shift_key() && actif == dernier {
+                e.prevent_default();
+                if let Some(p) = premier {
+                    let _ = p.focus();
+                }
+            }
+        }
+        _ => {}
+    };
+    let titre_aria = titre.clone();
+    view! {
+        <div class=if palette { "voile haut" } else { "voile" }>
+            <div class=if palette { "dialogue palette" } else { "dialogue" } node_ref=racine
+                role=if alerte { "alertdialog" } else { "dialog" }
+                aria-modal="true" aria-label=titre_aria on:keydown=touche>
+                <h2 class=if palette { "sr-only" } else { "" }>{titre}</h2>
+                {children()}
+            </div>
+        </div>
+    }
+}
+
+pub fn libelle_statut(t: TypeDocument, s: Statut, expire: bool) -> &'static str {
+    match (t, s) {
+        (TypeDocument::Devis, Statut::Envoye) if expire => "Expiré",
+        (_, Statut::Brouillon) => "Brouillon",
+        (_, Statut::Envoye) => "Envoyé",
+        (_, Statut::Accepte) => "Accepté",
+        (_, Statut::Refuse) => "Refusé",
+        (_, Statut::Validee) => "Validée",
+        (_, Statut::Payee) => "Payée",
+    }
+}
+
+#[component]
+pub fn Pastille(#[prop(into)] texte: Signal<&'static str>) -> impl IntoView {
+    let classe = move || match texte.get() {
+        "Brouillon" => "pastille neutre",
+        "Accepté" | "Payée" => "pastille succes",
+        "Refusé" | "Expiré" => "pastille erreur",
+        _ => "pastille accent",
+    };
+    view! { <span class=classe>{move || texte.get()}</span> }
+}

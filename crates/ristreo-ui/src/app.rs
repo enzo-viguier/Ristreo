@@ -1,0 +1,246 @@
+//! Structure générale : barre latérale, zone principale, raccourcis globaux, aide.
+
+use chrono::NaiveDate;
+use leptos::prelude::*;
+use ristreo_domaine::{Entreprise, Regle, TypeDocument};
+use serde::Deserialize;
+
+use crate::api::appeler;
+use crate::composants::{Bandeau, IndicateurSauvegarde, Modal, Squelette, Toasts};
+use crate::ecrans;
+use crate::etat::{
+    Commande, Ctx, Route, Source, appliquer_preferences, ctx, entrees_navigation, meme_ecran,
+};
+use crate::palette::Palette;
+use crate::util::{document_html, en_saisie, focus_sel, mod_actif, pref_ecrire};
+
+#[derive(Deserialize)]
+struct EtatInitial {
+    entreprise: Option<Entreprise>,
+    aujourdhui: NaiveDate,
+}
+
+fn charger(c: Ctx, pret: RwSignal<bool>, erreur: RwSignal<Option<String>>) {
+    leptos::task::spawn_local(async move {
+        match appeler::<EtatInitial>("etat_initial", serde_json::json!({})).await {
+            Ok(e) => {
+                c.aujourdhui.set(e.aujourdhui);
+                if e.entreprise.is_none() {
+                    c.route.set(Route::Assistant);
+                }
+                c.entreprise.set(e.entreprise);
+                if let Ok(r) = appeler::<Vec<Regle>>("regles", serde_json::json!({})).await {
+                    c.regles.set(r);
+                }
+                pret.set(true);
+            }
+            Err(m) => erreur.set(Some(m)),
+        }
+    });
+}
+
+fn modale_ouverte() -> bool {
+    document_html().is_some_and(|d| d.query_selector(".voile").ok().flatten().is_some())
+}
+
+fn raccourcis_globaux(c: Ctx, ev: web_sys::KeyboardEvent) {
+    let touche = ev.key();
+    let ctrl = mod_actif(&ev);
+    if ctrl && touche.eq_ignore_ascii_case("k") {
+        ev.prevent_default();
+        c.palette.update(|p| *p = !*p);
+        return;
+    }
+    if modale_ouverte() || matches!(c.route.get_untracked(), Route::Assistant) {
+        return;
+    }
+    let dans_editeur = c.editeur.get_untracked().is_some();
+    if ctrl && touche.eq_ignore_ascii_case("n") {
+        ev.prevent_default();
+        let t = if ev.shift_key() {
+            TypeDocument::Facture
+        } else {
+            TypeDocument::Devis
+        };
+        let client = c
+            .client_fiche
+            .get_untracked()
+            .filter(|_| matches!(c.route.get_untracked(), Route::Clients(_)))
+            .map(Box::new);
+        c.aller(Route::Editeur(Source::Nouveau(t, client)));
+    } else if ctrl && touche.len() == 1 && ("1"..="7").contains(&touche.as_str()) {
+        ev.prevent_default();
+        let i = touche.parse::<usize>().unwrap_or(1) - 1;
+        if let Some((_, r, _)) = entrees_navigation().into_iter().nth(i) {
+            c.aller(r);
+        }
+    } else if ctrl && touche.eq_ignore_ascii_case("b") {
+        ev.prevent_default();
+        c.replie.update(|r| *r = !*r);
+        pref_ecrire(
+            "ristreo.replie",
+            if c.replie.get_untracked() {
+                "oui"
+            } else {
+                "non"
+            },
+        );
+    } else if ev.alt_key() && touche.eq_ignore_ascii_case("n") && !dans_editeur {
+        ev.prevent_default();
+        c.aller(Route::Clients(Some(None)));
+    } else if dans_editeur && ctrl {
+        let cmd = match touche.to_lowercase().as_str() {
+            "enter" => Some(Commande::Valider),
+            "e" => Some(Commande::Exporter),
+            "d" => Some(Commande::Dupliquer),
+            "p" if ev.shift_key() => Some(Commande::BasculerApercu),
+            _ => None,
+        };
+        if let Some(cmd) = cmd {
+            ev.prevent_default();
+            c.commander(cmd);
+        }
+    } else if !ctrl && !ev.alt_key() && !en_saisie() {
+        if touche == "/" {
+            ev.prevent_default();
+            focus_sel("[data-recherche]");
+        } else if touche == "?" {
+            ev.prevent_default();
+            c.aide.set(true);
+        }
+    }
+}
+
+#[component]
+pub fn App() -> impl IntoView {
+    let c = Ctx::nouveau();
+    provide_context(c);
+    appliquer_preferences(c);
+    let pret = RwSignal::new(false);
+    let erreur = RwSignal::new(None::<String>);
+    charger(c, pret, erreur);
+    let _ = window_event_listener(leptos::ev::keydown, move |ev| raccourcis_globaux(c, ev));
+
+    view! {
+        <a class="lien-evitement" href="#contenu">"Aller au contenu"</a>
+        {move || if pret.get() {
+            view! { <Coque /> }.into_any()
+        } else {
+            view! {
+                <main class="amorce">
+                    <Bandeau erreur reessayer=Callback::new(move |()| charger(c, pret, erreur)) />
+                    {move || erreur.get().is_none().then(|| view! { <Squelette /> })}
+                </main>
+            }.into_any()
+        }}
+        <Toasts />
+        {move || c.palette.get().then(|| view! { <Palette /> })}
+        {move || c.aide.get().then(|| view! { <Aide /> })}
+    }
+}
+
+#[component]
+fn Coque() -> impl IntoView {
+    let c = ctx();
+    let assistant = move || matches!(c.route.get(), Route::Assistant);
+    view! {
+        <div class="app" class:replie=move || c.replie.get() class:assistant=assistant>
+            {move || (!assistant()).then(|| view! { <Navigation /> })}
+            <div class="principal">
+                <div class="barre-haute">
+                    <IndicateurSauvegarde />
+                    <button class="btn" aria-keyshortcuts="Control+K" on:click=move |_| c.palette.set(true)>
+                        "Commandes " <kbd>"Ctrl+K"</kbd>
+                    </button>
+                </div>
+                <main id="contenu" class="contenu">
+                    {move || match c.route.get() {
+                        Route::Assistant => view! { <ecrans::profil::Assistant /> }.into_any(),
+                        Route::Documents => view! { <ecrans::documents::Documents /> }.into_any(),
+                        Route::Editeur(s) => view! { <ecrans::editeur::Editeur source=s /> }.into_any(),
+                        Route::Clients(o) => view! { <ecrans::clients::Clients ouvrir=o /> }.into_any(),
+                        Route::Carte => view! { <ecrans::carte::Carte /> }.into_any(),
+                        Route::Melanges => view! { <ecrans::melanges::Melanges /> }.into_any(),
+                        Route::Profil => view! { <ecrans::profil::Profil /> }.into_any(),
+                        Route::Regles => view! { <ecrans::regles::Regles /> }.into_any(),
+                        Route::Parametres => view! { <ecrans::parametres::Parametres /> }.into_any(),
+                    }}
+                </main>
+            </div>
+        </div>
+    }
+}
+
+#[component]
+fn Navigation() -> impl IntoView {
+    let c = ctx();
+    view! {
+        <nav class="lateral" aria-label="Navigation principale">
+            <div class="logo">
+                <img class="logo-large logo-clair" src="ristreo-horizontal-principal-transparent.svg" alt="Ristréo" />
+                <img class="logo-large logo-sombre" src="ristreo-horizontal-blanc-transparent.svg" alt="" />
+                <img class="logo-petit logo-clair" src="ristreo-symbole-principal.svg" alt="Ristréo" />
+                <img class="logo-petit logo-sombre" src="ristreo-symbole-blanc.svg" alt="" />
+            </div>
+            <ul>
+                {entrees_navigation().into_iter().enumerate().map(|(i, (nom, route, touche))| {
+                    let r2 = route.clone();
+                    let r3 = route.clone();
+                    view! {
+                        <li class:separe=move || i == 4>
+                            <button class="nav-entree" title=format!("{nom} (Ctrl+{touche})")
+                                aria-keyshortcuts=format!("Control+{touche}")
+                                aria-current=move || {
+                                    let actif = c.route.with(|cur| meme_ecran(cur, &r2)
+                                        || (matches!(r2, Route::Documents) && matches!(cur, Route::Editeur(_))));
+                                    actif.then_some("page")
+                                }
+                                on:click=move |_| c.aller(r3.clone())>
+                                <span class="nav-nom">{nom}</span>
+                                <kbd class="nav-touche">{format!("Ctrl+{touche}")}</kbd>
+                            </button>
+                        </li>
+                    }
+                }).collect_view()}
+            </ul>
+        </nav>
+    }
+}
+
+#[component]
+fn Aide() -> impl IntoView {
+    let c = ctx();
+    let lignes = [
+        ("Ctrl+K", "Palette de commandes"),
+        ("Ctrl+N / Ctrl+Maj+N", "Nouveau devis / nouvelle facture"),
+        ("Alt+N", "Nouveau client"),
+        (
+            "Ctrl+1 … Ctrl+7",
+            "Documents, Clients, Carte, Mélanges, Profil, Règles, Paramètres",
+        ),
+        ("/", "Aller à la recherche de l'écran"),
+        ("Ctrl+B", "Replier la barre latérale"),
+        ("Échap", "Fermer le panneau, la liste ou le dialogue ouvert"),
+        ("Ctrl+Entrée", "Envoyer le devis / valider la facture"),
+        ("Ctrl+E", "Exporter le PDF"),
+        ("Ctrl+D", "Dupliquer le document"),
+        ("Ctrl+Maj+P", "Aperçu / formulaire (fenêtre étroite)"),
+        (
+            "Entrée dans une ligne",
+            "Ligne suivante ; Alt+↑ / Alt+↓ déplace la ligne, Ctrl+Suppr la supprime",
+        ),
+        ("Alt+S / Alt+T", "Insérer une section / un texte libre"),
+    ];
+    view! {
+        <Modal titre="Raccourcis clavier" on_fermer=Callback::new(move |()| c.aide.set(false))>
+            <table class="aide-raccourcis">
+                <tbody>
+                    {lignes.into_iter().map(|(k, d)| view! { <tr><th scope="row"><kbd>{k}</kbd></th><td>{d}</td></tr> }).collect_view()}
+                </tbody>
+            </table>
+            <div class="dialogue-actions">
+                <button class="btn principal confirmer" data-autofocus on:click=move |_| c.aide.set(false)>"Fermer"</button>
+            </div>
+        </Modal>
+    }
+}

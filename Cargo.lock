@@ -4923,11 +4923,18 @@ dependencies = [
 name = "ristreo-ui"
 version = "0.1.0"
 dependencies = [
+ "chrono",
+ "js-sys",
  "leptos",
  "ristreo-domaine",
+ "rust_decimal",
+ "serde",
  "serde-wasm-bindgen",
+ "serde_json",
+ "uuid",
  "wasm-bindgen",
  "wasm-bindgen-futures",
+ "web-sys",
 ]
 
 [[package]]

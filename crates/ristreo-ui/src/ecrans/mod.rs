@@ -1,0 +1,9 @@
+pub mod carte;
+pub mod clients;
+pub mod documents;
+pub mod editeur;
+pub mod grille;
+pub mod melanges;
+pub mod parametres;
+pub mod profil;
+pub mod regles;

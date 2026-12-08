@@ -1,0 +1,345 @@
+//! État partagé de l'application : navigation, indicateur d'enregistrement, toasts, préférences.
+
+use std::future::Future;
+
+use chrono::NaiveDate;
+use leptos::prelude::*;
+use ristreo_domaine::{Client, Entreprise, Regle, Statut, TypeDocument};
+use uuid::Uuid;
+
+use crate::util::{anti_rebond, dans, pref_ecrire, pref_lire};
+
+#[derive(Clone, Debug)]
+pub enum Source {
+    Id(Uuid),
+    Nouveau(TypeDocument, Option<Box<Client>>),
+}
+
+#[derive(Clone, Debug)]
+pub enum Route {
+    Assistant,
+    Documents,
+    Editeur(Source),
+    /// `Some(None)` : fiche vierge ; `Some(Some(c))` : ouvrir ce client.
+    Clients(Option<Option<Client>>),
+    Carte,
+    Melanges,
+    Profil,
+    Regles,
+    Parametres,
+}
+
+/// Ordre des entrées de la barre latérale (Ctrl+1 à Ctrl+7).
+pub fn entrees_navigation() -> Vec<(&'static str, Route, &'static str)> {
+    vec![
+        ("Documents", Route::Documents, "1"),
+        ("Clients", Route::Clients(None), "2"),
+        ("Carte", Route::Carte, "3"),
+        ("Mélanges", Route::Melanges, "4"),
+        ("Profil", Route::Profil, "5"),
+        ("Règles", Route::Regles, "6"),
+        ("Paramètres", Route::Parametres, "7"),
+    ]
+}
+
+pub fn meme_ecran(a: &Route, b: &Route) -> bool {
+    std::mem::discriminant(a) == std::mem::discriminant(b)
+}
+
+/// Action demandée à l'éditeur (palette, raccourcis).
+#[derive(Clone, Debug)]
+pub enum Commande {
+    Valider,
+    Exporter,
+    Dupliquer,
+    AppliquerMelange(Uuid),
+    EnregistrerMelange,
+    SupprimerBrouillon,
+    Accepter,
+    Refuser,
+    Payee,
+    NouvelleVersion,
+    Facturer,
+    BasculerApercu,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Indicateur {
+    Rien,
+    EnCours,
+    Ok,
+    Echec(String),
+}
+
+/// Ce que la palette doit savoir de l'éditeur ouvert.
+#[derive(Clone, Debug, PartialEq)]
+pub struct InfoEditeur {
+    pub type_document: TypeDocument,
+    pub statut: Statut,
+    pub enregistre: bool,
+}
+
+#[derive(Clone)]
+pub struct Toast {
+    pub id: u64,
+    pub texte: String,
+    pub action: Option<(String, Callback<()>)>,
+}
+
+#[derive(Clone, Copy)]
+pub struct Ctx {
+    pub route: RwSignal<Route>,
+    pub indicateur: RwSignal<Indicateur>,
+    /// Incrémenté pour forcer l'enregistrement immédiat de l'écran courant.
+    pub flush: RwSignal<u64>,
+    pub reessai: RwSignal<u64>,
+    pub toasts: RwSignal<Vec<Toast>>,
+    pub toasts_pause: RwSignal<bool>,
+    pub prochain_toast: RwSignal<u64>,
+    pub palette: RwSignal<bool>,
+    pub aide: RwSignal<bool>,
+    pub replie: RwSignal<bool>,
+    pub entreprise: RwSignal<Option<Entreprise>>,
+    pub aujourdhui: RwSignal<NaiveDate>,
+    pub regles: RwSignal<Vec<Regle>>,
+    pub editeur: RwSignal<Option<InfoEditeur>>,
+    pub commande: RwSignal<Option<(u64, Commande)>>,
+    /// Client dont la fiche est ouverte (Ctrl+N crée alors un devis pour lui).
+    pub client_fiche: RwSignal<Option<Client>>,
+    pub theme: RwSignal<String>,
+    pub taille: RwSignal<String>,
+    pub densite: RwSignal<String>,
+    pub animations: RwSignal<String>,
+}
+
+impl Ctx {
+    pub fn nouveau() -> Self {
+        let pref = |cle: &str, defaut: &str| pref_lire(cle).unwrap_or_else(|| defaut.to_string());
+        Ctx {
+            route: RwSignal::new(Route::Documents),
+            indicateur: RwSignal::new(Indicateur::Rien),
+            flush: RwSignal::new(0),
+            reessai: RwSignal::new(0),
+            toasts: RwSignal::new(vec![]),
+            toasts_pause: RwSignal::new(false),
+            prochain_toast: RwSignal::new(1),
+            palette: RwSignal::new(false),
+            aide: RwSignal::new(false),
+            replie: RwSignal::new(pref("ristreo.replie", "non") == "oui"),
+            entreprise: RwSignal::new(None),
+            aujourdhui: RwSignal::new(NaiveDate::default()),
+            regles: RwSignal::new(vec![]),
+            editeur: RwSignal::new(None),
+            commande: RwSignal::new(None),
+            client_fiche: RwSignal::new(None),
+            theme: RwSignal::new(pref("ristreo.theme", "systeme")),
+            taille: RwSignal::new(pref("ristreo.taille", "100")),
+            densite: RwSignal::new(pref("ristreo.densite", "confortable")),
+            animations: RwSignal::new(pref("ristreo.animations", "systeme")),
+        }
+    }
+
+    /// Change d'écran après avoir laissé l'écran courant enregistrer.
+    pub fn aller(&self, route: Route) {
+        self.flush.update(|n| *n += 1);
+        let ctx = *self;
+        dans(0, move || {
+            ctx.indicateur.set(Indicateur::Rien);
+            ctx.route.set(route)
+        });
+    }
+
+    pub fn toast(&self, texte: impl Into<String>) {
+        self.pousser(texte.into(), None);
+    }
+
+    pub fn toast_action(&self, texte: impl Into<String>, libelle: &str, action: Callback<()>) {
+        self.pousser(texte.into(), Some((libelle.to_string(), action)));
+    }
+
+    fn pousser(&self, texte: String, action: Option<(String, Callback<()>)>) {
+        let id = self.prochain_toast.get_untracked();
+        self.prochain_toast.set(id + 1);
+        self.toasts.update(|t| t.push(Toast { id, texte, action }));
+        self.programmer_retrait(id);
+    }
+
+    fn programmer_retrait(&self, id: u64) {
+        let ctx = *self;
+        dans(5000, move || {
+            if ctx.toasts_pause.get_untracked() {
+                ctx.programmer_retrait(id);
+            } else {
+                ctx.toasts.update(|t| t.retain(|x| x.id != id));
+            }
+        });
+    }
+
+    pub fn retirer_toast(&self, id: u64) {
+        self.toasts.update(|t| t.retain(|x| x.id != id));
+    }
+
+    /// Envoie une commande à l'éditeur ouvert.
+    pub fn commander(&self, c: Commande) {
+        let n = self.commande.get_untracked().map_or(0, |(n, _)| n) + 1;
+        self.commande.set(Some((n, c)));
+    }
+
+    /// Taux de TVA de la règle `tva.taux.metropole` en vigueur (valeurs séparées par `;`).
+    pub fn taux_tva(&self) -> Vec<String> {
+        let jour = self.aujourdhui.get();
+        self.regles
+            .get()
+            .iter()
+            .find(|r| {
+                r.cle == "tva.taux.metropole"
+                    && r.valide_du <= jour
+                    && r.valide_au.is_none_or(|f| f >= jour)
+            })
+            .map(|r| r.valeur.split(';').map(|t| t.trim().to_string()).collect())
+            .unwrap_or_default()
+    }
+
+    pub fn en_franchise(&self) -> bool {
+        let jour = self.aujourdhui.get();
+        self.entreprise
+            .get()
+            .is_some_and(|e| e.en_franchise_au(jour))
+    }
+}
+
+pub fn ctx() -> Ctx {
+    expect_context::<Ctx>()
+}
+
+/// Compteur de modifications d'un formulaire : fourni en contexte, incrémenté par les champs.
+#[derive(Clone, Copy)]
+pub struct Modif(pub RwSignal<u64>);
+
+/// Enregistrement automatique : 600 ms après la dernière modification, immédiat à la sortie de
+/// l'écran (`flush`) ou sur « Réessayer ». Une seule requête en vol ; la suivante part à la fin.
+pub fn autosave<F, Fut>(ctx: Ctx, modif: RwSignal<u64>, sauver: F)
+where
+    F: Fn() -> Fut + Clone + Send + Sync + 'static,
+    Fut: Future<Output = Result<(), String>> + 'static,
+{
+    let en_vol = RwSignal::new(false);
+    let attente = RwSignal::new(false);
+    let vivant = StoredValue::new(());
+    let lancer = move || {
+        if en_vol.get_untracked() {
+            attente.set(true);
+            return;
+        }
+        let sauver = sauver.clone();
+        leptos::task::spawn_local(async move {
+            en_vol.set(true);
+            loop {
+                attente.set(false);
+                match sauver().await {
+                    Ok(()) => {
+                        if attente.try_get_untracked().unwrap_or(false)
+                            && vivant.try_get_value().is_some()
+                        {
+                            continue;
+                        }
+                        ctx.indicateur.set(Indicateur::Ok);
+                    }
+                    Err(e) => ctx.indicateur.set(Indicateur::Echec(e)),
+                }
+                break;
+            }
+            let _ = en_vol.try_set(false);
+        });
+    };
+    let differe = anti_rebond(600, lancer.clone());
+    let sale = RwSignal::new(false);
+    Effect::new(move |precedent: Option<()>| {
+        modif.track();
+        if precedent.is_some() {
+            sale.set(true);
+            ctx.indicateur.set(Indicateur::EnCours);
+            differe();
+        }
+    });
+    let l2 = lancer.clone();
+    Effect::new(move |precedent: Option<()>| {
+        ctx.flush.track();
+        if precedent.is_some() && sale.get_untracked() {
+            sale.set(false);
+            l2();
+        }
+    });
+    Effect::new(move |precedent: Option<()>| {
+        ctx.reessai.track();
+        if precedent.is_some() {
+            lancer();
+        }
+    });
+}
+
+/// Applique les préférences d'affichage à `<html>` (thème, taille du texte, densité, animations).
+pub fn appliquer_preferences(ctx: Ctx) {
+    use wasm_bindgen::JsCast;
+    let sombre_systeme = || {
+        crate::util::fenetre()
+            .and_then(|w| w.match_media("(prefers-color-scheme: dark)").ok().flatten())
+            .is_some_and(|m| m.matches())
+    };
+    let mouvement_reduit = || {
+        crate::util::fenetre()
+            .and_then(|w| {
+                w.match_media("(prefers-reduced-motion: reduce)")
+                    .ok()
+                    .flatten()
+            })
+            .is_some_and(|m| m.matches())
+    };
+    let suivi = RwSignal::new(0u32);
+    // Le thème « Système » suit les changements du système sans recharger.
+    if let Some(m) = crate::util::fenetre()
+        .and_then(|w| w.match_media("(prefers-color-scheme: dark)").ok().flatten())
+    {
+        let rappel =
+            wasm_bindgen::closure::Closure::<dyn Fn()>::new(move || suivi.update(|n| *n += 1));
+        let _ = m.add_event_listener_with_callback("change", rappel.as_ref().unchecked_ref());
+        rappel.forget();
+    }
+    Effect::new(move |_| {
+        suivi.track();
+        let (theme, taille, densite, anim) = (
+            ctx.theme.get(),
+            ctx.taille.get(),
+            ctx.densite.get(),
+            ctx.animations.get(),
+        );
+        for (cle, v) in [
+            ("ristreo.theme", &theme),
+            ("ristreo.taille", &taille),
+            ("ristreo.densite", &densite),
+            ("ristreo.animations", &anim),
+        ] {
+            pref_ecrire(cle, v);
+        }
+        let Some(racine) = crate::util::document_html().and_then(|d| d.document_element()) else {
+            return;
+        };
+        let resolu = match theme.as_str() {
+            "clair" => "clair",
+            "sombre" => "sombre",
+            _ if sombre_systeme() => "sombre",
+            _ => "clair",
+        };
+        let _ = racine.set_attribute("data-theme", resolu);
+        let _ = racine.set_attribute("data-densite", &densite);
+        let reduit = anim == "reduites" || (anim == "systeme" && mouvement_reduit());
+        let _ = racine.set_attribute(
+            "data-animations",
+            if reduit { "reduites" } else { "normales" },
+        );
+        if let Some(h) = racine.dyn_ref::<web_sys::HtmlElement>() {
+            let pct = taille.parse::<f64>().unwrap_or(100.0);
+            let _ = h.style().set_property("font-size", &format!("{pct}%"));
+        }
+    });
+}

@@ -7,10 +7,22 @@ publish.workspace = true
 
 [dependencies]
 ristreo-domaine.workspace = true
+rust_decimal.workspace = true
+serde.workspace = true
+uuid.workspace = true
+chrono.workspace = true
+serde_json = "1"
 leptos = { version = "0.8", features = ["csr"] }
 wasm-bindgen = "0.2"
 wasm-bindgen-futures = "0.4"
 serde-wasm-bindgen = "0.6"
+js-sys = "0.3"
+web-sys = { version = "0.3", features = [
+  "Window", "Document", "Element", "HtmlElement", "HtmlInputElement", "HtmlTextAreaElement",
+  "HtmlSelectElement", "KeyboardEvent", "Event", "EventTarget", "Storage", "MediaQueryList",
+  "File", "FileList", "Blob", "CssStyleDeclaration", "DomTokenList", "Node", "MouseEvent",
+  "MediaQueryListEvent", "NodeList", "console", "DomRect", "Selection",
+] }
 
 [lints]
 workspace = true
