@@ -1,6 +1,8 @@
 //! Application Tauri de Ristréo : état, commandes et câblage.
 
 mod commandes;
+mod email;
+mod envoi;
 mod facturation;
 mod recherche;
 mod sauvegarde;
@@ -18,20 +20,34 @@ pub struct Etat {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() -> tauri::Result<()> {
     tauri::Builder::default()
+        .plugin(tauri_plugin_opener::init())
         .setup(|app| {
             let dossier = app.path().app_data_dir()?;
             std::fs::create_dir_all(&dossier)?;
             let base = Base::ouvrir(&dossier.join("ristreo.sqlite3"))
                 .map_err(|e| Box::new(e) as Box<dyn std::error::Error>)?;
             tracing::info!("base ouverte dans {}", dossier.display());
-            // Une copie automatique par jour d'ouverture ; un échec n'empêche pas de travailler.
+            // Une copie automatique par jour d'ouverture, hors du fil de lancement et sur une
+            // seconde connexion (base en WAL) : la fenêtre n'attend pas, l'état n'est pas
+            // verrouillé. Un échec n'empêche pas de travailler.
             match sauvegarde::dossier(app.handle()) {
                 Ok(d) => {
-                    if let Err(e) =
-                        sauvegarde::sauvegarde_automatique(&base, &d, commandes::aujourdhui())
-                    {
-                        tracing::warn!("sauvegarde automatique impossible : {e}");
-                    }
+                    let chemin = dossier.join("ristreo.sqlite3");
+                    tauri::async_runtime::spawn_blocking(move || {
+                        let resultat =
+                            Base::ouvrir(&chemin)
+                                .map_err(|e| e.to_string())
+                                .and_then(|b| {
+                                    sauvegarde::sauvegarde_automatique(
+                                        &b,
+                                        &d,
+                                        commandes::aujourdhui(),
+                                    )
+                                });
+                        if let Err(e) = resultat {
+                            tracing::warn!("sauvegarde automatique impossible : {e}");
+                        }
+                    });
                 }
                 Err(e) => tracing::warn!("dossier des sauvegardes indisponible : {e}"),
             }
@@ -86,6 +102,18 @@ pub fn run() -> tauri::Result<()> {
             sauvegarde::sauvegarder,
             sauvegarde::restaurer,
             sauvegarde::exporter_tout,
+            envoi::themes,
+            envoi::accepter_devis,
+            envoi::config_smtp,
+            envoi::enregistrer_smtp,
+            envoi::tester_smtp,
+            envoi::oublier_smtp,
+            envoi::preparer_envoi,
+            envoi::envoyer,
+            envoi::relances,
+            envoi::exporter_clients,
+            envoi::analyser_import_clients,
+            envoi::importer_clients,
         ])
         .run(tauri::generate_context!())
 }

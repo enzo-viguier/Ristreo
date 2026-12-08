@@ -143,6 +143,7 @@ pub async fn lire_entreprise(etat: State<'_, Etat>) -> R<Option<Entreprise>> {
 
 #[tauri::command]
 pub async fn enregistrer_entreprise(etat: State<'_, Etat>, entreprise: Entreprise) -> R<()> {
+    entreprise.theme.verifier().map_err(texte)?;
     base(&etat)?
         .enregistrer_entreprise(&entreprise)
         .map_err(texte)
@@ -306,12 +307,22 @@ pub async fn controler_document(etat: State<'_, Etat>, document: Document) -> R<
 
 /// Aperçu en SVG, une chaîne par page : figé pour un document émis, préparé pour un brouillon.
 #[tauri::command]
-pub async fn apercu(etat: State<'_, Etat>, document: Document) -> R<Vec<String>> {
+pub async fn apercu(
+    etat: State<'_, Etat>,
+    document: Document,
+    theme: Option<ristreo_domaine::ReglagesTheme>,
+) -> R<Vec<String>> {
     let (source, logo) = {
         let base = base(&etat)?;
         if document.est_brouillon() {
+            let mut entreprise = base.entreprise().map_err(texte)?.unwrap_or_default();
+            // Thème essayé : aperçu seulement ; un document émis garde le thème de son figé.
+            if let Some(t) = theme {
+                t.verifier().map_err(texte)?;
+                entreprise.theme = t;
+            }
             let source = SourceApercu::Brouillon(Box::new((
-                base.entreprise().map_err(texte)?.unwrap_or_default(),
+                entreprise,
                 document,
                 base.regles().map_err(texte)?,
             )));
@@ -503,6 +514,52 @@ mod tests {
         assert_eq!(ristreo_documents::extraire_xml(&pdf).unwrap(), xml);
         assert_eq!(ristreo_documents::generer_cii(&fige).unwrap(), xml);
         assert_eq!(base.verifier_journal().unwrap(), 1);
+    }
+
+    #[test]
+    fn document_emis_garde_son_theme() {
+        let mut base = Base::en_memoire().unwrap();
+        let mut e = entreprise();
+        e.theme.nom = "moderne".into();
+        base.enregistrer_entreprise(&e).unwrap();
+        let jour = NaiveDate::from_ymd_opt(2026, 12, 8).unwrap();
+        let mut doc = nouveau(&base, TypeDocument::Facture, jour).unwrap();
+        doc.client = Some(Client {
+            nom: "Café Lumière".into(),
+            adresses: vec![AdresseClient {
+                usage: UsageAdresse::Facturation,
+                adresse: e.adresse_siege.clone(),
+            }],
+            ..Client::default()
+        });
+        doc.lignes.push(Ligne {
+            designation: "Création graphique".into(),
+            quantite: dec!(1),
+            unite: "forfait".into(),
+            prix_unitaire_ht: dec!(450),
+            ..Ligne::default()
+        });
+        let doc = base.enregistrer_brouillon(doc, "h").unwrap();
+        emettre_document(&mut base, doc.id, jour).unwrap();
+        let avant =
+            ristreo_documents::rendre_apercu(&base.document_fige(doc.id).unwrap(), None).unwrap();
+        let pdf = base.pdf(doc.id).unwrap();
+        // Le profil change de thème après l'émission : le document émis n'en est pas affecté.
+        e.theme.nom = "classique".into();
+        base.enregistrer_entreprise(&e).unwrap();
+        let fige = base.document_fige(doc.id).unwrap();
+        assert_eq!(fige.vendeur.theme.nom, "moderne");
+        assert_eq!(
+            ristreo_documents::rendre_apercu(&fige, None).unwrap(),
+            avant
+        );
+        assert_eq!(base.pdf(doc.id).unwrap(), pdf);
+        let mut autre = fige.clone();
+        autre.vendeur.theme.nom = "classique".into();
+        assert_ne!(
+            ristreo_documents::rendre_apercu(&autre, None).unwrap(),
+            avant
+        );
     }
 
     #[test]

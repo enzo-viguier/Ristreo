@@ -73,13 +73,13 @@ impl Melange {
                         )));
                     }
                 }
-                if let Err(erreur) = evaluer(f, &essai) {
-                    if !matches!(erreur.genre, crate::GenreErreur::DivisionParZero) {
-                        return Err(Error::Expression {
-                            ligne: i + 1,
-                            erreur,
-                        });
-                    }
+                if let Err(erreur) = evaluer(f, &essai)
+                    && !matches!(erreur.genre, crate::GenreErreur::DivisionParZero)
+                {
+                    return Err(Error::Expression {
+                        ligne: i + 1,
+                        erreur,
+                    });
                 }
             }
         }
