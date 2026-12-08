@@ -149,3 +149,36 @@ fn f41_messages_d_alerte_lus_dans_les_regles() {
     let majore = message(cumul("0", "41251"));
     assert!(majore.contains("dès l'opération"), "{majore}");
 }
+
+/// FACTURE §4.1 : l'année d'effet vient de `franchise.seuil_base.report_annees` (lot 0006) ;
+/// une nouvelle valeur datée s'applique le jour de son entrée en vigueur, pas la veille.
+#[test]
+fn f41_annee_d_effet_lue_dans_report_annees_veille_et_jour_du_changement() {
+    let mut r = regles();
+    r.ajouter(Regle {
+        cle: "franchise.seuil_base.report_annees".into(),
+        valide_du: date(2026, 7, 1),
+        valide_au: None,
+        valeur: "2".into(),
+        source: Source::Utilisateur,
+    })
+    .unwrap();
+    let message = |jour| {
+        suivi_franchise(cumul("0", "38000"), jour, &r)
+            .jauges
+            .into_iter()
+            .find(|j| j.nature == Nature::Service)
+            .unwrap()
+            .message
+    };
+    assert!(
+        message(date(2026, 6, 30)).contains("1er janvier 2027"),
+        "{}",
+        message(date(2026, 6, 30))
+    );
+    assert!(
+        message(date(2026, 7, 1)).contains("1er janvier 2028"),
+        "{}",
+        message(date(2026, 7, 1))
+    );
+}

@@ -303,3 +303,86 @@ fn d09_avenant_lie_au_devis_accepte_sans_lignes() {
             .is_err()
     );
 }
+
+/// FACTURE §7 : acompte en euros, arrondi au centime ligne par ligne ; le pourcentage déduit
+/// est arrondi à 4 décimales, d'où un écart d'au plus quelques centimes avec le montant saisi.
+#[test]
+fn f07_acompte_en_montant_arrondi_au_centime_sur_chaque_ligne() {
+    // 100 € sur 1 750 € TTC = 5,7143 % : 57,143 -> 57,14 (20 %) et 28,5715 -> 28,57 (10 %).
+    let acompte = facturer_acompte(
+        &sas(),
+        &devis_accepte(),
+        Part::Montant(d("100")),
+        &[],
+        &regles(),
+        jour(),
+        30,
+    )
+    .unwrap();
+    let mut montants: Vec<_> = acompte.lignes.iter().map(|l| l.prix_unitaire_ht).collect();
+    montants.sort();
+    assert_eq!(montants, vec![d("28.57"), d("57.14")]);
+    for m in &montants {
+        assert_eq!(m.round_dp(2), *m);
+    }
+    let ttc = calculer_totaux(&acompte.lignes, None, false).total_ttc;
+    assert!((ttc - d("100")).abs() <= d("0.05"), "{ttc}");
+}
+
+/// FACTURE §7 : un montant supérieur au devis (pourcentage > 100) ou nul est refusé.
+#[test]
+fn f07_acompte_en_montant_hors_du_devis_ou_nul_refuse() {
+    for m in ["1750.01", "0"] {
+        let r = facturer_acompte(
+            &sas(),
+            &devis_accepte(),
+            Part::Montant(d(m)),
+            &[],
+            &regles(),
+            jour(),
+            30,
+        );
+        assert!(r.is_err(), "{m}");
+    }
+}
+
+/// FACTURE §7 : un avoir partiel ne reprend pas forcément les déductions du solde, mais une
+/// ligne de déduction orpheline reste détectée ; une facture, elle, exige ses déductions.
+#[test]
+fn f07_verifier_deductions_sur_avoir_partiel() {
+    let devis = devis_accepte();
+    let regles = regles();
+    let a = facturer_acompte(
+        &sas(),
+        &devis,
+        Part::Pourcentage(d("30")),
+        &[],
+        &regles,
+        jour(),
+        30,
+    )
+    .unwrap();
+    let deja = vec![liee(a, 11, "F2026-000011", &[])];
+    let solde = emis(
+        facturer_solde(&devis, &deja, &regles, jour(), 30).unwrap(),
+        12,
+        "F2026-000012",
+        Statut::Validee,
+    );
+    let mut avoir = solde
+        .avoir(solde.reference(d("1")).unwrap(), jour())
+        .unwrap();
+    // Avoir partiel : seulement la première ligne du devis, sans ligne de déduction.
+    avoir.lignes.truncate(1);
+    assert!(verifier_deductions(&avoir).is_empty());
+    // La même suppression sur une facture de solde est une anomalie.
+    let mut facture = solde.clone();
+    facture.lignes.truncate(1);
+    assert!(!verifier_deductions(&facture).is_empty());
+    // Une ligne de déduction dont la facture n'est plus listée reste signalée sur l'avoir.
+    let mut orphelin = solde
+        .avoir(solde.reference(d("1")).unwrap(), jour())
+        .unwrap();
+    orphelin.factures_deduites.clear();
+    assert!(!verifier_deductions(&orphelin).is_empty());
+}

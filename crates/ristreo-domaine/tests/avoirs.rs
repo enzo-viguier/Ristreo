@@ -178,3 +178,38 @@ fn f07_statut_calcule_annulee_par_avoir_et_reste_du() {
     assert!(r.annulee_par_avoir());
     assert_eq!(r.reste_du(), d("0"));
 }
+
+/// FACTURE §7 : le contrôle compare les id quand ils existent ; un homonyme d'id différent
+/// n'est pas le client de la facture d'origine, un même id renommé l'est.
+#[test]
+fn f07_avoir_au_client_homonyme_d_id_different_refuse() {
+    let e = sas();
+    let mut client = pro_fr();
+    client.id = uuid::Uuid::from_u128(100);
+    let f = emis(
+        facture(date(2026, 12, 1), client.clone(), vec![service("300")]),
+        30,
+        "F2026-000030",
+        Statut::Validee,
+    );
+    let origine = fige_emis(&e, &f);
+    let avoir = f
+        .avoir(
+            f.reference(origine.totaux.total_ttc).unwrap(),
+            date(2026, 12, 8),
+        )
+        .unwrap();
+    assert!(controler_avoir(&avoir, &origine, d("0")).is_empty());
+
+    let mut homonyme = avoir.clone();
+    homonyme.client.as_mut().unwrap().id = uuid::Uuid::from_u128(101);
+    let anomalies = controler_avoir(&homonyme, &origine, d("0"));
+    assert!(
+        anomalies.iter().any(|a| a.message.contains("client")),
+        "{anomalies:?}"
+    );
+
+    let mut renomme = avoir;
+    renomme.client.as_mut().unwrap().nom = "Café Lumière SAS".into();
+    assert!(controler_avoir(&renomme, &origine, d("0")).is_empty());
+}

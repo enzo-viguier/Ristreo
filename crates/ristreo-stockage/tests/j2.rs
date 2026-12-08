@@ -606,3 +606,99 @@ fn lots_de_regles_0003_a_0006_jamais_modifies() {
         );
     }
 }
+
+/// FACTURE §7 : un acompte annulé par un avoir n'est plus déduit du solde (en base) ; le solde
+/// porte alors sur la totalité du devis.
+#[test]
+fn f07_solde_apres_un_acompte_annule_par_avoir_en_base() {
+    let mut base = base(&sas());
+    let jour = date(2026, 12, 8);
+    let regles = base.regles().unwrap();
+    let devis = devis_accepte(&mut base, jour);
+    let acompte = facturer_acompte(
+        &sas(),
+        &devis,
+        Part::Pourcentage(dec!(30)),
+        &[],
+        &regles,
+        jour,
+        30,
+    )
+    .unwrap();
+    let (acompte_id, n) = emettre(&mut base, acompte);
+    n.unwrap();
+    let (_, n) = emettre_avoir(&mut base, acompte_id, jour);
+    assert_eq!(n.unwrap(), "A2026-000001");
+    let liees = base.factures_liees(devis.id).unwrap();
+    assert_eq!(liees[0].total_ht(), Decimal::ZERO);
+    let solde = facturer_solde(&devis, &liees, &regles, jour, 30).unwrap();
+    let (solde_id, n) = emettre(&mut base, solde);
+    assert_eq!(n.unwrap(), "F2026-000002");
+    let fige = base.document_fige(solde_id).unwrap();
+    assert_eq!(fige.totaux.total_ht, dec!(1500.00));
+}
+
+/// DEVIS §9 : un avenant est émis dans la série D (numéro suivant) ; le devis accepté d'origine
+/// reste identique (numéro, statut, document figé).
+#[test]
+fn d09_avenant_emis_dans_la_serie_d_sans_modifier_le_devis_d_origine() {
+    let mut base = base(&sas());
+    let jour = date(2026, 12, 8);
+    let devis = devis_accepte(&mut base, jour);
+    let avant = base.document_fige(devis.id).unwrap();
+    let statut_avant = base.document(devis.id).unwrap().statut;
+    let reference = devis.reference(avant.totaux.total_ttc).unwrap();
+    let mut avenant = devis.avenant(reference, jour).unwrap();
+    avenant.date_validite = Some(date(2027, 1, 31));
+    avenant
+        .lignes
+        .push(ligne(dec!(200), dec!(20), Nature::Service));
+    let (avenant_id, n) = emettre(&mut base, avenant);
+    assert_eq!(n.unwrap(), "D2026-000002");
+    let emis = base.document(avenant_id).unwrap();
+    assert_eq!(emis.type_document, TypeDocument::Devis);
+    assert_eq!(emis.avenant_de.as_ref().unwrap().numero, "D2026-000001");
+    let apres = base.document_fige(devis.id).unwrap();
+    assert_eq!(
+        serde_json::to_string(&avant).unwrap(),
+        serde_json::to_string(&apres).unwrap()
+    );
+    let origine = base.document(devis.id).unwrap();
+    assert_eq!(origine.numero.as_deref(), Some("D2026-000001"));
+    assert_eq!(origine.statut, statut_avant);
+    assert_eq!(origine.lignes.len(), 2);
+}
+
+/// FACTURE §10, §11 : l'export ne supprime rien (ni en base, ni dans le dossier), et se relance
+/// le même jour sur le même dossier avec le même contenu.
+#[test]
+fn f11_export_relance_le_meme_jour_ne_supprime_rien() {
+    let (chemin, base, ids) = base_fichier();
+    let parent = temporaire("d");
+    let jour = date(2026, 12, 8);
+    let premier = base.exporter(&parent, jour).unwrap();
+    let etranger = premier.dossier.join("pieces").join("note-utilisateur.txt");
+    std::fs::write(&etranger, b"a conserver").unwrap();
+    let lire = |dossier: &std::path::Path| {
+        let mut noms: Vec<_> = std::fs::read_dir(dossier.join("pieces"))
+            .unwrap()
+            .map(|e| e.unwrap().file_name().into_string().unwrap())
+            .collect();
+        noms.sort();
+        (noms, std::fs::read(dossier.join("journal.json")).unwrap())
+    };
+    let (noms_avant, journal_avant) = lire(&premier.dossier);
+    let second = base.exporter(&parent, jour).unwrap();
+    assert_eq!(second.dossier, premier.dossier);
+    assert_eq!(second.documents, premier.documents);
+    let (noms_apres, journal_apres) = lire(&second.dossier);
+    assert_eq!(noms_avant, noms_apres);
+    assert_eq!(journal_avant, journal_apres);
+    assert_eq!(std::fs::read(&etranger).unwrap(), b"a conserver");
+    for id in ids {
+        assert!(base.document(id).unwrap().numero.is_some());
+    }
+    assert_eq!(base.verifier_journal().unwrap(), 3);
+    std::fs::remove_dir_all(parent).ok();
+    std::fs::remove_file(chemin).ok();
+}
