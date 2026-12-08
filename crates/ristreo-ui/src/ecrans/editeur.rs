@@ -1,10 +1,13 @@
 //! Éditeur de devis et de factures : saisie au clavier, aperçu SVG, contrôles, actions, statuts.
 
 use leptos::prelude::*;
+use std::collections::BTreeMap;
+
 use ristreo_domaine::{
     Acompte, Adresse, Anomalie, Client, Document, Melange, MotifTva, QualificationAcompte, Remise,
     Statut, TypeDocument, Unite, calculer_totaux, format::euros, libelle_taux, sans_tva,
 };
+use rust_decimal::Decimal;
 use uuid::Uuid;
 use wasm_bindgen::JsCast;
 
@@ -435,6 +438,8 @@ pub fn Editeur(source: Source) -> impl IntoView {
     let dialogue_nom_melange = RwSignal::new(false);
     let dialogue_facturer = RwSignal::new(false);
     let dialogue_avoir = RwSignal::new(false);
+    let dialogue_variables = RwSignal::new(None::<Melange>);
+    let dialogue_acceptation = RwSignal::new(false);
     let sous_apercu = RwSignal::new(false);
     let _ = sous_apercu;
     let exporter = Callback::new(move |()| {
@@ -550,6 +555,14 @@ pub fn Editeur(source: Source) -> impl IntoView {
             }
         });
     };
+    // Un devis à options s'accepte avec le choix du client ; sans option, directement.
+    let accepter = move || {
+        if grille.lignes().iter().any(|l| l.optionnelle) {
+            dialogue_acceptation.set(true);
+        } else {
+            statut(Statut::Accepte);
+        }
+    };
     let supprimer = move |_| {
         let id = doc.with_untracked(|d| d.id);
         leptos::task::spawn_local(async move {
@@ -564,15 +577,16 @@ pub fn Editeur(source: Source) -> impl IntoView {
             c.aller(Route::Documents);
         });
     };
-    let appliquer = move |m: Melange| {
+    let appliquer_avec = move |m: Melange, valeurs: Option<BTreeMap<String, Decimal>>| {
         dialogue_melange.set(false);
+        dialogue_variables.set(None);
         leptos::task::spawn_local(async move {
             let avant = grille.rangees.with_untracked(|v| v.len());
             let d = construire(doc, grille, locaux);
             let avant_n = d.lignes.len();
             match appeler::<Document>(
                 "appliquer_melange",
-                serde_json::json!({"document": d, "melangeId": m.id}),
+                serde_json::json!({"document": d, "melangeId": m.id, "valeurs": valeurs}),
             )
             .await
             {
@@ -592,6 +606,15 @@ pub fn Editeur(source: Source) -> impl IntoView {
                 }
             }
         });
+    };
+    // Un Mélange à variables demande d'abord leurs valeurs.
+    let appliquer = move |m: Melange| {
+        if m.variables.is_empty() {
+            appliquer_avec(m, None);
+        } else {
+            dialogue_melange.set(false);
+            dialogue_variables.set(Some(m));
+        }
     };
     let nom_melange = RwSignal::new(String::new());
     let creer_melange = move |_| {
@@ -644,7 +667,7 @@ pub fn Editeur(source: Source) -> impl IntoView {
             }
             Commande::EnregistrerMelange => dialogue_nom_melange.set(true),
             Commande::SupprimerBrouillon => dialogue_suppression.set(true),
-            Commande::Accepter => statut(Statut::Accepte),
+            Commande::Accepter => accepter(),
             Commande::Refuser => statut(Statut::Refuse),
             Commande::Payee => statut(Statut::Payee),
             Commande::BasculerApercu => onglet_apercu.update(|b| *b = !*b),
@@ -710,7 +733,7 @@ pub fn Editeur(source: Source) -> impl IntoView {
                             derive=Callback::new(move |s: &'static str| derive(s))
                             facturer=Callback::new(move |()| dialogue_facturer.set(true))
                             avoir=Callback::new(move |()| dialogue_avoir.set(true))
-                            statut=Callback::new(move |s: Statut| statut(s))
+                            statut=Callback::new(move |s: Statut| if s == Statut::Accepte { accepter() } else { statut(s) })
                             melange=Callback::new(move |()| dialogue_melange.set(true))
                             enreg_melange=Callback::new(move |()| dialogue_nom_melange.set(true))
                             supprimer=Callback::new(move |()| dialogue_suppression.set(true)) />
@@ -724,6 +747,7 @@ pub fn Editeur(source: Source) -> impl IntoView {
                             format!(" · se rapporte à {} du {}", r.numero, date_fr(r.date))))}
                     </p>
                 })}
+                <OptionsRetenues doc grille />
                 <div class="onglets-etroits">
                     <button class="btn" aria-pressed=move || (!onglet_apercu.get()).to_string() on:click=move |_| onglet_apercu.set(false)>"Formulaire"</button>
                     <button class="btn" aria-pressed=move || onglet_apercu.get().to_string() on:click=move |_| onglet_apercu.set(true)>"Aperçu"</button>
@@ -783,7 +807,7 @@ pub fn Editeur(source: Source) -> impl IntoView {
                             })}
                         </div>
                         <GrilleVue grille lecture_seule=Signal::derive(move || !brouillon.get()) franchise=Signal::derive(move || franchise.get())
-                            taux=Signal::derive(move || c.taux_tva()) unites=unites modif=notifier prefixe="ed" />
+                            taux=Signal::derive(move || c.taux_tva()) unites=unites modif=notifier prefixe="ed" options=est_devis.get_untracked() />
                         <Sous locaux doc grille franchise=Signal::derive(move || franchise.get()) />
                         <section class="repliable">
                             <h2>
@@ -901,6 +925,15 @@ pub fn Editeur(source: Source) -> impl IntoView {
                     <button class="btn principal confirmer" on:click=creer_melange>"Enregistrer"</button>
                 </div>
             </Modal>
+        })}
+        {move || dialogue_variables.get().map(|m| view! {
+            <DialogueVariables melange=m appliquer=Callback::new(move |(m, v): (Melange, BTreeMap<String, Decimal>)| appliquer_avec(m, Some(v)))
+                fermer=Callback::new(move |()| dialogue_variables.set(None)) />
+        })}
+        {move || dialogue_acceptation.get().then(|| view! {
+            <DialogueAcceptation doc grille
+                fermer=Callback::new(move |()| dialogue_acceptation.set(false))
+                fait=Callback::new(move |id: Uuid| { dialogue_acceptation.set(false); recharger(id); }) />
         })}
         {move || dialogue_melange.get().then(|| view! { <ChoixMelange choisir=Callback::new(appliquer) fermer=Callback::new(move |()| dialogue_melange.set(false)) /> })}
     }
@@ -1156,6 +1189,17 @@ fn Sous(
         let sans = doc.with(|d| sans_tva(&e, d));
         calculer_totaux(&lignes, remise.as_ref(), sans)
     });
+    // Sous-total des lignes optionnelles, calculé par le domaine et affiché à part.
+    let options = Memo::new(move |_| {
+        let lignes: Vec<_> = grille
+            .lignes_suivies()
+            .into_iter()
+            .filter(|l| l.optionnelle)
+            .collect();
+        let e = c.entreprise.get().unwrap_or_default();
+        let sans = doc.with(|d| sans_tva(&e, d));
+        (!lignes.is_empty()).then(|| calculer_totaux(&lignes, None, sans))
+    });
     let particulier =
         Memo::new(move |_| doc.with(|d| d.client.as_ref().is_some_and(|c| !c.est_professionnel())));
     let lecture = move || ro.is_some_and(|r| r.0.get());
@@ -1180,6 +1224,9 @@ fn Sous(
                     <div><dt>{format!("TVA {}", libelle_taux(x.taux_tva))}</dt><dd class="num">{euros(x.tva)}</dd></div>
                 }).collect_view())}
                 <div class:ttc-fort=move || particulier.get()><dt>"Total TTC"</dt><dd class="num">{move || euros(totaux.with(|t| t.total_ttc))}</dd></div>
+                {move || options.with(|o| o.as_ref().map(|o| view! {
+                    <div class="options-hors-total"><dt>"Options (hors total, HT)"</dt><dd class="num">{euros(o.total_ht)}</dd></div>
+                }))}
             </dl>
         </div>
     }
@@ -1368,5 +1415,175 @@ fn ChoixMelange(choisir: Callback<Melange>, fermer: Callback<()>) -> impl IntoVi
             </ul>
             <div class="dialogue-actions"><button class="btn" on:click=move |_| fermer.run(())>"Fermer"</button></div>
         </Modal>
+    }
+}
+
+/// Valeurs des variables d'un Mélange avant son application ; les formules sont évaluées par le domaine.
+#[component]
+fn DialogueVariables(
+    melange: Melange,
+    appliquer: Callback<(Melange, BTreeMap<String, Decimal>)>,
+    fermer: Callback<()>,
+) -> impl IntoView {
+    let champs: Vec<(String, String, Option<String>, RwSignal<String>)> = melange
+        .variables
+        .iter()
+        .map(|v| {
+            (
+                v.nom.clone(),
+                v.libelle.clone(),
+                v.unite.clone(),
+                RwSignal::new(saisie_opt(v.defaut)),
+            )
+        })
+        .collect();
+    let erreur = RwSignal::new(None::<String>);
+    let champs2 = champs.clone();
+    let m2 = melange.clone();
+    let confirmer = move |_| {
+        let mut valeurs = BTreeMap::new();
+        for (nom, libelle, _, v) in &champs2 {
+            match decimal(&v.get_untracked()) {
+                Some(d) => {
+                    valeurs.insert(nom.clone(), d);
+                }
+                None => {
+                    erreur.set(Some(format!(
+                        "Saisissez un nombre pour « {libelle} » (ex. 12,5)."
+                    )));
+                    focus_id(format!("var-{nom}"));
+                    return;
+                }
+            }
+        }
+        appliquer.run((m2.clone(), valeurs));
+    };
+    view! {
+        <Modal titre=format!("Appliquer « {} »", melange.nom) on_fermer=fermer>
+            <p>"Renseignez les valeurs : les quantités des lignes à formule sont calculées avec."</p>
+            {champs.into_iter().enumerate().map(|(i, (nom, libelle, unite, v))| {
+                let id = format!("var-{nom}");
+                view! {
+                    <div class="champ">
+                        <label for=id.clone()>{libelle}{unite.map(|u| format!(" ({u})"))}</label>
+                        <input id=id class="num" inputmode="decimal" data-autofocus=(i == 0).then_some("")
+                            prop:value=move || v.get()
+                            on:input=move |e| { v.set(valeur_evt(&e)); erreur.set(None); } />
+                    </div>
+                }
+            }).collect_view()}
+            {move || erreur.get().map(|m| view! { <p class="erreur-champ" role="alert">{m}</p> })}
+            <div class="dialogue-actions">
+                <button class="btn" on:click=move |_| fermer.run(())>"Annuler"</button>
+                <button class="btn principal confirmer" on:click=confirmer>"Appliquer"</button>
+            </div>
+        </Modal>
+    }
+}
+
+/// Acceptation d'un devis qui a des options : le client retient celles qu'il veut.
+#[component]
+fn DialogueAcceptation(
+    doc: RwSignal<Document>,
+    grille: Grille,
+    fermer: Callback<()>,
+    fait: Callback<Uuid>,
+) -> impl IntoView {
+    let lignes = grille.lignes();
+    let options: Vec<(usize, String, Decimal, RwSignal<bool>)> = lignes
+        .iter()
+        .enumerate()
+        .filter(|(_, l)| l.optionnelle)
+        .map(|(i, l)| {
+            (
+                i,
+                l.designation.clone(),
+                l.montant_ht(),
+                RwSignal::new(false),
+            )
+        })
+        .collect();
+    let choix = options.clone();
+    let erreur = RwSignal::new(None::<String>);
+    let occupe = RwSignal::new(false);
+    let confirmer = move |_| {
+        let id = doc.with_untracked(|d| d.id);
+        let retenues: Vec<usize> = choix
+            .iter()
+            .filter(|(_, _, _, c)| c.get_untracked())
+            .map(|(i, ..)| *i)
+            .collect();
+        occupe.set(true);
+        leptos::task::spawn_local(async move {
+            match appeler::<()>(
+                "accepter_devis",
+                serde_json::json!({"id": id, "options": retenues}),
+            )
+            .await
+            {
+                Ok(()) => fait.run(id),
+                Err(m) => {
+                    let _ = erreur.try_set(Some(m));
+                    let _ = occupe.try_set(false);
+                }
+            }
+        });
+    };
+    let total = {
+        let o = options.clone();
+        move || {
+            o.iter()
+                .filter(|(_, _, _, c)| c.get())
+                .map(|(_, _, m, _)| *m)
+                .sum::<Decimal>()
+        }
+    };
+    view! {
+        <Modal titre="Accepter le devis" on_fermer=fermer>
+            <fieldset class="choix-options">
+                <legend>"Options retenues par le client"</legend>
+                {options.into_iter().map(|(i, des, montant, coche)| view! {
+                    <label class="inline">
+                        <input type="checkbox" data-autofocus=(i == options_premiere(&lignes)).then_some("")
+                            prop:checked=move || coche.get()
+                            on:change=move |e| coche.set(e.target().and_then(|t| t.dyn_into::<web_sys::HtmlInputElement>().ok()).is_some_and(|x| x.checked())) />
+                        <span>{des}" · "{euros(montant)}" HT"</span>
+                    </label>
+                }).collect_view()}
+            </fieldset>
+            <p class="doux" aria-live="polite">{move || format!("Options retenues : {} HT, facturées en plus du total.", euros(total()))}</p>
+            <p class="doux">"Le choix est figé à l'acceptation. Pour le modifier, créez un avenant."</p>
+            {move || erreur.get().map(|m| view! { <p class="erreur-champ" role="alert">{m}</p> })}
+            <div class="dialogue-actions">
+                <button class="btn" on:click=move |_| fermer.run(())>"Annuler"</button>
+                <button class="btn principal confirmer" disabled=move || occupe.get() on:click=confirmer>"Accepter le devis"</button>
+            </div>
+        </Modal>
+    }
+}
+
+fn options_premiere(lignes: &[ristreo_domaine::Ligne]) -> usize {
+    lignes.iter().position(|l| l.optionnelle).unwrap_or(0)
+}
+
+/// Devis accepté : options retenues par le client.
+#[component]
+fn OptionsRetenues(doc: RwSignal<Document>, grille: Grille) -> impl IntoView {
+    view! {
+        {move || {
+            let lignes = grille.lignes_suivies();
+            let (statut, retenues) = doc.with(|d| (d.statut, d.options_retenues.clone()));
+            let a_options = lignes.iter().any(|l| l.optionnelle);
+            (statut == Statut::Accepte && a_options).then(|| {
+                let noms: Vec<String> = lignes.iter().enumerate()
+                    .filter(|(i, l)| l.optionnelle && retenues.contains(i))
+                    .map(|(_, l)| l.designation.clone()).collect();
+                view! {
+                    <p class="bandeau-info" role="note">
+                        {if noms.is_empty() { "Aucune option retenue.".to_string() } else { format!("Options retenues : {}.", noms.join(", ")) }}
+                    </p>
+                }
+            })
+        }}
     }
 }

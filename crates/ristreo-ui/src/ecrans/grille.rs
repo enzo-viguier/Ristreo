@@ -2,7 +2,7 @@
 //! autocomplétion depuis la Carte.
 
 use leptos::prelude::*;
-use ristreo_domaine::{Article, GenreLigne, Ligne, Unite, format::euros};
+use ristreo_domaine::{Article, GenreLigne, Ligne, Unite, Variable, evaluer, format::euros};
 use rust_decimal::Decimal;
 use wasm_bindgen::JsCast;
 
@@ -157,6 +157,12 @@ pub fn GrilleVue(
     #[prop(into)] unites: Signal<Vec<Unite>>,
     modif: Callback<()>,
     prefixe: &'static str,
+    /// Colonne « Option » (devis seulement).
+    #[prop(optional)]
+    options: bool,
+    /// Mélanges à variables : colonne « Formule » et vérification sous le champ.
+    #[prop(optional)]
+    variables: Option<Signal<Vec<Variable>>>,
 ) -> impl IntoView {
     let c = ctx();
     let requete = RwSignal::new((0u64, String::new()));
@@ -511,14 +517,16 @@ pub fn GrilleVue(
                 <th scope="col" class="num">"PU HT"</th>
                 {move || (!franchise.get()).then(|| view! { <th scope="col" class="num">"TVA %"</th> })}
                 <th scope="col" class="num">"Rem. %"</th>
+                {variables.map(|_| view! { <th scope="col">"Formule de quantité"</th> })}
                 <th scope="col" class="num">"Total HT"</th>
+                {options.then(|| view! { <th scope="col">"Option"</th> })}
             </tr></thead>
             <tbody>
                 <For each=move || grille.rangees.get() key=|r| r.cle let:r>
                     {move || {
                         let genre = r.base.get_untracked().genre;
                         let designation = view! {
-                            <td class="cel-des" colspan=(genre != GenreLigne::Article).then_some("7")>
+                            <td class="cel-des" colspan=(genre != GenreLigne::Article).then_some("9")>
                                 <input id=id_cellule(prefixe, r.cle, "des")
                                     class=if genre == GenreLigne::Section { "section" } else { "" }
                                     role=(genre == GenreLigne::Article).then_some("combobox")
@@ -579,7 +587,20 @@ pub fn GrilleVue(
                                     {cellule(r, "pu", "Prix unitaire HT", r.pu, "num", None)}
                                     {move || (!franchise.get()).then(|| cellule(r, "tva", "TVA", r.tva, "num", Some(format!("{prefixe}-taux"))))}
                                     {cellule(r, "rem", "Remise en pourcentage", r.rem, "num", None)}
+                                    {variables.map(|v| view! { <CelluleFormule r prefixe variables=v modif lecture_seule /> })}
                                     <td class="num total-ligne">{move || euros(r.ligne(true).montant_ht())}</td>
+                                    {options.then(|| view! {
+                                        <td class="cel-option">
+                                            <input type="checkbox" disabled=move || lecture_seule.get()
+                                                aria-label=move || format!("Ligne {}, option (hors du total)", grille.rangees.with(|v| v.iter().position(|x| x.cle == r.cle).unwrap_or(0)) + 1)
+                                                prop:checked=move || r.base.with(|l| l.optionnelle)
+                                                on:change=move |ev| {
+                                                    let coche = ev.target().and_then(|t| t.dyn_into::<web_sys::HtmlInputElement>().ok()).is_some_and(|i| i.checked());
+                                                    r.base.update(|l| l.optionnelle = coche);
+                                                    modif.run(());
+                                                } />
+                                        </td>
+                                    })}
                                 })}
                             </tr>
                         }
@@ -608,5 +629,63 @@ fn restaurer(grille: Grille, prefixe: &'static str, modif: Callback<()>) {
         grille.annuler.set(None);
         focus_id(id_cellule(prefixe, r.cle, "des"));
         modif.run(());
+    }
+}
+
+/// Formule de quantité d'une ligne de Mélange ; l'erreur s'affiche dessous, à sa position.
+#[component]
+fn CelluleFormule(
+    r: Rangee,
+    prefixe: &'static str,
+    variables: Signal<Vec<Variable>>,
+    modif: Callback<()>,
+    lecture_seule: Signal<bool>,
+) -> impl IntoView {
+    let formule = move || r.base.with(|l| l.formule.clone().unwrap_or_default());
+    // Valeurs d'essai : défaut de la variable, sinon 1 (la syntaxe et les noms sont vérifiés).
+    let erreur = move || {
+        let f = formule();
+        if f.trim().is_empty() {
+            return None;
+        }
+        let essai = variables
+            .get()
+            .into_iter()
+            .map(|v| {
+                (
+                    v.nom,
+                    v.defaut.filter(|d| !d.is_zero()).unwrap_or(Decimal::ONE),
+                )
+            })
+            .collect();
+        evaluer(&f, &essai)
+            .err()
+            .map(|e| (e.position, e.to_string(), f))
+    };
+    let id = id_cellule(prefixe, r.cle, "formule");
+    let id_err = format!("{id}-err");
+    view! {
+        <td class="cel-formule">
+            <input id=id.clone() readonly=move || lecture_seule.get() placeholder="ex. surface * 1,1"
+                aria-label="Formule de quantité" aria-describedby=id_err.clone()
+                aria-invalid=move || erreur().is_some().then_some("true")
+                prop:value=formule
+                on:input=move |ev| {
+                    let v = valeur_evt(&ev);
+                    r.base.update(|l| l.formule = (!v.trim().is_empty()).then_some(v));
+                    modif.run(());
+                } />
+            <div id=id_err class="erreur-champ petit-texte" role="status">
+                {move || erreur().map(|(pos, msg, f)| {
+                    let avant: String = f.chars().take(pos.saturating_sub(1)).collect();
+                    let sur: String = f.chars().nth(pos.saturating_sub(1)).map(String::from).unwrap_or_default();
+                    let apres: String = f.chars().skip(pos).collect();
+                    view! {
+                        <code class="formule-erreur">{avant}<mark>{if sur.is_empty() { "␣".to_string() } else { sur }}</mark>{apres}</code>
+                        " "{msg}
+                    }
+                })}
+            </div>
+        </td>
     }
 }

@@ -1,13 +1,25 @@
 //! Mélanges : modèles réutilisables de lignes et de conditions.
 
 use leptos::prelude::*;
-use ristreo_domaine::{Acompte, Melange, QualificationAcompte, Unite};
+use ristreo_domaine::{Acompte, Melange, QualificationAcompte, Unite, Variable};
 
 use crate::api::appeler;
 use crate::composants::{Bandeau, Champ, Modal, Squelette, TitreEcran, Vide};
 use crate::ecrans::grille::{Grille, GrilleVue};
 use crate::etat::{Modif, autosave, ctx};
-use crate::util::{dans, decimal, focus_id, saisie, valeur_evt, vide_en_none};
+use crate::util::{dans, decimal, focus_id, saisie, saisie_opt, valeur_evt, vide_en_none};
+
+/// Variable en cours de saisie : nom, libellé, unité, valeur par défaut.
+type VarEdit = [RwSignal<String>; 4];
+
+fn var_vers_edit(v: &Variable) -> VarEdit {
+    [
+        RwSignal::new(v.nom.clone()),
+        RwSignal::new(v.libelle.clone()),
+        RwSignal::new(v.unite.clone().unwrap_or_default()),
+        RwSignal::new(saisie_opt(v.defaut)),
+    ]
+}
 
 #[component]
 pub fn Melanges() -> impl IntoView {
@@ -22,6 +34,8 @@ pub fn Melanges() -> impl IntoView {
     let qual = RwSignal::new(String::new());
     let validite = RwSignal::new(String::new());
     let erreur_nom = RwSignal::new(None::<String>);
+    let variables = RwSignal::new(Vec::<VarEdit>::new());
+    let erreur_enreg = RwSignal::new(None::<String>);
     let unites = RwSignal::new(Vec::<Unite>::new());
     let a_supprimer = RwSignal::new(false);
     let modif = RwSignal::new(0u64);
@@ -67,6 +81,8 @@ pub fn Melanges() -> impl IntoView {
         );
         validite.set(m.validite_jours.map(|j| j.to_string()).unwrap_or_default());
         grille.charger(m.lignes.clone());
+        variables.set(m.variables.iter().map(var_vers_edit).collect());
+        erreur_enreg.set(None);
         erreur_nom.set(None);
         courant.set(m);
         ouvert.set(true);
@@ -97,7 +113,26 @@ pub fn Melanges() -> impl IntoView {
             }),
             _ => None,
         };
-        let r: Melange = appeler("enregistrer_melange", serde_json::json!({"melange": m})).await?;
+        m.variables = variables
+            .get_untracked()
+            .iter()
+            .map(|[n, l, u, d]| Variable {
+                nom: n.get_untracked().trim().to_string(),
+                libelle: l.get_untracked().trim().to_string(),
+                unite: vide_en_none(u.get_untracked()),
+                defaut: decimal(&d.get_untracked()),
+            })
+            .collect();
+        let r: Melange =
+            match appeler("enregistrer_melange", serde_json::json!({"melange": m})).await {
+                Ok(r) => r,
+                Err(e) => {
+                    // Message du domaine (avec le numéro de ligne) affiché dans l'écran, pas seulement en infobulle.
+                    let _ = erreur_enreg.try_set(Some(e.clone()));
+                    return Err(e);
+                }
+            };
+        let _ = erreur_enreg.try_set(None);
         let _ = courant.try_update(|x| x.id = r.id);
         let _ = version.try_update(|v| *v += 1);
         Ok(())
@@ -154,9 +189,16 @@ pub fn Melanges() -> impl IntoView {
                         <Champ label="Nom du Mélange" etat=courant id="melange-nom" requis=true
                             lire=|m: &Melange| m.nom.clone() ecrire=|m: &mut Melange, v: String| m.nom = v
                             erreur=Signal::derive(move || erreur_nom.get()) />
+                        <h3>"Variables"</h3>
+                        <p class="doux">"Une variable est une valeur demandée à l'application du Mélange (ex. surface). Les formules de quantité s'en servent : « surface * 1,1 »."</p>
+                        <VariablesEdit variables notifier />
                         <h3>"Lignes"</h3>
+                        {move || erreur_enreg.get().map(|m| view! { <p class="bandeau-erreur" role="alert">{m}</p> })}
                         <GrilleVue grille lecture_seule=false franchise=Signal::derive(move || c.en_franchise())
-                            taux=Signal::derive(move || c.taux_tva()) unites=unites modif=notifier prefixe="mel" />
+                            taux=Signal::derive(move || c.taux_tva()) unites=unites modif=notifier prefixe="mel"
+                            variables=Signal::derive(move || variables.get().iter().map(|[n, l, u, d]| Variable {
+                                nom: n.get().trim().to_string(), libelle: l.get(), unite: vide_en_none(u.get()), defaut: decimal(&d.get()),
+                            }).collect::<Vec<_>>()) />
                         <Champ label="Conditions" etat=courant multiligne=true
                             lire=|m: &Melange| m.conditions.clone().unwrap_or_default()
                             ecrire=|m: &mut Melange, v: String| m.conditions = vide_en_none(v) />
@@ -196,5 +238,40 @@ pub fn Melanges() -> impl IntoView {
                 </div>
             </Modal>
         })}
+    }
+}
+
+#[component]
+fn VariablesEdit(variables: RwSignal<Vec<VarEdit>>, notifier: Callback<()>) -> impl IntoView {
+    let ajouter = move |_| {
+        variables.update(|v| v.push(var_vers_edit(&Variable::default())));
+        let n = variables.with_untracked(|v| v.len()) - 1;
+        focus_id(format!("var-mel-{n}-nom"));
+        notifier.run(());
+    };
+    view! {
+        <ul class="variables-liste" aria-label="Variables du Mélange">
+            {move || variables.get().into_iter().enumerate().map(|(i, champs)| {
+                let [nom, libelle, unite, defaut] = champs;
+                let champ = move |etiq: &'static str, col: &'static str, s: RwSignal<String>, aide: &'static str| view! {
+                    <div class="champ">
+                        <label for=format!("var-mel-{i}-{col}")>{etiq}</label>
+                        <input id=format!("var-mel-{i}-{col}") placeholder=aide prop:value=move || s.get()
+                            on:input=move |e| { s.set(valeur_evt(&e)); notifier.run(()); } />
+                    </div>
+                };
+                view! {
+                    <li class="rangee variable-ligne">
+                        {champ("Nom (dans les formules)", "nom", nom, "surface")}
+                        {champ("Libellé demandé", "lib", libelle, "Surface à peindre")}
+                        {champ("Unité", "uni", unite, "m²")}
+                        {champ("Valeur par défaut", "def", defaut, "")}
+                        <div class="champ"><button class="btn danger petit" aria-label=format!("Supprimer la variable {}", i + 1)
+                            on:click=move |_| { variables.update(|v| { v.remove(i); }); notifier.run(()); }>"Supprimer"</button></div>
+                    </li>
+                }
+            }).collect_view()}
+        </ul>
+        <p><button class="btn" on:click=ajouter>"Ajouter une variable"</button></p>
     }
 }
