@@ -12,6 +12,7 @@ fn calculer_totaux_demo() -> Totaux {
         prix_unitaire_ht: rust_decimal::Decimal::new(prix_centimes, 2),
         taux_tva: Some(taux.into()),
         nature,
+        ..Ligne::default()
     };
     calculer_totaux(&[
         ligne("Formation barista", 4, 8500, 20, Nature::Service),

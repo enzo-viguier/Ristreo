@@ -257,6 +257,7 @@ mod tests {
                 prix_unitaire_ht: dec!(33.333),
                 taux_tva: taux,
                 nature: Nature::Service,
+                ..Ligne::default()
             }],
             exoneration,
             mentions: vec![],

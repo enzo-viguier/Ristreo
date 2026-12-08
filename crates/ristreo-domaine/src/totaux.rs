@@ -1,33 +1,17 @@
 //! Calcul des totaux d'une facture (FACTURE §16).
 
-use rust_decimal::{Decimal, RoundingStrategy};
+use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
 
-/// Nature de l'opération d'une ligne (F-48).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum Nature {
-    Bien,
-    Service,
-}
+use crate::Ligne;
+use crate::ligne::arrondir;
 
-/// Ligne d'un document. `taux_tva` en pourcentage (20 pour 20 %) ; `None` : pas de TVA
-/// (franchise, exonération, autoliquidation).
+/// Remise globale (F-44, D-46), ventilée au prorata des bases de TVA.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct Ligne {
-    pub designation: String,
-    pub quantite: Decimal,
-    pub unite: String,
-    pub prix_unitaire_ht: Decimal,
-    pub taux_tva: Option<Decimal>,
-    pub nature: Nature,
-}
-
-impl Ligne {
-    /// Montant HT de la ligne, arrondi à 2 décimales (EN 16931 : montants à 2 décimales).
-    pub fn montant_ht(&self) -> Decimal {
-        arrondir(self.quantite * self.prix_unitaire_ht)
-    }
+#[serde(rename_all = "snake_case")]
+pub enum Remise {
+    Pourcentage(Decimal),
+    Montant(Decimal),
 }
 
 /// Base HT et TVA pour un taux (F-46).
@@ -79,11 +63,6 @@ pub fn calculer_totaux(lignes: &[Ligne]) -> Totaux {
     }
 }
 
-/// Arrondi commercial à 2 décimales (demi éloigné de zéro).
-fn arrondir(montant: Decimal) -> Decimal {
-    montant.round_dp_with_strategy(2, RoundingStrategy::MidpointAwayFromZero)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -96,7 +75,7 @@ mod tests {
             unite: "h".into(),
             prix_unitaire_ht: prix,
             taux_tva: taux,
-            nature: Nature::Service,
+            ..Ligne::default()
         }
     }
 

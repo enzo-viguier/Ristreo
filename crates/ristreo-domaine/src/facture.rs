@@ -3,16 +3,7 @@
 use chrono::NaiveDate;
 use serde::{Deserialize, Serialize};
 
-use crate::{Ligne, Totaux, calculer_totaux};
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct Adresse {
-    pub ligne: String,
-    pub code_postal: String,
-    pub ville: String,
-    /// Code pays ISO 3166-1 alpha-2.
-    pub pays: String,
-}
+use crate::{Adresse, Ligne, Mention, Totaux, calculer_totaux};
 
 /// Vendeur ou client (F-10, F-12, F-16, F-30 à F-32).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -24,14 +15,6 @@ pub struct Partie {
     /// Adresse de facturation électronique (BT-34 / BT-49), issue de l'annuaire ; commence par le SIREN.
     pub adresse_electronique: Option<String>,
     pub adresse: Adresse,
-}
-
-/// Mention imprimée et reprise en note du XML (BT-22).
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct Mention {
-    /// Code de sujet UNTDID 4451 (BT-21), par ex. « PMT » pour l'indemnité de recouvrement.
-    pub code: Option<String>,
-    pub texte: String,
 }
 
 /// Motif d'absence de TVA appliqué aux lignes sans taux (FACTURE §5).

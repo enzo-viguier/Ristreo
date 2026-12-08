@@ -1,7 +1,28 @@
 //! Règles métier pures de Ristréo : aucune I/O, aucune horloge système.
 
+mod article;
+mod client;
+mod document;
+mod entreprise;
+mod error;
 mod facture;
+mod ligne;
+mod melange;
+mod mentions;
+mod regle;
 mod totaux;
 
-pub use facture::{Adresse, Exoneration, Facture, Mention, Partie};
-pub use totaux::{Ligne, Nature, TotalTaux, Totaux, calculer_totaux};
+pub use article::{Article, Unite};
+pub use client::{AdresseClient, Client, TypeClient, UsageAdresse};
+pub use document::{Acompte, Document, MotifTva, QualificationAcompte, Statut, TypeDocument};
+pub use entreprise::{
+    Adresse, Assurance, ChampPersonnalise, Entreprise, FormeJuridique, Mediateur, PeriodeRegime,
+    RegimeTva, Taille,
+};
+pub use error::Error;
+pub use facture::{Exoneration, Facture, Partie};
+pub use ligne::{CategorieTravaux, GenreLigne, Ligne, Nature};
+pub use melange::Melange;
+pub use mentions::Mention;
+pub use regle::{Regle, Source};
+pub use totaux::{Remise, TotalTaux, Totaux, calculer_totaux};

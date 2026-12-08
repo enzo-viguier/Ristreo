@@ -4,7 +4,7 @@
 //! des règles datées (`regle(valide_du, valide_au, valeur)`).
 
 use chrono::NaiveDate;
-use ristreo_domaine::{Adresse, Exoneration, Facture, Ligne, Mention, Nature, Partie};
+use ristreo_domaine::{Adresse, Exoneration, Facture, Ligne, Mention, Nature, Partie, Source};
 use rust_decimal::Decimal;
 
 fn d(texte: &str) -> Decimal {
@@ -75,13 +75,16 @@ fn ligne(
         prix_unitaire_ht: d(prix),
         taux_tva: taux.map(d),
         nature,
+        ..Ligne::default()
     }
 }
 
 fn mention(code: Option<&str>, texte: &str) -> Mention {
     Mention {
+        id: String::new(),
         code: code.map(Into::into),
         texte: texte.into(),
+        source: Source::V,
     }
 }
 
