@@ -179,6 +179,11 @@ pub fn controler(entreprise: &Entreprise, document: &Document, regles: &Regles) 
         }
     }
     a.si(
+        document.type_document.est_facturation() && document.lignes.iter().any(|l| l.optionnelle),
+        "FACTURE §7",
+        "Une facture ne contient pas d'option : retirez la case « Option » des lignes, ou facturez depuis le devis accepté.",
+    );
+    a.si(
         document.type_document == TypeDocument::Avoir && document.facture_origine.is_none(),
         "FACTURE §17",
         "Un avoir doit référencer la facture d'origine : créez-le depuis la facture à corriger.",

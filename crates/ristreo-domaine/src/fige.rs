@@ -5,6 +5,7 @@ use chrono::NaiveDate;
 use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
 
+use crate::Ligne;
 use crate::mentions::{denomination_vendeur, sans_tva};
 use crate::{
     Client, Document, Entreprise, Error, Mention, Regles, Totaux, TypeClient, TypeDocument,
@@ -46,6 +47,9 @@ pub struct DocumentFige {
     /// Empreinte SHA-256 du logo imprimé à l'émission (aperçu fidèle d'un document émis).
     #[serde(default)]
     pub logo_sha256: Option<String>,
+    /// Devis : sous-total des lignes optionnelles, hors du total (J3, présentation `[C]`).
+    #[serde(default)]
+    pub totaux_options: Option<Totaux>,
 }
 
 impl DocumentFige {
@@ -129,10 +133,26 @@ pub fn preparer(
         },
         formulaire_retractation: formulaire,
         logo_sha256: None,
+        totaux_options: totaux_options(entreprise, &document),
         vendeur: entreprise.clone(),
         client,
         document,
     })
+}
+
+/// Sous-total des options d'un devis, sans remise globale ; `None` sans option.
+fn totaux_options(entreprise: &Entreprise, document: &Document) -> Option<Totaux> {
+    let options: Vec<Ligne> = document
+        .lignes
+        .iter()
+        .filter(|l| l.optionnelle)
+        .map(|l| Ligne {
+            optionnelle: false,
+            ..l.clone()
+        })
+        .collect();
+    (document.type_document == TypeDocument::Devis && !options.is_empty())
+        .then(|| calculer_totaux(&options, None, sans_tva(entreprise, document)))
 }
 
 /// Montant TTC d'une ligne pour l'affichage (devis à un particulier), arrondi à 2 décimales.

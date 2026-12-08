@@ -26,4 +26,13 @@ pub enum Error {
     Facturation(String),
     #[error("le document n'a pas de client : choisissez-en un avant de continuer")]
     ClientManquant,
+    #[error("ligne {ligne} : {erreur}")]
+    Expression {
+        ligne: usize,
+        erreur: crate::expression::ErreurExpression,
+    },
+    #[error("{0}")]
+    Melange(String),
+    #[error("{0}")]
+    Options(String),
 }

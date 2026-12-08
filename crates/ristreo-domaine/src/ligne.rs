@@ -60,6 +60,12 @@ pub struct Ligne {
     /// Ligne de déduction : numéro de la facture déduite (situation, solde, FACTURE §7).
     #[serde(default)]
     pub reference: Option<String>,
+    /// Option d'un devis : hors du total, facturée seulement si le client la retient (J3).
+    #[serde(default)]
+    pub optionnelle: bool,
+    /// Formule de quantité d'une ligne de Mélange (ex. `surface * 1,1`) ; jamais dans un document.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub formule: Option<String>,
 }
 
 impl Ligne {
@@ -95,6 +101,8 @@ impl Ligne {
             categorie_travaux: article.categorie_travaux,
             garantie_conformite: article.garantie_conformite,
             reference: None,
+            optionnelle: false,
+            formule: None,
         }
     }
 }

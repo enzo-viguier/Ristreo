@@ -79,7 +79,7 @@ fn ajouter(bases: &mut Vec<BaseTaux>, taux: Option<Decimal>, nature: Nature, mon
 pub fn bases(lignes: &[Ligne], remise: Option<&Remise>) -> Vec<BaseTaux> {
     let mut bases = Vec::new();
     let mut remisables = Vec::new();
-    for l in lignes.iter().filter(|l| l.est_article()) {
+    for l in lignes.iter().filter(|l| l.est_article() && !l.optionnelle) {
         ajouter(&mut bases, l.taux_tva, l.nature, l.montant_ht());
         let r = if l.reference.is_some() {
             Decimal::ZERO
@@ -181,7 +181,12 @@ fn deduire(
 }
 
 fn total_ht(doc: &Document) -> Decimal {
-    calculer_totaux(&doc.lignes, doc.remise_globale.as_ref(), false).total_ht
+    calculer_totaux(
+        &doc.lignes_facturables(),
+        doc.remise_globale.as_ref(),
+        false,
+    )
+    .total_ht
 }
 
 /// Le cumul facturé ne dépasse jamais le devis.
@@ -229,7 +234,7 @@ pub fn facturer_acompte(
         Part::Pourcentage(p) => p,
         Part::Montant(m) => {
             let ttc = calculer_totaux(
-                &devis.lignes,
+                &devis.lignes_facturables(),
                 devis.remise_globale.as_ref(),
                 sans_tva(entreprise, devis),
             )
@@ -254,7 +259,7 @@ pub fn facturer_acompte(
         ],
     )?;
     let mut doc = brouillon(devis, NatureFacture::Acompte, jour, delai);
-    for b in bases(&devis.lignes, devis.remise_globale.as_ref()) {
+    for b in bases(&devis.lignes_facturables(), devis.remise_globale.as_ref()) {
         let montant = arrondir(b.base_ht * pourcentage / Decimal::ONE_HUNDRED);
         if !montant.is_zero() {
             doc.lignes
@@ -289,7 +294,7 @@ pub fn facturer_situation(
         ],
     )?;
     let mut doc = brouillon(devis, NatureFacture::Situation, jour, delai);
-    for b in bases(&devis.lignes, devis.remise_globale.as_ref()) {
+    for b in bases(&devis.lignes_facturables(), devis.remise_globale.as_ref()) {
         let montant = arrondir(b.base_ht * avancement_cumule / Decimal::ONE_HUNDRED);
         if !montant.is_zero() {
             doc.lignes
@@ -315,7 +320,7 @@ pub fn facturer_solde(
 ) -> Result<Document, Error> {
     verifier_devis(devis)?;
     let mut doc = brouillon(devis, NatureFacture::Solde, jour, delai);
-    doc.lignes = devis.lignes.clone();
+    doc.lignes = devis.lignes_facturables();
     // La remise ne porte que sur les lignes du devis, jamais sur les déductions (`calculer_totaux`).
     doc.remise_globale = devis.remise_globale.clone();
     deduire(&mut doc, deja, regles, jour)?;

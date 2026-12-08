@@ -148,6 +148,9 @@ impl LigneBrute {
             categorie_travaux: self.categorie.as_deref().map(depuis_code).transpose()?,
             garantie_conformite: self.garantie,
             reference: self.reference,
+            // Colonne `ligne.optionnelle` : migration 0008 (tâche stockage du J3).
+            optionnelle: false,
+            formule: None,
         })
     }
 }

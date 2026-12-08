@@ -224,6 +224,7 @@ pub async fn enregistrer_melange(etat: State<'_, Etat>, melange: Melange) -> R<M
     if melange.nom.trim().is_empty() {
         return Err("Le Mélange doit avoir un nom.".into());
     }
+    melange.verifier().map_err(texte)?;
     base(&etat)?.enregistrer_melange(melange).map_err(texte)
 }
 
@@ -238,11 +239,14 @@ pub async fn appliquer_melange(
     etat: State<'_, Etat>,
     document: Document,
     melange_id: Uuid,
+    valeurs: Option<std::collections::BTreeMap<String, rust_decimal::Decimal>>,
 ) -> R<Document> {
     let mut base = base(&etat)?;
     let melange = base.melange(melange_id).map_err(texte)?;
     let mut document = document;
-    melange.appliquer(&mut document);
+    melange
+        .appliquer(&mut document, &valeurs.unwrap_or_default())
+        .map_err(texte)?;
     base.enregistrer_brouillon(document, &horodatage())
         .map_err(texte)
 }

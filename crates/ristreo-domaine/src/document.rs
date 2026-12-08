@@ -226,6 +226,10 @@ pub struct Document {
     /// Avenant : devis accepté qu'il modifie (DEVIS §9).
     #[serde(default)]
     pub avenant_de: Option<Reference>,
+    /// Devis accepté : positions des lignes optionnelles retenues par le client (DEVIS §9).
+    /// Jamais dans l'en-tête figé : le stockage le remplit depuis sa propre colonne.
+    #[serde(default)]
+    pub options_retenues: Vec<usize>,
 }
 
 impl Document {
@@ -306,12 +310,45 @@ impl Document {
         copie.statut = Statut::Brouillon;
         copie.version_de = None;
         copie.avenant_de = None;
+        copie.options_retenues.clear();
         if let Some(validite) = self.date_validite {
             let duree = validite.signed_duration_since(self.date_emission);
             copie.date_validite = aujourdhui.checked_add_signed(duree);
         }
         copie.date_emission = aujourdhui;
         copie
+    }
+
+    /// Contrôle des options retenues : chaque position désigne une ligne optionnelle, sans doublon.
+    pub fn verifier_options(&self, positions: &[usize]) -> Result<(), Error> {
+        for (i, p) in positions.iter().enumerate() {
+            if !self.lignes.get(*p).is_some_and(|l| l.optionnelle) {
+                return Err(Error::Options(format!(
+                    "la ligne {} n'est pas une option de ce devis",
+                    p + 1
+                )));
+            }
+            if positions[..i].contains(p) {
+                return Err(Error::Options(format!(
+                    "l'option {} est citée deux fois",
+                    p + 1
+                )));
+            }
+        }
+        Ok(())
+    }
+
+    /// Lignes à facturer : lignes ordinaires et options retenues, devenues ordinaires.
+    pub fn lignes_facturables(&self) -> Vec<Ligne> {
+        self.lignes
+            .iter()
+            .enumerate()
+            .filter(|(i, l)| !l.optionnelle || self.options_retenues.contains(i))
+            .map(|(_, l)| Ligne {
+                optionnelle: false,
+                ..l.clone()
+            })
+            .collect()
     }
 
     /// Nouvelle version d'un devis envoyé ou accepté, liée à l'original (DEVIS §9).
@@ -336,7 +373,7 @@ impl Document {
         Ok(Document {
             client: self.client.clone(),
             adresse_livraison: self.adresse_livraison.clone(),
-            lignes: self.lignes.clone(),
+            lignes: self.lignes_facturables(),
             remise_globale: self.remise_globale.clone(),
             motif_tva: self.motif_tva,
             conditions: self.conditions.clone(),

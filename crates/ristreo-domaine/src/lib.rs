@@ -6,6 +6,7 @@ mod controles;
 mod document;
 mod entreprise;
 mod error;
+mod expression;
 mod facturation;
 mod fige;
 pub mod format;
@@ -29,6 +30,7 @@ pub use entreprise::{
     RegimeTva, Taille,
 };
 pub use error::Error;
+pub use expression::{ErreurExpression, GenreErreur, evaluer, variables_citees};
 pub use facturation::{
     BaseTaux, FactureLiee, Part, bases, controler_facture_de_devis, facturer_acompte,
     facturer_situation, facturer_solde, verifier_deductions,
@@ -38,7 +40,7 @@ pub use franchise::{
     CumulAnnuel, EtatSeuil, Jauge, SuiviFranchise, controler_franchise, suivi_franchise,
 };
 pub use ligne::{CategorieTravaux, GenreLigne, Ligne, Nature};
-pub use melange::Melange;
+pub use melange::{Melange, Variable};
 pub use mentions::{Mention, denomination_vendeur, mentions, sans_tva};
 pub use regle::{
     LOT_0003, LOT_0004, LOT_0005, LOT_0006, LOT_INITIAL, Regle, Regles, Source, lire_lot,

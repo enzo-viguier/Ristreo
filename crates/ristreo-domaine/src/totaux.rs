@@ -42,7 +42,7 @@ pub struct Totaux {
 pub fn calculer_totaux(lignes: &[Ligne], remise: Option<&Remise>, sans_tva: bool) -> Totaux {
     // Bases remisables : hors lignes de déduction (une remise ne porte jamais sur un acompte déduit).
     let mut par_taux: Vec<(TotalTaux, Decimal)> = Vec::new();
-    for ligne in lignes.iter().filter(|l| l.est_article()) {
+    for ligne in lignes.iter().filter(|l| l.est_article() && !l.optionnelle) {
         let taux = if sans_tva { None } else { ligne.taux_tva };
         let montant = ligne.montant_ht();
         let remisable = if ligne.reference.is_some() {
