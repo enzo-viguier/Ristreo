@@ -4,7 +4,7 @@
 - Ristréo : application de bureau (Windows, macOS, Linux) de devis et factures pour entreprises et micro-entreprises françaises.
 - Rust : Tauri 2 + Leptos (WebAssembly), SQLite (`rusqlite`), Typst pour le PDF, Factur-X (PDF/A-3 + XML CII, EN 16931).
 - Local d'abord : hors ligne, sans compte. Interface, documentation et messages en français.
-- État : J0 terminé (workspace, prototype Factur-X validé : `go avec post-traitement`, ADR 0001). Feuille de route : `README.md`.
+- État : J1 terminé (devis et factures PDF/A-3b, stockage SQLite, interface complète ; compte rendu `docs/jalons/J1-compte-rendu.md`). Prochain : J2 (`docs/jalons/J2.md`). Feuille de route : `README.md`.
 - Ristréo n'est pas une plateforme agréée (PA) : il s'y raccorde derrière une interface abstraite.
 
 Priorités, dans l'ordre, en cas de conflit :
@@ -27,8 +27,8 @@ Priorités, dans l'ordre, en cas de conflit :
 | Chemin | Responsabilité |
 |---|---|
 | `crates/ristreo-domaine` | Règles pures : modèle, calculs, mentions, contrôles bloquants, règles datées, Mélanges, trait `PlateformeAgreee`. Aucune I/O. |
-| `crates/ristreo-stockage` | SQLite : migrations, dépôts, numérotation transactionnelle, journal d'audit chaîné, sauvegarde/export. **À créer au J1.** |
-| `crates/ristreo-documents` | XML CII (`quick-xml`), rendu Typst → PDF/A-3b (`modeles/*.typ`), assemblage Factur-X (XMP par `lopdf`, ADR 0001), thèmes. Exemple `facturx_demo`. |
+| `crates/ristreo-stockage` | SQLite : migrations (`migrations/`, lots de règles du domaine), dépôts, numérotation transactionnelle (`Base::emettre`), journal d'audit chaîné, sauvegarde/export (J2). Exemple `base_demo`. |
+| `crates/ristreo-documents` | XML CII (`quick-xml`), rendu Typst → PDF/A-3b et aperçu SVG (`modeles/*.typ`), assemblage Factur-X (XMP par `lopdf`, ADR 0001), thèmes. Exemples `facturx_demo`, `demo_j1` (données communes dans `examples/commun/`). |
 | `crates/ristreo-ui` | Interface Leptos (binaire, cible `wasm32-unknown-unknown`), servie par Trunk (`Trunk.toml`, port 1430). |
 | `src-tauri` | Application Tauri (crate `ristreo`, bibliothèque `ristreo_lib`) : commandes, câblage, fichiers, réseau (API Recherche d'entreprises, e-mail, PA). |
 | `assets/polices` | Fraunces et DM Sans (TTF statiques, OFL), embarquées dans l'interface et les PDF. |
@@ -49,7 +49,7 @@ src-tauri          → domaine, stockage, documents
 - Implémentations de `PlateformeAgreee` : hors du domaine (dans `src-tauri` ou une crate dédiée, à signaler).
 
 ## Commandes
-Vérifiées au J0 (Linux) :
+Vérifiées au J1 (Linux) :
 ```sh
 cargo build --workspace
 cargo test --workspace
@@ -58,7 +58,11 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo tauri dev                                               # lance Trunk (port 1430, sondage sans inotify) puis l'application
 cargo tauri build --bundles deb                               # paquet .deb (autres formats : voir README)
 cargo run -p ristreo-documents --example facturx_demo         # écrit target/facturx/{a,b,c}.pdf
+cargo run -p ristreo-documents --example demo_j1              # écrit target/demo/*.pdf (PDF/A-3b sans XML)
+cargo run -p ristreo-stockage --example base_demo -- <base>   # base de démonstration (profil, client, Carte, Mélange)
 scripts/valider-facturx.sh                                    # veraPDF + Mustang sur target/facturx/*.pdf
+scripts/valider-facturx.sh --pdfa-seul                        # veraPDF seul sur target/demo/*.pdf
+cargo build -p ristreo-ui --target wasm32-unknown-unknown     # compilation de l'interface
 ```
 `trunk` doit être dans le `PATH` (`cargo install trunk --locked`) ; sinon `PATH=$PWD/outils/trunk/bin:$PATH` s'il a été installé dans `outils/`.
 Si une commande change, mettre à jour ce fichier et `README.md` dans le même commit.
@@ -68,7 +72,7 @@ Si une commande change, mettre à jour ce fichier et `README.md` dans le même c
 - **Numérotation** : numéro attribué uniquement à la validation, dans une transaction SQLite ; séquence continue, sans trou ni doublon ; séries distinctes au moins pour factures, avoirs et devis, chacune continue ; date d'émission jamais antérieure à la dernière de la série (FACTURE §8, F-02, D-02).
 - **Immuabilité** : une facture validée n'est jamais modifiée ni supprimée ; correction = avoir. Vendeur, client, lignes et mentions sont des copies figées à la validation. Devis envoyé ou accepté : nouvelle version ou avenant (DEVIS §9).
 - **Journal d'audit** : ajout seul, empreinte chaînée (`empreinte`, `empreinte_precedente`), aucune suppression (FACTURE §10).
-- **Règles datées** : toute mention, référence légale, taux ou seuil vit dans une table `regle(valide_du, valide_au, valeur)`, résolue par la date d'émission du document. Jamais en dur dans l'interface ni dans les modèles Typst.
+- **Règles datées** : toute mention, référence légale, taux ou seuil vit dans une table `regle(valide_du, valide_au, valeur)`, résolue par la date d'émission du document. Jamais en dur dans l'interface ni dans les modèles Typst. Livraison : lot TSV `crates/ristreo-domaine/regles/NNNN-*.tsv` (jamais modifié une fois commité) inséré par la migration de même numéro ; ajout utilisateur par l'écran Règles (ajout seul).
 - **Mentions** : déduites du profil entreprise, du client et du document par le domaine. Un thème ne peut jamais masquer une mention obligatoire.
 - **Mélanges** : appliquer un Mélange copie son contenu ; modifier le document ne modifie jamais le Mélange.
 - **Conservation** : 10 ans minimum ; aucune suppression de pièce à conservation légale.

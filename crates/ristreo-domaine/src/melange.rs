@@ -102,4 +102,17 @@ mod tests {
             Some(30)
         );
     }
+
+    #[test]
+    fn devis_enregistre_comme_melange_aller_retour() {
+        let date = NaiveDate::from_ymd_opt(2026, 12, 8).unwrap();
+        let mut devis = Document::nouveau(TypeDocument::Devis, date, 30);
+        melange().appliquer(&mut devis);
+        let copie = Melange::depuis_document(&devis, "Entretien bis".into());
+        assert_eq!(copie.lignes, devis.lignes);
+        assert_eq!(copie.conditions, devis.conditions);
+        assert_eq!(copie.acompte, devis.acompte);
+        assert_eq!(copie.validite_jours, Some(30));
+        assert!(copie.id.is_nil());
+    }
 }
