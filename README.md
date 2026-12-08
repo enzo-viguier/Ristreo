@@ -8,7 +8,7 @@
 
 Ristréo est une application de bureau (Windows, macOS, Linux) pour établir des devis et des factures conformes au droit français. Elle s'adresse aux entreprises et micro-entreprises. Elle fonctionne hors ligne, sans compte, et garde les données sur votre ordinateur.
 
-> **État du projet : J3 livré (confort).** 8 thèmes de document qui ne peuvent masquer aucune mention, Mélanges à variables, options de devis, import et export CSV des clients, envoi par e-mail et relances avec pénalités indicatives ([compte rendu J3](docs/jalons/J3-compte-rendu.md), [J2](docs/jalons/J2-compte-rendu.md), [J1](docs/jalons/J1-compte-rendu.md)). Prochain : J4 (plateforme agréée). Les règles ne sont pas validées par un professionnel : voir l'avertissement juridique.
+> **État du projet : J4 livré (plateforme agréée), dernier jalon de la feuille de route.** Interface abstraite vers une plateforme agréée, avec une plateforme **simulée** seulement (aucune plateforme réelle raccordée) : dépôt des factures B2B, statuts du cycle de vie, encaissements, e-reporting, annuaire, factures fournisseurs reçues ([compte rendu J4](docs/jalons/J4-compte-rendu.md), [J3](docs/jalons/J3-compte-rendu.md), [J2](docs/jalons/J2-compte-rendu.md), [J1](docs/jalons/J1-compte-rendu.md)). Les règles ne sont pas validées par un professionnel : voir l'avertissement juridique.
 
 ## Priorités
 
@@ -96,7 +96,10 @@ Un Mélange regroupe des lignes, sections, textes, conditions, acompte et durée
 |---|---|---|
 | Local d'abord : tout fonctionne hors ligne, sans compte | J1 | fait |
 | Sauvegarde, restauration, export complet | J2 | fait (sauvegarde automatique quotidienne, restauration contrôlée, export en dossier) |
-| Raccordement à une plateforme agréée (PA), derrière une interface abstraite | J4 | prévu |
+| Raccordement à une plateforme agréée (PA), derrière une interface abstraite | J4 | en cours (interface, file d'envoi et plateforme simulée faites et testées ; plateforme réelle à raccorder) |
+| Statuts du cycle de vie et encaissements par taux de TVA | J4 | fait (avec la plateforme simulée ; liste des statuts `[C]`) |
+| E-reporting des transactions et des paiements | J4 | fait (calcul et transmission simulée ; format DGFiP à fournir) |
+| Annuaire et réception des factures fournisseurs | J4 | fait (avec la plateforme simulée) |
 
 ### Hors périmètre de la v1
 
