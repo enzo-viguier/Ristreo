@@ -15,6 +15,7 @@ mod ligne;
 mod melange;
 mod mentions;
 mod regle;
+mod relance;
 mod resume;
 mod totaux;
 
@@ -43,8 +44,12 @@ pub use ligne::{CategorieTravaux, GenreLigne, Ligne, Nature};
 pub use melange::{Melange, Variable};
 pub use mentions::{Mention, denomination_vendeur, mentions, sans_tva};
 pub use regle::{
-    LOT_0003, LOT_0004, LOT_0005, LOT_0006, LOT_INITIAL, Regle, Regles, Source, lire_lot,
+    LOT_0003, LOT_0004, LOT_0005, LOT_0006, LOT_0007, LOT_INITIAL, Regle, Regles, Source, lire_lot,
     verifier as verifier_regle,
+};
+pub use relance::{
+    ConfigSmtp, Courriel, Penalites, PeriodePenalite, Securite, courriel_document,
+    courriel_relance, est_echue, penalites,
 };
 pub use resume::{FiltreDocuments, ResumeDocument, Serie};
 pub use totaux::{Remise, TotalTaux, Totaux, calculer_totaux};

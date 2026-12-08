@@ -41,6 +41,9 @@ pub const LOT_0005: &str = include_str!("../regles/0005-conservation.tsv");
 /// Messages d'alerte de la franchise et report de la TVA après le seuil de base : migration 0006.
 pub const LOT_0006: &str = include_str!("../regles/0006-franchise.tsv");
 
+/// Modèles d'e-mail et de relance, libellé des options, rappel e-invoicing : migration 0007.
+pub const LOT_0007: &str = include_str!("../regles/0007-j3.tsv");
+
 /// Variables admises par gabarit ; toute autre clé n'en admet aucune.
 const VARIABLES: &[(&str, &[&str])] = &[
     ("mention.F-12.siret", &["numero"]),
@@ -78,6 +81,39 @@ const VARIABLES: &[(&str, &[&str])] = &[
         &["nature", "seuil", "annee"],
     ),
     ("alerte.franchise.majore_depasse", &["nature", "seuil"]),
+    ("modele.email.devis.objet", &["numero", "vendeur"]),
+    (
+        "modele.email.devis.corps",
+        &["numero", "montant", "validite", "vendeur"],
+    ),
+    (
+        "modele.email.facture.objet",
+        &["titre", "numero", "vendeur"],
+    ),
+    (
+        "modele.email.facture.corps",
+        &[
+            "titre_minuscule",
+            "numero",
+            "montant",
+            "echeance",
+            "vendeur",
+        ],
+    ),
+    ("modele.relance.objet", &["numero", "echeance"]),
+    (
+        "modele.relance.corps",
+        &[
+            "numero",
+            "date",
+            "echeance",
+            "montant",
+            "penalites",
+            "vendeur",
+        ],
+    ),
+    ("modele.relance.penalites", &["montant", "jour"]),
+    ("modele.relance.indemnite", &["montant"]),
     ("libelle.acompte", &["pourcentage", "devis"]),
     ("libelle.situation", &["pourcentage", "devis"]),
     ("mention.avenant", &["numero", "date"]),
@@ -102,6 +138,7 @@ impl Regles {
         lignes.extend(lire_lot(LOT_0004)?);
         lignes.extend(lire_lot(LOT_0005)?);
         lignes.extend(lire_lot(LOT_0006)?);
+        lignes.extend(lire_lot(LOT_0007)?);
         Ok(Regles::new(lignes))
     }
 
@@ -297,7 +334,7 @@ mod tests {
         let regles = Regles::initiales().unwrap();
         assert_eq!(lire_lot(LOT_INITIAL).unwrap().len(), 79);
         assert_eq!(lire_lot(LOT_0004).unwrap().len(), 7);
-        assert_eq!(regles.lignes().len(), 92);
+        assert_eq!(regles.lignes().len(), 102);
     }
 
     #[test]

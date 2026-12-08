@@ -1,0 +1,12 @@
+# Lot 0007 (migration 0007) : modèles d'e-mail et de relance, options de devis, rappel e-invoicing. Ne jamais modifier ce fichier : ajouter un nouveau lot.
+# Modèles et libellé : rédaction proposée par Ristréo, à faire valider ([C]). FACTURE §9.2 : un PDF simple par e-mail ne suffit plus en B2B à l'échéance ([V]).
+modele.email.devis.objet	2000-01-01		C	Devis n° {numero} — {vendeur}
+modele.email.devis.corps	2000-01-01		C	Bonjour,\n\nVeuillez trouver ci-joint notre devis n° {numero} d'un montant de {montant} TTC, valable jusqu'au {validite}.\n\nNous restons à votre disposition pour toute question.\n\nBien cordialement,\n{vendeur}
+modele.email.facture.objet	2000-01-01		C	{titre} n° {numero} — {vendeur}
+modele.email.facture.corps	2000-01-01		C	Bonjour,\n\nVeuillez trouver ci-joint notre {titre_minuscule} n° {numero} d'un montant de {montant} TTC{echeance}.\n\nBien cordialement,\n{vendeur}
+modele.relance.objet	2000-01-01		C	Relance : facture n° {numero} échue le {echeance}
+modele.relance.corps	2000-01-01		C	Bonjour,\n\nSauf erreur de notre part, la facture n° {numero} du {date}, échue le {echeance}, reste impayée pour un montant de {montant} TTC.\n\nNous vous remercions de bien vouloir procéder à son règlement dans les meilleurs délais.{penalites}\n\nBien cordialement,\n{vendeur}
+modele.relance.penalites	2000-01-01		C	\n\nÀ titre indicatif, les pénalités de retard s'élèvent à {montant} au {jour}.
+modele.relance.indemnite	2000-01-01		C	 L'indemnité forfaitaire pour frais de recouvrement de {montant} est également due.
+libelle.options	2000-01-01		C	Options (non comprises dans le total)
+alerte.email.facturation_electronique	2000-01-01		V	À l'échéance de la facturation électronique, un PDF envoyé par e-mail ne suffit plus pour une facture entre entreprises : elle devra être transmise par une plateforme agréée.

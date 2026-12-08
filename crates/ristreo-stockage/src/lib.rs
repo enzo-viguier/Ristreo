@@ -14,8 +14,8 @@ use serde::de::DeserializeOwned;
 use uuid::Uuid;
 
 use ristreo_domaine::{
-    Article, Client, Entreprise, LOT_0003, LOT_0004, LOT_0005, LOT_0006, LOT_INITIAL, Melange,
-    Regle, Regles, Source, Unite, lire_lot, verifier_regle,
+    Article, Client, Entreprise, LOT_0003, LOT_0004, LOT_0005, LOT_0006, LOT_0007, LOT_INITIAL,
+    Melange, Regle, Regles, Source, Unite, lire_lot, verifier_regle,
 };
 
 pub use documents::{Emission, Production};
@@ -88,7 +88,7 @@ const UNITES: [(&str, &str); 8] = [
     ("kg", "KGM"),
 ];
 
-pub(crate) const MIGRATIONS: i64 = 6;
+pub(crate) const MIGRATIONS: i64 = 7;
 
 pub struct Base {
     conn: Connection,
@@ -163,6 +163,12 @@ impl Base {
             // 0006 : messages d'alerte de la franchise, sortis du code (ajout seul).
             for regle in lire_lot(LOT_0006)? {
                 inserer_regle(&tx, &regle, "0006-franchise")?;
+            }
+        }
+        if version < 7 {
+            // 0007 : modèles d'e-mail et de relance, libellé des options, rappel e-invoicing.
+            for regle in lire_lot(LOT_0007)? {
+                inserer_regle(&tx, &regle, "0007-j3")?;
             }
         }
         tx.pragma_update(None, "user_version", MIGRATIONS)?;

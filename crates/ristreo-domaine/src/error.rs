@@ -35,4 +35,6 @@ pub enum Error {
     Melange(String),
     #[error("{0}")]
     Options(String),
+    #[error("{0}")]
+    Configuration(String),
 }
