@@ -282,7 +282,7 @@ pub fn mentions(
         None => m.ajouter("F-51", Some("AAB"), "mention.F-51", &[])?,
     }
     if client.est_professionnel() {
-        let taux = format::nombre(regles.decimal("taux.penalites_bce_plus_10", date)?);
+        let taux = format::montant(regles.decimal("taux.penalites_bce_plus_10", date)?);
         m.ajouter("F-52", Some("PMD"), "mention.F-52", &[("taux", &taux)])?;
         let montant = format::nombre(regles.decimal("montant.indemnite_recouvrement", date)?);
         m.ajouter(

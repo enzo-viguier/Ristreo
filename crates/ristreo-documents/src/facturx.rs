@@ -4,7 +4,7 @@
 //! d'extension XMP Factur-X : on l'ajoute après coup avec `lopdf` (ADR 0001).
 
 use lopdf::Document;
-use ristreo_domaine::Facture;
+use ristreo_domaine::DocumentFige;
 
 use crate::{Error, generer_cii, rendre_pdf};
 
@@ -15,9 +15,9 @@ const SCHEMA_FX: &str = r#"<rdf:li rdf:parseType="Resource"><pdfaSchema:schema>F
 const VALEURS_FX: &str = r#"<rdf:Description rdf:about="" xmlns:fx="urn:factur-x:pdfa:CrossIndustryDocument:invoice:1p0#"><fx:DocumentType>INVOICE</fx:DocumentType><fx:DocumentFileName>factur-x.xml</fx:DocumentFileName><fx:Version>1.0</fx:Version><fx:ConformanceLevel>EN 16931</fx:ConformanceLevel></rdf:Description>"#;
 
 /// Produit la facture Factur-X (profil EN 16931) : PDF/A-3b avec `factur-x.xml` joint.
-pub fn generer_facturx(facture: &Facture) -> Result<Vec<u8>, Error> {
+pub fn generer_facturx(facture: &DocumentFige, logo: Option<&[u8]>) -> Result<Vec<u8>, Error> {
     let xml = generer_cii(facture)?;
-    let pdf = rendre_pdf(facture, &xml)?;
+    let pdf = rendre_pdf(facture, logo, Some(&xml))?;
     ajouter_xmp_facturx(&pdf)
 }
 

@@ -148,6 +148,9 @@ pub struct Entreprise {
     pub telephone: Option<String>,
     pub email: Option<String>,
     pub iban: Option<String>,
+    /// Adresse de facturation électronique (annuaire, BT-34) ; exigée en Factur-X (BR-FR-13, J2).
+    #[serde(default)]
+    pub adresse_electronique: Option<String>,
     pub assurance: Option<Assurance>,
     pub mediateur: Option<Mediateur>,
     /// Bâtiment, dépannage, réparation, entretien (DEVIS §5).

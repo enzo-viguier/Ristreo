@@ -6,7 +6,6 @@ mod controles;
 mod document;
 mod entreprise;
 mod error;
-mod facture;
 mod fige;
 pub mod format;
 mod ligne;
@@ -24,7 +23,6 @@ pub use entreprise::{
     RegimeTva, Taille,
 };
 pub use error::Error;
-pub use facture::{Facture, Partie};
 pub use fige::{DocumentFige, Exoneration, exoneration, libelle_taux, montant_ttc, preparer};
 pub use ligne::{CategorieTravaux, GenreLigne, Ligne, Nature};
 pub use melange::Melange;

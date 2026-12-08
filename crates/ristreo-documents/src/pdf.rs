@@ -1,12 +1,15 @@
-//! Rendu PDF/A-3 d'une facture avec Typst, XML Factur-X joint.
+//! Rendu des devis et factures avec Typst : PDF/A-3b et aperçu SVG.
+//! Le gabarit ne contient aucun texte légal : les mentions arrivent toutes faites du domaine.
 
 use std::sync::LazyLock;
 
 use chrono::Datelike;
-use ristreo_domaine::{Facture, Partie};
-use rust_decimal::Decimal;
-use serde_json::json;
-use typst::foundations::{Dict, IntoValue};
+use ristreo_domaine::{
+    CategorieTravaux, DocumentFige, GenreLigne, TypeClient, TypeDocument, format, libelle_taux,
+    montant_ttc,
+};
+use serde_json::{Value, json};
+use typst::foundations::{Bytes, Dict, IntoValue};
 use typst_as_lib::TypstEngine;
 use typst_layout::PagedDocument;
 use typst_pdf::{PdfOptions, PdfStandard, PdfStandards};
@@ -14,9 +17,6 @@ use typst_pdf::{PdfOptions, PdfStandard, PdfStandards};
 use crate::Error;
 
 const GABARIT_SOBRE: &str = include_str!("../modeles/sobre.typ");
-const LOGO: &[u8] = include_bytes!(
-    "../../../assets/ristreo-logos/1-horizontal/ristreo-horizontal-principal-transparent.svg"
-);
 const POLICES: [&[u8]; 8] = [
     include_bytes!("../../../assets/polices/dm-sans/DMSans-Regular.ttf"),
     include_bytes!("../../../assets/polices/dm-sans/DMSans-Medium.ttf"),
@@ -32,23 +32,50 @@ static MOTEUR: LazyLock<TypstEngine<typst_as_lib::TypstTemplateMainFile>> = Lazy
     TypstEngine::builder()
         .main_file(GABARIT_SOBRE)
         .fonts(POLICES)
-        .with_static_file_resolver([("logo.svg", LOGO)])
         .build()
 });
 
-/// Produit le PDF/A-3b de la facture, `xml` joint sous le nom `factur-x.xml` (relation `Alternative`).
-pub fn rendre_pdf(facture: &Facture, xml: &[u8]) -> Result<Vec<u8>, Error> {
-    let donnees = donnees(facture).to_string();
-    let xml = std::str::from_utf8(xml).map_err(|e| Error::Typst(e.to_string()))?;
+/// Logo accepté : PNG ou JPEG seulement (un SVG fourni par l'utilisateur pourrait contenir du script).
+pub fn verifier_logo(logo: &[u8]) -> Result<(), Error> {
+    let png = logo.starts_with(b"\x89PNG\r\n\x1a\n");
+    let jpeg = logo.starts_with(&[0xFF, 0xD8, 0xFF]);
+    if png || jpeg {
+        Ok(())
+    } else {
+        Err(Error::LogoInvalide)
+    }
+}
+
+fn compiler(
+    fige: &DocumentFige,
+    logo: Option<&[u8]>,
+    xml: Option<&[u8]>,
+) -> Result<PagedDocument, Error> {
     let mut entrees = Dict::new();
-    entrees.insert("donnees".into(), donnees.into_value());
-    entrees.insert("xml".into(), xml.into_value());
-    let document: PagedDocument = MOTEUR
+    entrees.insert("donnees".into(), donnees(fige).to_string().into_value());
+    if let Some(logo) = logo {
+        verifier_logo(logo)?;
+        entrees.insert("logo".into(), Bytes::new(logo.to_vec()).into_value());
+    }
+    if let Some(xml) = xml {
+        let xml = std::str::from_utf8(xml).map_err(|e| Error::Typst(e.to_string()))?;
+        entrees.insert("xml".into(), xml.into_value());
+    }
+    MOTEUR
         .compile_with_input(entrees)
         .output
-        .map_err(|e| Error::Typst(e.to_string()))?;
+        .map_err(|e| Error::Typst(e.to_string()))
+}
+
+/// PDF/A-3b du document ; `xml` : joint sous le nom `factur-x.xml` (relation `Alternative`).
+pub fn rendre_pdf(
+    fige: &DocumentFige,
+    logo: Option<&[u8]>,
+    xml: Option<&[u8]>,
+) -> Result<Vec<u8>, Error> {
+    let document = compiler(fige, logo, xml)?;
     let options = PdfOptions {
-        ident: typst::foundations::Smart::Custom(facture.numero.clone()),
+        ident: typst::foundations::Smart::Custom(fige.numero().unwrap_or("brouillon").to_string()),
         standards: PdfStandards::new(&[PdfStandard::A_3b])
             .map_err(|e| Error::Typst(e.message().to_string()))?,
         ..PdfOptions::default()
@@ -63,98 +90,122 @@ pub fn rendre_pdf(facture: &Facture, xml: &[u8]) -> Result<Vec<u8>, Error> {
     })
 }
 
+/// Aperçu : une image SVG par page (WebKitGTK n'affiche pas les PDF dans la fenêtre).
+pub fn rendre_apercu(fige: &DocumentFige, logo: Option<&[u8]>) -> Result<Vec<String>, Error> {
+    let document = compiler(fige, logo, None)?;
+    let options = typst_svg::SvgOptions::default();
+    Ok(document
+        .pages()
+        .iter()
+        .map(|page| typst_svg::svg(page, &options))
+        .collect())
+}
+
 /// Données affichées, déjà formatées à la française.
-fn donnees(f: &Facture) -> serde_json::Value {
-    let totaux = f.totaux();
-    let libelle_taux = |taux: Option<Decimal>| match (taux, &f.exoneration) {
-        (Some(t), _) => format!("{} %", nombre(t.normalize())),
-        (None, Some(e)) => e.categorie.clone(),
-        (None, None) => String::new(),
-    };
+fn donnees(f: &DocumentFige) -> Value {
+    let doc = &f.document;
+    let est_devis = doc.type_document == TypeDocument::Devis;
+    let avec_tva = f.exoneration.is_none();
+    let lignes: Vec<Value> = doc
+        .lignes
+        .iter()
+        .map(|l| match l.genre {
+            GenreLigne::Section => json!({ "genre": "section", "designation": l.designation }),
+            GenreLigne::Texte => json!({ "genre": "texte", "designation": l.designation }),
+            GenreLigne::Article => {
+                let taux = if avec_tva { l.taux_tva } else { None };
+                let montant = l.montant_ht();
+                json!({
+                    "genre": "article",
+                    "designation": l.designation,
+                    "description": l.description.clone().unwrap_or_default(),
+                    "categorie": match l.categorie_travaux {
+                        Some(CategorieTravaux::MainOeuvre) => "Main-d'œuvre",
+                        Some(CategorieTravaux::Fournitures) => "Fournitures",
+                        None => "",
+                    },
+                    "quantite": format::nombre(l.quantite),
+                    "unite": l.unite,
+                    "prix_unitaire_ht": format::euros(l.prix_unitaire_ht),
+                    "remise": l.remise_pct.map(|r| format!("−{}\u{a0}%", format::nombre(r))).unwrap_or_default(),
+                    "tva": libelle_taux(taux),
+                    "montant_ht": format::euros(montant),
+                    "prix_unitaire_ttc": format::euros(montant_ttc(l.prix_unitaire_ht, taux)),
+                    "montant_ttc": format::euros(montant_ttc(montant, taux)),
+                })
+            }
+        })
+        .collect();
+    let t = &f.totaux;
     json!({
-        "titre": "Facture",
-        "numero": f.numero,
+        "titre": f.titre,
+        "numero": f.numero(),
         "date": {
-            "annee": f.date_emission.year(),
-            "mois": f.date_emission.month(),
-            "jour": f.date_emission.day(),
+            "annee": doc.date_emission.year(),
+            "mois": doc.date_emission.month(),
+            "jour": doc.date_emission.day(),
         },
-        "date_emission": f.date_emission.format("%d/%m/%Y").to_string(),
-        "date_echeance": f.date_echeance.format("%d/%m/%Y").to_string(),
-        "vendeur": partie(&f.vendeur),
-        "client": partie(&f.client),
-        "lignes": f.lignes.iter().map(|l| json!({
-            "designation": l.designation,
-            "quantite": nombre(l.quantite.normalize()),
-            "unite": l.unite,
-            "prix_unitaire_ht": euros(l.prix_unitaire_ht),
-            "tva": libelle_taux(l.taux_tva),
-            "montant_ht": euros(l.montant_ht()),
+        "date_emission": format::date(doc.date_emission),
+        "date_echeance": f.date_echeance.map(format::date),
+        "date_validite": doc.date_validite.filter(|_| est_devis).map(format::date),
+        "vendeur": {
+            "nom": f.vendeur_nom,
+            "lignes": vendeur(f),
+        },
+        "client": {
+            "nom": f.client.nom,
+            "lignes": client(f),
+        },
+        "avec_tva": avec_tva,
+        "prix_ttc": f.prix_ttc,
+        "lignes": lignes,
+        "par_taux": t.par_taux.iter().filter(|_| avec_tva).map(|p| json!({
+            "libelle": libelle_taux(p.taux_tva),
+            "base_ht": format::euros(p.base_ht),
+            "tva": format::euros(p.tva),
         })).collect::<Vec<_>>(),
-        "par_taux": totaux.par_taux.iter().map(|t| json!({
-            "libelle": libelle_taux(t.taux_tva),
-            "base_ht": euros(t.base_ht),
-            "tva": euros(t.tva),
-        })).collect::<Vec<_>>(),
-        "total_ht": euros(totaux.total_ht),
-        "total_tva": euros(totaux.total_tva),
-        "total_ttc": euros(totaux.total_ttc),
+        "total_lignes_ht": format::euros(t.total_lignes_ht),
+        "remise_globale": (!t.remise_globale.is_zero()).then(|| format!("−{}", format::euros(t.remise_globale))),
+        "total_ht": format::euros(t.total_ht),
+        "total_tva": format::euros(t.total_tva),
+        "total_ttc": format::euros(t.total_ttc),
+        "conditions": doc.conditions,
         "mentions": f.mentions.iter().map(|m| &m.texte).collect::<Vec<_>>(),
+        "iban": f.vendeur.iban.as_ref().filter(|_| !est_devis),
+        "acceptation": f.acceptation,
+        "formulaire": f.formulaire_retractation,
     })
 }
 
-fn partie(p: &Partie) -> serde_json::Value {
+fn vendeur(f: &DocumentFige) -> Vec<String> {
+    let v = &f.vendeur;
     let mut lignes = vec![
-        p.adresse.ligne.clone(),
-        format!("{} {}", p.adresse.code_postal, p.adresse.ville),
+        v.adresse_siege.ligne.clone(),
+        format!("{} {}", v.adresse_siege.code_postal, v.adresse_siege.ville),
     ];
-    if let Some(siren) = &p.siren {
-        lignes.push(format!("SIREN {siren}"));
+    if let Some(a) = &v.adresse_facturation {
+        lignes.push(format!("Facturation : {}", a.sur_une_ligne()));
     }
-    if let Some(tva) = &p.num_tva {
-        lignes.push(format!("N° TVA {tva}"));
-    }
-    json!({ "nom": p.nom, "lignes": lignes })
+    lignes.extend(v.telephone.iter().map(|t| format!("Tél. {t}")));
+    lignes.extend(v.email.iter().cloned());
+    lignes
 }
 
-/// « 1 234,5 » : virgule décimale, espace insécable pour les milliers.
-fn nombre(d: Decimal) -> String {
-    let texte = d.to_string();
-    let (entier, decimales) = texte.split_once('.').unwrap_or((&texte, ""));
-    let (signe, chiffres) = entier.strip_prefix('-').map_or(("", entier), |c| ("-", c));
-    let mut groupe = String::new();
-    for (i, c) in chiffres.chars().enumerate() {
-        if i > 0 && (chiffres.len() - i) % 3 == 0 {
-            groupe.push('\u{a0}');
+fn client(f: &DocumentFige) -> Vec<String> {
+    let c = &f.client;
+    let mut lignes = Vec::new();
+    if let Some(a) = c.adresse_facturation() {
+        lignes.push(a.ligne.clone());
+        let mut ville = format!("{} {}", a.code_postal, a.ville);
+        if a.pays != "FR" && !a.pays.is_empty() {
+            ville.push_str(&format!(" ({})", a.pays));
         }
-        groupe.push(c);
+        lignes.push(ville);
     }
-    match decimales {
-        "" => format!("{signe}{groupe}"),
-        _ => format!("{signe}{groupe},{decimales}"),
+    // F-32 / D-33 : SIREN et n° de TVA du client entreprise ; jamais pour un particulier.
+    if c.type_client != TypeClient::Particulier {
+        lignes.extend(c.siren.iter().map(|s| format!("SIREN {s}")));
+        lignes.extend(c.num_tva.iter().map(|t| format!("N° TVA {t}")));
     }
-}
-
-/// « 1 234,50 € » : au moins 2 décimales, sans perdre celles d'un prix unitaire plus précis.
-fn euros(d: Decimal) -> String {
-    let mut d = d.normalize();
-    if d.scale() < 2 {
-        d.rescale(2);
-    }
-    format!("{}\u{a0}€", nombre(d))
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use rust_decimal_macros::dec;
-
-    #[test]
-    fn format_francais_des_montants() {
-        assert_eq!(euros(dec!(1234.5)), "1\u{a0}234,50\u{a0}€");
-        assert_eq!(euros(dec!(-0.5)), "-0,50\u{a0}€");
-        assert_eq!(nombre(dec!(1234567)), "1\u{a0}234\u{a0}567");
-        assert_eq!(nombre(dec!(12.5)), "12,5");
-        assert_eq!(euros(dec!(33.333)), "33,333\u{a0}€");
-    }
+    lignes
 }

@@ -1,8 +1,8 @@
 //! Factur-X : le XML joint au PDF est exactement celui généré (critère de fin du J0).
 #![allow(clippy::unwrap_used)] // Fichier de test : un échec doit faire paniquer.
 
-#[path = "../examples/facturx_demo/factures.rs"]
-mod factures;
+#[path = "../examples/commun/donnees.rs"]
+mod donnees;
 
 use lopdf::{Dictionary, Document, Object};
 
@@ -45,9 +45,10 @@ fn extraire_facturx(pdf: &[u8]) -> (Vec<u8>, Vec<u8>) {
 
 #[test]
 fn xml_extrait_identique_au_xml_genere() {
-    for (nom, facture) in factures::toutes() {
-        let xml = ristreo_documents::generer_cii(&facture).unwrap();
-        let pdf = ristreo_documents::generer_facturx(&facture).unwrap();
+    for (nom, entreprise, document, numero) in donnees::facturx() {
+        let fige = donnees::figer(&entreprise, &document, numero).unwrap();
+        let xml = ristreo_documents::generer_cii(&fige).unwrap();
+        let pdf = ristreo_documents::generer_facturx(&fige, None).unwrap();
         let (extrait, relation) = extraire_facturx(&pdf);
         assert_eq!(extrait, xml, "facture {nom}");
         assert_eq!(relation, b"Alternative", "facture {nom}");
@@ -56,7 +57,9 @@ fn xml_extrait_identique_au_xml_genere() {
 
 #[test]
 fn xmp_facturx_present() {
-    let pdf = ristreo_documents::generer_facturx(&factures::facture_a()).unwrap();
+    let fige =
+        donnees::figer(&donnees::sas(), &donnees::facture_sas_b2b(), "F2026-000001").unwrap();
+    let pdf = ristreo_documents::generer_facturx(&fige, None).unwrap();
     let texte = String::from_utf8_lossy(&pdf);
     for attendu in [
         "<fx:ConformanceLevel>EN 16931</fx:ConformanceLevel>",

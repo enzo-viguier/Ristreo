@@ -354,7 +354,7 @@ fn f52_f53_penalites_et_40_euros_en_b2b() {
     let f = fige(&sas(), &facture(jour(), pro_fr(), vec![service("100")]));
     assert_eq!(
         texte(&f, "F-52"),
-        Some("Pénalités de retard : 12,4 % l'an (taux de la BCE majoré de 10 points)")
+        Some("Pénalités de retard : 12,40 % l'an (taux de la BCE majoré de 10 points)")
     );
     assert_eq!(
         texte(&f, "F-53"),
