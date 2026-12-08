@@ -164,8 +164,10 @@ fn fac92_echec_definitif_rejoue_par_une_nouvelle_operation() {
     let nouvelle = base.rejouer_operation(op, H).unwrap();
     assert_ne!(nouvelle, op);
     assert_eq!(depot(&mut base, PLUS_TARD).0, nouvelle);
-    // L'ancienne opération reste en trace, en échec.
-    assert_eq!(base.file_pa().unwrap().len(), 2);
+    // L'ancienne opération reste en trace mais n'est plus proposée ni rejouable : un second
+    // rejeu (double clic) déposerait la facture deux fois.
+    assert_eq!(base.file_pa().unwrap().len(), 1);
+    assert!(base.rejouer_operation(op, H).is_err());
 }
 
 fn statut(code: CodeStatut, horodatage: &str) -> StatutRecu {
@@ -249,12 +251,11 @@ fn fac93_encaissement_b2b_transmis_comme_statut_apres_depot() {
     let id = facture_pro(&mut base);
     let fige = base.document_fige(id).unwrap();
     let enc = ventiler(&fige, dec!(20), date(2026, 12, 10));
-    // Pas encore déposée : rien à transmettre.
+    // Encaissée avant que le dépôt soit fait : le statut attend le dépôt, il n'est pas perdu.
     base.encaisser(id, &enc, true, H).unwrap();
     let (op, _) = depot(&mut base, H);
     base.noter_tentative(op, &reussie("SIM-ok-9"), "simulee", H)
         .unwrap();
-    base.encaisser(id, &enc, true, H).unwrap();
     let ops = base.operations_a_traiter(PLUS_TARD).unwrap();
     assert_eq!(ops.len(), 1);
     let EnvoiPa::Statut(s) = &ops[0].envoi else {
@@ -606,4 +607,27 @@ fn fac92_delai_exponentiel_plafonne_a_6_h() {
             n + 1
         );
     }
+}
+
+#[test]
+fn operation_illisible_notee_en_echec_sans_bloquer_la_file() {
+    let (mut base, chemin) = base_disque();
+    brut(&chemin)
+        .execute(
+            "INSERT INTO operation_pa (id, genre, donnees, cree_le)
+             VALUES ('00000000-0000-7000-8000-000000000001', 'statut', '{', '2026-01-01T00:00:00Z')",
+            [],
+        )
+        .unwrap();
+    facture_pro(&mut base);
+    // Le dépôt de la facture part quand même ; l'opération illisible est en échec définitif.
+    depot(&mut base, H);
+    let file = base.file_pa().unwrap();
+    assert!(file.iter().any(|l| matches!(
+        l.etat,
+        EtatFile::EnEchec {
+            definitif: true,
+            ..
+        }
+    )));
 }

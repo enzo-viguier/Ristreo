@@ -165,6 +165,19 @@ fn prete(t: &Tentatives, maintenant: &str) -> bool {
     maintenant >= derniere + Duration::minutes(minutes.min(360))
 }
 
+/// Vrai si l'opération a déjà été rejouée : une opération plus récente porte le même envoi.
+fn remplacee(conn: &Connection, operation_id: &str) -> Result<bool> {
+    Ok(conn.query_row(
+        "SELECT EXISTS(SELECT 1 FROM operation_pa o JOIN operation_pa n
+           ON n.rowid > o.rowid AND n.genre = o.genre AND n.donnees = o.donnees
+          AND n.document_id IS o.document_id AND n.facture_recue_id IS o.facture_recue_id
+          AND n.ereporting_id IS o.ereporting_id
+         WHERE o.id = ?1)",
+        [operation_id],
+        |r| r.get(0),
+    )?)
+}
+
 fn identifiant_depot(conn: &Connection, document_id: &str) -> Result<Option<String>> {
     Ok(conn
         .query_row(
@@ -208,30 +221,25 @@ impl Base {
             if !prete(&t, maintenant) {
                 continue;
             }
-            let envoi = match genre.as_str() {
-                "depot" => {
-                    let doc = document_id.as_deref().ok_or(Error::Introuvable)?;
-                    match self.depot(doc, uuid(&id)?)? {
-                        Ok(d) => EnvoiPa::Depot(d),
-                        Err(message) => {
-                            self.noter_tentative(
-                                uuid(&id)?,
-                                &Tentative::EchecDefinitif(message),
-                                "ristreo",
-                                maintenant,
-                            )?;
-                            continue;
-                        }
-                    }
-                }
-                "statut" => EnvoiPa::Statut(serde_json::from_str(&donnees)?),
-                _ => {
-                    let er: String = self.conn.query_row(
-                        "SELECT donnees FROM ereporting WHERE id = ?1",
-                        [ereporting_id.as_deref().unwrap_or_default()],
-                        |r| r.get(0),
+            // Une opération illisible est notée en échec définitif sans bloquer les suivantes.
+            let envoi = match self.preparer_envoi(
+                uuid(&id)?,
+                &genre,
+                document_id.as_deref(),
+                ereporting_id.as_deref(),
+                &donnees,
+            ) {
+                Ok(Some(envoi)) => envoi,
+                // Statut d'encaissement dont le dépôt n'est pas encore fait : attend.
+                Ok(None) => continue,
+                Err(message) => {
+                    self.noter_tentative(
+                        uuid(&id)?,
+                        &Tentative::EchecDefinitif(message),
+                        "ristreo",
+                        maintenant,
                     )?;
-                    EnvoiPa::EReporting(serde_json::from_str(&er)?)
+                    continue;
                 }
             };
             sortie.push(OperationPa {
@@ -244,6 +252,52 @@ impl Base {
     }
 
     /// Dépôt d'une facture émise : son PDF stocké, vérifié contre l'empreinte du journal.
+    /// Envoi d'une opération ; `Err` : opération illisible, à noter en échec définitif.
+    fn preparer_envoi(
+        &self,
+        operation: Uuid,
+        genre: &str,
+        document_id: Option<&str>,
+        ereporting_id: Option<&str>,
+        donnees: &str,
+    ) -> std::result::Result<Option<EnvoiPa>, String> {
+        let illisible = |e: &dyn std::fmt::Display| format!("opération illisible : {e}");
+        match genre {
+            "depot" => {
+                let doc = document_id.ok_or("document absent")?;
+                // Un PDF différent de celui émis renvoie aussi `Err` : jamais déposé.
+                self.depot(doc, operation)
+                    .map_err(|e| illisible(&e))?
+                    .map(|d| Some(EnvoiPa::Depot(d)))
+            }
+            "statut" => {
+                let mut statut: StatutEmis =
+                    serde_json::from_str(donnees).map_err(|e| illisible(&e))?;
+                if statut.identifiant_pa.is_empty() {
+                    let doc = document_id.ok_or("document absent")?;
+                    match identifiant_depot(&self.conn, doc).map_err(|e| illisible(&e))? {
+                        Some(i) => statut.identifiant_pa = i,
+                        None => return Ok(None),
+                    }
+                }
+                Ok(Some(EnvoiPa::Statut(statut)))
+            }
+            _ => {
+                let er: String = self
+                    .conn
+                    .query_row(
+                        "SELECT donnees FROM ereporting WHERE id = ?1",
+                        [ereporting_id.unwrap_or_default()],
+                        |r| r.get(0),
+                    )
+                    .map_err(|e| illisible(&e))?;
+                serde_json::from_str(&er)
+                    .map(|e| Some(EnvoiPa::EReporting(e)))
+                    .map_err(|e| illisible(&e))
+            }
+        }
+    }
+
     fn depot(
         &self,
         document_id: &str,
@@ -358,6 +412,9 @@ impl Base {
                 "seule une transmission refusée définitivement se rejoue à la main".into(),
             ));
         }
+        if remplacee(&tx, &operation_id.to_string())? {
+            return Err(Error::Pa("cette transmission a déjà été rejouée".into()));
+        }
         let cible = match (recue.as_deref(), ereporting.as_deref()) {
             (Some(r), _) => Some(("facture_recue", uuid(r)?)),
             (_, Some(e)) => Some(("ereporting", uuid(e)?)),
@@ -395,7 +452,7 @@ impl Base {
         for (id, genre, document_id, numero) in lignes {
             let t = tentatives(&self.conn, &id)?;
             let etat = etat(&t);
-            if etat == EtatFile::Transmise {
+            if etat == EtatFile::Transmise || remplacee(&self.conn, &id)? {
                 continue;
             }
             sortie.push(LigneFile {
@@ -454,7 +511,7 @@ impl Base {
              JOIN tentative_pa t ON t.operation_id = o.id AND t.resultat = 'reussi'
              WHERE o.genre = 'depot' AND NOT EXISTS (
                  SELECT 1 FROM statut_pa s WHERE s.document_id = o.document_id
-                   AND s.sens = 'recu' AND s.code IN ('rejetee', 'refusee', 'encaissee'))",
+                   AND s.code IN ('rejetee', 'refusee', 'encaissee'))",
         )?;
         let lignes = requete
             .query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))?
@@ -568,7 +625,14 @@ impl Base {
                 &serde_json::json!({ "de": "validee", "vers": "payee" }).to_string(),
             )?;
         }
-        if transmettre && let Some(identifiant_pa) = identifiant_depot(&tx, &doc)? {
+        // Dépôt encore en attente : l'identifiant de la PA est résolu à l'envoi du statut.
+        let depot_en_file: bool = tx.query_row(
+            "SELECT EXISTS(SELECT 1 FROM operation_pa WHERE genre = 'depot' AND document_id = ?1)",
+            [&doc],
+            |r| r.get(0),
+        )?;
+        if transmettre && depot_en_file {
+            let identifiant_pa = identifiant_depot(&tx, &doc)?.unwrap_or_default();
             let reference = Uuid::now_v7();
             let emis = StatutEmis {
                 reference,

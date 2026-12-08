@@ -75,6 +75,7 @@ pub fn pomper(
 pub fn relever(
     base: &Mutex<Base>,
     pa: &dyn PlateformeAgreee,
+    secret: Option<&Secret>,
     maintenant: &str,
 ) -> R<(usize, usize)> {
     let a_relever = verrou(base)?.documents_a_relever().map_err(texte)?;
@@ -86,13 +87,19 @@ pub fn relever(
                     .ajouter_statuts(document_id, &s, pa.nom(), maintenant)
                     .map_err(texte)?;
             }
-            Err(ErreurPa::Temporaire(m)) => return Err(m),
-            Err(e) => tracing::warn!("statuts de {identifiant_pa} illisibles : {e}"),
+            Err(ErreurPa::Temporaire(m)) => return Err(nettoyer(&m, secret)),
+            Err(e) => tracing::warn!(
+                "statuts de {identifiant_pa} illisibles : {}",
+                nettoyer(&e.to_string(), secret)
+            ),
         }
     }
     let apres = verrou(base)?.derniere_facture_recue().map_err(texte)?;
     let mut recues = 0;
-    for f in pa.factures_recues(apres.as_deref()).map_err(texte)? {
+    let recues_pa = pa
+        .factures_recues(apres.as_deref())
+        .map_err(|e| nettoyer(&e.to_string(), secret))?;
+    for f in recues_pa {
         let (_, donnees) = ristreo_documents::lire_facture_recue(&f.octets);
         if verrou(base)?
             .recevoir_facture(&f, donnees.as_ref(), maintenant)
@@ -119,7 +126,7 @@ fn tour(etat: &Etat) -> R<()> {
         .map(|d| d.is_none_or(|d| d.elapsed() >= RELEVE))
         .unwrap_or(true);
     if etat.pompe.releve_demandee.swap(false, Ordering::SeqCst) || due {
-        relever(&etat.base, pa.as_ref(), &horodatage())?;
+        relever(&etat.base, pa.as_ref(), secret.as_ref(), &horodatage())?;
         // Les statuts reçus peuvent appeler un envoi (rien aujourd'hui) : un second passage est sans coût.
         pomper(&etat.base, pa.as_ref(), secret.as_ref(), &horodatage())?;
         if let Ok(mut d) = etat.pompe.derniere_releve.lock() {
@@ -143,6 +150,7 @@ pub fn reveiller(app: &tauri::AppHandle, releve: bool) {
     let app = app.clone();
     tauri::async_runtime::spawn_blocking(move || {
         let etat = app.state::<Etat>();
+        let _garde = GardePanique(&etat.pompe.en_cours);
         loop {
             while etat.pompe.encore.swap(false, Ordering::SeqCst) {
                 if let Err(e) = tour(&etat) {
@@ -158,6 +166,17 @@ pub fn reveiller(app: &tauri::AppHandle, releve: bool) {
             }
         }
     });
+}
+
+/// Libère la pompe si un tour panique (PDF reçu malformé…) : sinon plus rien ne partirait.
+struct GardePanique<'a>(&'a AtomicBool);
+
+impl Drop for GardePanique<'_> {
+    fn drop(&mut self) {
+        if std::thread::panicking() {
+            self.0.store(false, Ordering::SeqCst);
+        }
+    }
 }
 
 #[cfg(test)]
@@ -314,7 +333,7 @@ mod tests {
         drop(b);
         // Plus rien à transmettre ; la relève donne le statut « déposée ».
         assert_eq!(pomper(&base, &PaSimulee, None, H3).unwrap(), 0);
-        let (statuts, recues) = relever(&base, &PaSimulee, H3).unwrap();
+        let (statuts, recues) = relever(&base, &PaSimulee, None, H3).unwrap();
         assert_eq!((statuts, recues), (1, 2));
         let b = base.lock().unwrap();
         assert_eq!(
@@ -330,7 +349,7 @@ mod tests {
         assert_eq!(b.verifier_journal().unwrap(), b.journal().unwrap().len());
         drop(b);
         // Relève idempotente.
-        assert_eq!(relever(&base, &PaSimulee, H3).unwrap(), (0, 0));
+        assert_eq!(relever(&base, &PaSimulee, None, H3).unwrap(), (0, 0));
     }
 
     /// PA dont la relève des statuts est en panne temporaire ; compte les lectures des factures reçues.
@@ -371,7 +390,7 @@ mod tests {
         let pa = StatutsEnPanne {
             lectures_recues: Cell::new(0),
         };
-        let erreur = relever(&base, &pa, H2).unwrap_err();
+        let erreur = relever(&base, &pa, None, H2).unwrap_err();
         assert!(erreur.contains("coupure"), "{erreur}");
         // La relève s'est arrêtée : les factures reçues ne sont pas lues et rien n'est enregistré.
         assert_eq!(pa.lectures_recues.get(), 0);
@@ -380,7 +399,7 @@ mod tests {
         assert_eq!(b.etat_pa(id).unwrap().unwrap().dernier_statut, None);
         drop(b);
         // La panne passée, la relève suivante rattrape tout.
-        assert_eq!(relever(&base, &PaSimulee, H3).unwrap(), (1, 2));
+        assert_eq!(relever(&base, &PaSimulee, None, H3).unwrap(), (1, 2));
     }
 
     #[test]
