@@ -1568,7 +1568,7 @@ fn DialogueAcceptation(
                     </label>
                 }).collect_view()}
             </fieldset>
-            <p class="doux" aria-live="polite">{move || format!("Options retenues : {} HT, facturées en plus du total.", euros(total()))}</p>
+            <p class="doux" aria-live="polite">{move || format!("Options retenues : {} HT, ajoutées au total accepté.", euros(total()))}</p>
             <p class="doux">"Le choix est figé à l'acceptation. Pour le modifier, créez un avenant."</p>
             {move || erreur.get().map(|m| view! { <p class="erreur-champ" role="alert">{m}</p> })}
             <div class="dialogue-actions">

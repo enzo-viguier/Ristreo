@@ -9,7 +9,7 @@ use uuid::Uuid;
 use crate::api::appeler;
 use crate::composants::{Bandeau, Modal, Squelette, TitreEcran, Vide};
 use crate::etat::{Route, ctx};
-use crate::util::{date_fr, valeur_evt};
+use crate::util::{date_fr, mod_actif, valeur_evt};
 
 #[derive(Deserialize, Clone)]
 struct Preparation {
@@ -26,17 +26,25 @@ struct Resultat {
 
 /// Pénalités calculées par le domaine : toujours présentées comme indicatives.
 #[component]
-fn PenalitesIndicatives(penalites: Penalites) -> impl IntoView {
+fn PenalitesIndicatives(
+    penalites: Penalites,
+    #[prop(optional)] fermer: Option<Callback<()>>,
+) -> impl IntoView {
+    let c = ctx();
     view! {
         <div class="penalites">
             <strong>"Pénalités de retard indicatives"</strong>
-            " (jamais facturées automatiquement) : "
+            ", citées dans le message pour information : aucune facture n'est créée. "
             {match penalites.montant {
                 Some(m) => view! { <span>{euros(m)}</span> }.into_any(),
                 None => view! { <span class="doux">"non calculées"</span> }.into_any(),
             }}
             {penalites.indemnite.map(|i| view! { " · indemnité forfaitaire de recouvrement : "{euros(i)} })}
-            {penalites.manque.map(|m| view! { <p class="erreur-champ" role="note">{m}</p> })}
+            {penalites.manque.map(|m| view! {
+                <p class="bandeau-info" role="note">{m}" "
+                    <button class="lien" on:click=move |_| { if let Some(f) = fermer { f.run(()) } c.aller(Route::Regles); }>"Ouvrir l'écran Règles"</button>
+                </p>
+            })}
         </div>
     }
 }
@@ -135,6 +143,13 @@ pub fn DialogueEnvoi(
     };
     view! {
         <Modal titre=titre on_fermer=fermer>
+            <div on:keydown=move |e: web_sys::KeyboardEvent| {
+                if mod_actif(&e) && e.key() == "Enter" && prep.with_untracked(|p| p.as_ref().is_some_and(|p| p.smtp))
+                    && !occupe.get_untracked() && retour.get_untracked().is_none() {
+                    e.prevent_default();
+                    envoyer("smtp");
+                }
+            }>
             <Bandeau erreur reessayer=Callback::new(move |()| charger()) />
             {move || match (prep.get(), erreur.get()) {
                 (None, None) => view! { <Squelette /> }.into_any(),
@@ -145,7 +160,7 @@ pub fn DialogueEnvoi(
                     let smtp = p.smtp;
                     view! {
                         {p.alerte.map(|a| view! { <p class="bandeau-info" role="note">{a}</p> })}
-                        {p.penalites.map(|pen| view! { <PenalitesIndicatives penalites=pen /> })}
+                        {p.penalites.map(|pen| view! { <PenalitesIndicatives penalites=pen fermer /> })}
                         <div class="champ">
                             <label for="envoi-destinataires">"Destinataires"</label>
                             <input id="envoi-destinataires" type="text" data-autofocus aria-describedby="envoi-dest-aide"
@@ -169,16 +184,20 @@ pub fn DialogueEnvoi(
                         {move || retour.get().map(|m| view! { <p class="succes-texte" role="status">{m}</p> })}
                         <div class="dialogue-actions">
                             <button class="btn" on:click=move |_| fermer.run(())>{move || if retour.get().is_some() { "Fermer" } else { "Annuler" }}</button>
-                            <button class="btn" disabled=move || occupe.get() on:click=move |_| envoyer("messagerie")>"Ouvrir dans ma messagerie"</button>
+                            <button class="btn" disabled=move || occupe.get() || retour.get().is_some() aria-describedby=relance.then_some("envoi-messagerie-aide") on:click=move |_| envoyer("messagerie")>"Ouvrir dans ma messagerie"</button>
                             {smtp.then(|| view! {
-                                <button class="btn principal confirmer" disabled=move || occupe.get() || retour.get().is_some() on:click=move |_| envoyer("smtp")>
-                                    {move || if occupe.get() { "Envoi en cours…" } else { "Envoyer" }}
+                                <button class="btn principal" disabled=move || occupe.get() || retour.get().is_some() on:click=move |_| envoyer("smtp")>
+                                    {move || if occupe.get() { "Envoi en cours…" } else { "Envoyer" }}" "<kbd>"Ctrl+Entrée"</kbd>
                                 </button>
                             })}
                         </div>
+                        {relance.then(|| view! {
+                            <p id="envoi-messagerie-aide" class="doux">"Ristréo ne peut pas vérifier l'envoi depuis votre messagerie : cette relance ne vaut pas mise en demeure."</p>
+                        })}
                     }.into_any()
                 }
             }}
+            </div>
         </Modal>
     }
 }
@@ -245,8 +264,8 @@ pub fn Relances() -> impl IntoView {
                                     <td class="num">{euros(r.reste_du)}</td>
                                     <td>{match (p.montant, p.manque.clone()) {
                                         (Some(m), _) => view! { <span>{euros(m)}</span>{p.indemnite.map(|i| view! { <br /><span class="doux">{format!("+ indemnité {}", euros(i))}</span> })} }.into_any(),
-                                        (None, Some(m)) => view! { <span class="erreur-champ">{m}</span> }.into_any(),
-                                        (None, None) => view! { <span class="doux">"Pas encore d'intérêts"</span> }.into_any(),
+                                        (None, Some(m)) => view! { <span class="doux">{m}" "<button class="lien" on:click=move |_| c.aller(Route::Regles)>"Règles"</button></span> }.into_any(),
+                                        (None, None) => view! { <span class="doux">"Pas encore de pénalités"</span> }.into_any(),
                                     }}</td>
                                     <td>{if r.relances == 0 { "Aucune".to_string() } else {
                                         format!("{}{}", r.relances, r.derniere_relance.as_ref().and_then(|h| h.get(..10)).map(|j| format!(" (dernière le {})", j.split('-').rev().collect::<Vec<_>>().join("/"))).unwrap_or_default())

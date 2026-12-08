@@ -262,11 +262,11 @@ fn VariablesEdit(variables: RwSignal<Vec<VarEdit>>, notifier: Callback<()>) -> i
                 };
                 view! {
                     <li class="rangee variable-ligne">
-                        {champ("Nom (dans les formules)", "nom", nom, "surface")}
+                        {champ("Nom (lettres et chiffres, sans espace)", "nom", nom, "ex. surface")}
                         {champ("Libellé demandé", "lib", libelle, "Surface à peindre")}
                         {champ("Unité", "uni", unite, "m²")}
                         {champ("Valeur par défaut", "def", defaut, "")}
-                        <div class="champ"><button class="btn danger petit" aria-label=format!("Supprimer la variable {}", i + 1)
+                        <div class="champ"><button class="btn danger petit" aria-label=format!("Supprimer la variable {}", nom.get_untracked())
                             on:click=move |_| { variables.update(|v| { v.remove(i); }); notifier.run(()); }>"Supprimer"</button></div>
                     </li>
                 }

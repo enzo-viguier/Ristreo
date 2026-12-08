@@ -206,9 +206,9 @@ pub fn SectionApparence(ent: RwSignal<Entreprise>) -> impl IntoView {
                             <button class="btn petit" on:click=couleur_du_theme>"Couleur du thème"</button>
                             <span class="doux">{move || ent.with(|e| e.theme.couleur.clone()).unwrap_or_else(|| "couleur du thème".into())}</span>
                         </div>
-                        <div id="theme-couleur-aide" class="aide">
+                        <div id="theme-couleur-aide" class="aide" aria-live="polite">
                             {format!("Doit rester lisible sur papier blanc (contraste d'au moins {CONTRASTE_MIN}:1).")}
-                            {move || erreur_c.get().map(|m| view! { <span class="erreur-champ" role="alert">" "{m}</span> })}
+                            {move || erreur_c.get().map(|m| view! { <span class="erreur-champ">" "{m}</span> })}
                         </div>
                     </div>
                     <div class="rangee">
@@ -228,7 +228,7 @@ pub fn SectionApparence(ent: RwSignal<Entreprise>) -> impl IntoView {
                         <Case label="Afficher l'unité" etat=ent lire=|e: &Entreprise| e.theme.colonnes.unite ecrire=|e: &mut Entreprise, v| e.theme.colonnes.unite = v />
                         <Case label="Afficher la description" etat=ent lire=|e: &Entreprise| e.theme.colonnes.description ecrire=|e: &mut Entreprise, v| e.theme.colonnes.description = v />
                         <Case label="Numéroter les lignes" etat=ent lire=|e: &Entreprise| e.theme.colonnes.numero_ligne ecrire=|e: &mut Entreprise, v| e.theme.colonnes.numero_ligne = v />
-                        <p class="doux">"La quantité, le prix, la TVA et le montant ne se masquent jamais."</p>
+                        <p class="doux">"La quantité, l'unité, le prix, la TVA et le montant restent toujours visibles ; masquer la colonne Unité la place à côté de la quantité."</p>
                     </fieldset>
                 </div>
                 <div class="apercu-theme" aria-label="Aperçu avec ce réglage">

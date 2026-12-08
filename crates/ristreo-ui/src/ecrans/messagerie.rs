@@ -29,6 +29,7 @@ pub fn Messagerie() -> impl IntoView {
     let erreur = RwSignal::new(None::<String>);
     let message = RwSignal::new(None::<(bool, String)>);
     let occupe = RwSignal::new(false);
+    let occupe_essai = RwSignal::new(false);
 
     let charger = move || {
         leptos::task::spawn_local(async move {
@@ -52,7 +53,17 @@ pub fn Messagerie() -> impl IntoView {
     // Enregistre ; `essai` envoie ensuite un message d'essai à l'expéditeur.
     let enregistrer = move |essai: bool| {
         message.set(None);
-        occupe.set(true);
+        let port = config.with_untracked(|c| c.port);
+        if port == 0 {
+            message.set(Some((
+                false,
+                "Port : un nombre entre 1 et 65535 (465 ou 587 en général).".into(),
+            )));
+            crate::util::focus_id("smtp-port".into());
+            return;
+        }
+        let drapeau = if essai { occupe_essai } else { occupe };
+        drapeau.set(true);
         leptos::task::spawn_local(async move {
             let mdp = vide_en_none(mot_de_passe.get_untracked());
             let r = async {
@@ -76,7 +87,7 @@ pub fn Messagerie() -> impl IntoView {
                 Ok(m) => (true, m),
                 Err(m) => (false, m),
             }));
-            let _ = occupe.try_set(false);
+            let _ = drapeau.try_set(false);
         });
     };
     let oublier = move |_| {
@@ -125,7 +136,8 @@ pub fn Messagerie() -> impl IntoView {
                             ecrire=securite />
                         <Champ label="Port" id="smtp-port" etat=config type_="number"
                             lire=|c: &ConfigSmtp| c.port.to_string()
-                            ecrire=|c: &mut ConfigSmtp, v: String| c.port = v.trim().parse().unwrap_or(0) />
+                            ecrire=|c: &mut ConfigSmtp, v: String| c.port = v.trim().parse().unwrap_or(0)
+                            aide="Entre 1 et 65535 (465 ou 587 en général)." />
                     </div>
                     <div class="rangee">
                         <Champ label="Identifiant de connexion" id="smtp-utilisateur" etat=config requis=true
@@ -154,9 +166,11 @@ pub fn Messagerie() -> impl IntoView {
                         <p class=if ok { "succes-texte" } else { "erreur-champ" } role=if ok { "status" } else { "alert" }>{m}</p>
                     })}
                     <div class="dialogue-actions gauche">
-                        <button class="btn principal" disabled=move || occupe.get() on:click=move |_| enregistrer(false)>"Enregistrer"</button>
-                        <button class="btn" disabled=move || occupe.get() on:click=move |_| enregistrer(true)>
-                            {move || if occupe.get() { "Envoi en cours…" } else { "Enregistrer et envoyer un message d'essai" }}
+                        <button class="btn principal" disabled=move || occupe.get() || occupe_essai.get() on:click=move |_| enregistrer(false)>
+                            {move || if occupe.get() { "Enregistrement…" } else { "Enregistrer" }}
+                        </button>
+                        <button class="btn" disabled=move || occupe.get() || occupe_essai.get() on:click=move |_| enregistrer(true)>
+                            {move || if occupe_essai.get() { "Envoi en cours…" } else { "Enregistrer et envoyer un message d'essai" }}
                         </button>
                         {move || dans_trousseau.get().then(|| view! {
                             <button class="btn danger" on:click=oublier>"Oublier le mot de passe"</button>

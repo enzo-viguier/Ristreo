@@ -507,6 +507,10 @@ pub fn GrilleVue(
     };
 
     let _ = COLS;
+    // Désignation, quantité, unité, prix, remise, total + TVA, formule, option selon l'écran.
+    let nb_colonnes = move || {
+        6 + usize::from(!franchise.get()) + usize::from(variables.is_some()) + usize::from(options)
+    };
     view! {
         <div class="defile">
         <table class="liste grille" role="grid" aria-label="Lignes du document">
@@ -519,14 +523,14 @@ pub fn GrilleVue(
                 <th scope="col" class="num">"Rem. %"</th>
                 {variables.map(|_| view! { <th scope="col">"Formule de quantité"</th> })}
                 <th scope="col" class="num">"Total HT"</th>
-                {options.then(|| view! { <th scope="col">"Option"</th> })}
+                {options.then(|| view! { <th scope="col" title="Proposée au client, non comprise dans le total">"Option"</th> })}
             </tr></thead>
             <tbody>
                 <For each=move || grille.rangees.get() key=|r| r.cle let:r>
                     {move || {
                         let genre = r.base.get_untracked().genre;
                         let designation = view! {
-                            <td class="cel-des" colspan=(genre != GenreLigne::Article).then_some("9")>
+                            <td class="cel-des" colspan=(genre != GenreLigne::Article).then_some(nb_colonnes().to_string())>
                                 <input id=id_cellule(prefixe, r.cle, "des")
                                     class=if genre == GenreLigne::Section { "section" } else { "" }
                                     role=(genre == GenreLigne::Article).then_some("combobox")
@@ -675,7 +679,7 @@ fn CelluleFormule(
                     r.base.update(|l| l.formule = (!v.trim().is_empty()).then_some(v));
                     modif.run(());
                 } />
-            <div id=id_err class="erreur-champ petit-texte" role="status">
+            <div id=id_err class="erreur-champ petit-texte" >
                 {move || erreur().map(|(pos, msg, f)| {
                     let avant: String = f.chars().take(pos.saturating_sub(1)).collect();
                     let sur: String = f.chars().nth(pos.saturating_sub(1)).map(String::from).unwrap_or_default();

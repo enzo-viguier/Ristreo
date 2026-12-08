@@ -283,9 +283,12 @@ pub fn Modal(
             let cible = e
                 .target()
                 .and_then(|t| t.dyn_into::<web_sys::HtmlElement>().ok());
-            let sur_bouton_ou_zone = cible
-                .as_ref()
-                .is_some_and(|c| matches!(c.tag_name().as_str(), "BUTTON" | "TEXTAREA" | "A"));
+            // Entrée sur un bouton, un lien, une zone de texte, une case ou un radio garde son sens propre.
+            let sur_bouton_ou_zone = cible.as_ref().is_some_and(|c| {
+                matches!(c.tag_name().as_str(), "BUTTON" | "TEXTAREA" | "A")
+                    || c.dyn_ref::<web_sys::HtmlInputElement>()
+                        .is_some_and(|i| matches!(i.type_().as_str(), "checkbox" | "radio"))
+            });
             if !sur_bouton_ou_zone
                 && let Some(b) = racine
                     .get()

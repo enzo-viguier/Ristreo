@@ -63,9 +63,9 @@ fn Accent() -> impl IntoView {
                     on:input=move |e| c.accent.set(crate::util::valeur_evt(&e)) />
                 <button class="btn petit" on:click=move |_| c.accent.set(String::new())>"Couleur Ristréo"</button>
             </div>
-            <div id="accent-aide" class="aide" role="status">
+            <div id="accent-aide" class="aide">
                 "Boutons, repères et liens de l'interface (pas les documents). Si la teinte est trop claire ou trop foncée pour un thème, Ristréo l'ajuste pour garder le texte lisible."
-                {move || notes().into_iter().map(|n| view! { <p>{n}</p> }).collect_view()}
+                <div role="status">{move || notes().into_iter().map(|n| view! { <p>{n}</p> }).collect_view()}</div>
             </div>
         </fieldset>
     }

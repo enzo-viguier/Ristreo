@@ -145,6 +145,23 @@ pub fn DialogueImport(fermer: Callback<()>, fait: Callback<()>) -> impl IntoView
             }
         });
     };
+    // Récapitulatif dynamique selon les choix de doublons.
+    let libelle_import = move || {
+        let Some(a) = apercu.get() else {
+            return "Importer".to_string();
+        };
+        let choix_v: Vec<String> = choix.get().iter().map(|s| s.get()).collect();
+        let remplaces = choix_v.iter().filter(|c| *c == "remplacer").count();
+        let ajoutes = a.nouveaux.len() + choix_v.iter().filter(|c| *c == "ajouter").count();
+        if remplaces > 0 {
+            format!(
+                "Importer {} ({remplaces} remplacés)",
+                pluriel(ajoutes, "client", "clients")
+            )
+        } else {
+            format!("Importer {}", pluriel(ajoutes, "client", "clients"))
+        }
+    };
     let rien_a_importer = move || {
         apercu.with(|a| {
             a.as_ref()
@@ -156,7 +173,10 @@ pub fn DialogueImport(fermer: Callback<()>, fait: Callback<()>) -> impl IntoView
         <Modal titre="Importer des clients (CSV)" on_fermer=fermer>
             <div class="champ">
                 <label for="import-fichier">"Fichier CSV"</label>
-                <input id="import-fichier" type="file" accept=".csv,text/csv" data-autofocus on:change=lire />
+                <input id="import-fichier" type="file" accept=".csv,text/csv" data-autofocus on:click=move |e| {
+                    // Permet de recharger le même fichier après l'avoir corrigé.
+                    if let Some(i) = e.target().and_then(|t| t.dyn_into::<web_sys::HtmlInputElement>().ok()) { i.set_value(""); }
+                } on:change=lire />
                 <div class="aide">"Colonnes de l'export de Ristréo ; UTF-8 ou Windows-1252 (Excel). Rien n'est écrit avant votre confirmation."</div>
             </div>
             <p class="doux" role="status">{move || occupe.get().then_some("Analyse du fichier…")}</p>
@@ -193,7 +213,7 @@ pub fn DialogueImport(fermer: Callback<()>, fait: Callback<()>) -> impl IntoView
                                             <select id=id.clone() prop:value=move || sel.get()
                                                 on:change=move |e| sel.set(crate::util::valeur_evt(&e))>
                                                 <option value="ignorer">"Ignorer (garder la fiche existante)"</option>
-                                                <option value="remplacer">"Remplacer la fiche existante"</option>
+                                                <option value="remplacer">"Remplacer par la ligne du fichier (les cases vides effacent la valeur)"</option>
                                                 <option value="ajouter">"Ajouter comme nouveau client"</option>
                                             </select>
                                         </div>
@@ -213,7 +233,7 @@ pub fn DialogueImport(fermer: Callback<()>, fait: Callback<()>) -> impl IntoView
             })}
             <div class="dialogue-actions">
                 <button class="btn" on:click=move |_| fermer.run(())>"Annuler"</button>
-                <button class="btn principal confirmer" disabled=move || occupe.get() || rien_a_importer() on:click=importer>"Importer"</button>
+                <button class="btn principal confirmer" disabled=move || occupe.get() || rien_a_importer() on:click=importer>{libelle_import}</button>
             </div>
         </Modal>
     }
