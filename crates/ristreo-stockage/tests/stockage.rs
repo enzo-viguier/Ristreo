@@ -508,3 +508,29 @@ fn f10_pdf_altere_detecte() {
     ));
     std::fs::remove_file(&chemin).ok();
 }
+
+#[test]
+fn f02_f08_erreur_ou_date_anterieure_ne_laisse_aucune_trace_dans_le_journal() {
+    let mut base = base();
+    let premiere = brouillon(&mut base, TypeDocument::Facture, date(2026, 12, 8));
+    base.emettre(premiere.id, H, production_factice).unwrap();
+    let avant = base.verifier_journal().unwrap();
+    let anterieure = brouillon(&mut base, TypeDocument::Facture, date(2026, 12, 7));
+    assert!(base.emettre(anterieure.id, H, production_factice).is_err());
+    assert!(
+        base.emettre(anterieure.id, H, |_| Err("refus".into()))
+            .is_err()
+    );
+    assert_eq!(base.verifier_journal().unwrap(), avant);
+    assert_eq!(
+        base.document(anterieure.id).unwrap().statut,
+        Statut::Brouillon
+    );
+    assert!(base.fige(anterieure.id).unwrap().is_none());
+    // Aucun numéro consommé : la facture suivante reçoit le numéro 2.
+    let suivante = brouillon(&mut base, TypeDocument::Facture, date(2026, 12, 9));
+    assert_eq!(
+        base.emettre(suivante.id, H, production_factice).unwrap(),
+        "F2026-000002"
+    );
+}
