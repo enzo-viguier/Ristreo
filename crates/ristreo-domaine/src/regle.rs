@@ -29,6 +29,9 @@ pub struct Regle {
 /// lot s'ajoute pour toute évolution. À l'exécution, l'application lit les règles en base.
 pub const LOT_INITIAL: &str = include_str!("../regles/0002-initiales.tsv");
 
+/// Seuil d'omission du n° de TVA (F-16) et taux réduits travaux (garde-fou DEVIS §5) : migration 0003.
+pub const LOT_0003: &str = include_str!("../regles/0003-seuils.tsv");
+
 /// Variables admises par gabarit ; toute autre clé n'en admet aucune.
 const VARIABLES: &[(&str, &[&str])] = &[
     ("mention.F-12.siret", &["numero"]),
@@ -73,9 +76,11 @@ impl Regles {
         Regles { lignes }
     }
 
-    /// Lot initial seul : pour les tests et la migration.
+    /// Lots livrés avec l'application, dans l'ordre des migrations : pour les tests.
     pub fn initiales() -> Result<Self, Error> {
-        lire_lot(LOT_INITIAL).map(Regles::new)
+        let mut lignes = lire_lot(LOT_INITIAL)?;
+        lignes.extend(lire_lot(LOT_0003)?);
+        Ok(Regles::new(lignes))
     }
 
     pub fn lignes(&self) -> &[Regle] {
@@ -172,8 +177,26 @@ pub fn verifier(regle: &Regle) -> Result<(), Error> {
         .map_or(&[][..], |(_, v)| *v);
     remplacer(&regle.cle, &regle.valeur, |nom| {
         admises.contains(&nom).then_some("")
-    })
-    .map(|_| ())
+    })?;
+    // Une mention ou un formulaire ne peut être ni vidé ni privé de ses données (numéro, ville…).
+    if regle.cle.starts_with("mention.") || regle.cle.starts_with("formulaire.") {
+        if regle.valeur.trim().is_empty() {
+            return Err(Error::RegleInvalide {
+                cle: regle.cle.clone(),
+                raison: "une mention obligatoire ne peut pas être vide".into(),
+            });
+        }
+        if let Some(v) = admises
+            .iter()
+            .find(|v| !regle.valeur.contains(&format!("{{{v}}}")))
+        {
+            return Err(Error::RegleInvalide {
+                cle: regle.cle.clone(),
+                raison: format!("le texte doit contenir {{{v}}}"),
+            });
+        }
+    }
+    Ok(())
 }
 
 fn remplacer<'a>(
@@ -250,7 +273,8 @@ mod tests {
     #[test]
     fn lot_initial_lisible() {
         let regles = Regles::initiales().unwrap();
-        assert_eq!(regles.lignes().len(), 79);
+        assert_eq!(lire_lot(LOT_INITIAL).unwrap().len(), 79);
+        assert_eq!(regles.lignes().len(), 81);
     }
 
     #[test]
@@ -389,5 +413,19 @@ mod tests {
                 .valeur("franchise.seuil_base.services", date(2027, 1, 1))
                 .is_err()
         );
+    }
+
+    #[test]
+    fn mention_ni_videe_ni_privee_de_ses_variables() {
+        let regle = |valeur: &str| Regle {
+            cle: "mention.F-16".into(),
+            valide_du: date(2027, 1, 1),
+            valide_au: None,
+            valeur: valeur.into(),
+            source: Source::Utilisateur,
+        };
+        assert!(verifier(&regle("")).is_err());
+        assert!(verifier(&regle("N° TVA")).is_err());
+        assert!(verifier(&regle("TVA : {numero}")).is_ok());
     }
 }

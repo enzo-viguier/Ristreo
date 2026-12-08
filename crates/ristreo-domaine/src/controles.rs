@@ -36,6 +36,18 @@ fn vide(texte: &Option<String>) -> bool {
     texte.as_deref().is_none_or(|t| t.trim().is_empty())
 }
 
+/// Taux d'une règle « a;b;c » ; vide si la règle manque à cette date.
+fn taux(regles: &Regles, cle: &str, date: chrono::NaiveDate) -> Vec<Decimal> {
+    regles
+        .valeur(cle, date)
+        .map(|v| {
+            v.split(';')
+                .filter_map(|t| Decimal::from_str(t.trim()).ok())
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
 /// Contrôles bloquants du document ; vide : le document peut être émis.
 pub fn controler(entreprise: &Entreprise, document: &Document, regles: &Regles) -> Vec<Anomalie> {
     let mut a = Liste(Vec::new());
@@ -73,15 +85,20 @@ pub fn controler(entreprise: &Entreprise, document: &Document, regles: &Regles) 
             "Société : renseignez le capital social dans le Profil.",
         );
     }
-    let seuil_tva = Decimal::from(150);
     let tva_des_deux = document
         .motif_tva
         .is_some_and(|m| m.exige_tva_des_deux_parties());
-    a.si(
-        vide(&entreprise.num_tva) && !franchise && (totaux.total_ht > seuil_tva || tva_des_deux),
-        "F-16",
-        "Renseignez le n° de TVA intracommunautaire de l'entreprise (Profil) : il n'est omissible qu'en franchise ou jusqu'à 150 € HT.",
-    );
+    match regles.decimal("seuil.F-16.omission_ht", date) {
+        Ok(seuil) => a.si(
+            vide(&entreprise.num_tva) && !franchise && (totaux.total_ht > seuil || tva_des_deux),
+            "F-16",
+            format!(
+                "Renseignez le n° de TVA intracommunautaire de l'entreprise (Profil) : il n'est omissible qu'en franchise ou jusqu'à {} HT.",
+                format::euros(seuil)
+            ),
+        ),
+        Err(e) => a.si(true, "regles", e.to_string()),
+    }
 
     // Client.
     let Some(client) = &document.client else {
@@ -118,14 +135,11 @@ pub fn controler(entreprise: &Entreprise, document: &Document, regles: &Regles) 
     }
 
     // Lignes (F-40 à F-43, D-40 à D-43).
-    let taux_admis: Vec<Decimal> = regles
-        .valeur("tva.taux.metropole", date)
-        .map(|v| {
-            v.split(';')
-                .filter_map(|t| Decimal::from_str(t.trim()).ok())
-                .collect()
-        })
-        .unwrap_or_default();
+    let taux_admis = taux(regles, "tva.taux.metropole", date);
+    let taux_travaux = taux(regles, "tva.taux.travaux_reduits", date);
+    if taux_travaux.is_empty() {
+        a.si(true, "regles", "Règle « tva.taux.travaux_reduits » absente à cette date : ajoutez-la dans l'écran Règles.");
+    }
     let articles: Vec<_> = document
         .lignes
         .iter()
@@ -172,13 +186,11 @@ pub fn controler(entreprise: &Entreprise, document: &Document, regles: &Regles) 
             );
         }
         // TVA réduite sur travaux dans un logement : hors v1 (BOI-LETTRE-000280 non intégré).
-        let reduit = l
-            .taux_tva
-            .is_some_and(|t| t == Decimal::TEN || t == Decimal::new(55, 1));
+        let reduit = l.taux_tva.is_some_and(|t| taux_travaux.contains(&t));
         a.si(
             entreprise.activite_batiment && particulier && reduit && !sans_tva,
             "DEVIS §5",
-            format!("Ligne {n} : la TVA réduite sur travaux (10 % ou 5,5 %) n'est pas encore prise en charge par Ristréo ; utilisez 20 %."),
+            format!("Ligne {n} : la TVA réduite sur travaux n'est pas encore prise en charge par Ristréo ; utilisez le taux normal."),
         );
     }
 
@@ -254,7 +266,7 @@ pub fn controler(entreprise: &Entreprise, document: &Document, regles: &Regles) 
             a.si(
                 document.hors_etablissement && particulier && !document.travaux_urgents,
                 "D-82",
-                "Contrat hors établissement : aucun paiement ne peut être exigé avant 7 jours ; retirez l'acompte.",
+                "Contrat hors établissement : aucun paiement ne peut être exigé avant la fin du délai légal ; retirez l'acompte.",
             );
         }
     }

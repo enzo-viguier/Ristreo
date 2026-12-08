@@ -1,0 +1,4 @@
+# Lot 0003 (migration 0003) : valeurs sorties du code. Ne jamais modifier ce fichier : ajouter un nouveau lot.
+# FACTURE F-16 : n° de TVA omissible jusqu'à ce montant HT ; DEVIS « TVA réduite sur travaux » : taux concernés (garde-fou, hors v1).
+seuil.F-16.omission_ht	2000-01-01		V	150
+tva.taux.travaux_reduits	2000-01-01		V	10;5.5

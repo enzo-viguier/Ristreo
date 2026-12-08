@@ -13,8 +13,8 @@ use serde::de::DeserializeOwned;
 use uuid::Uuid;
 
 use ristreo_domaine::{
-    Article, Client, Entreprise, LOT_INITIAL, Melange, Regle, Regles, Source, Unite, lire_lot,
-    verifier_regle,
+    Article, Client, Entreprise, LOT_0003, LOT_INITIAL, Melange, Regle, Regles, Source, Unite,
+    lire_lot, verifier_regle,
 };
 
 pub use documents::{Emission, Production};
@@ -48,6 +48,10 @@ pub enum Error {
         "le premier numéro de la série {0} ne peut plus être fixé : il l'a déjà été, ou un numéro a déjà été attribué"
     )]
     PremierNumeroFige(String),
+    #[error(
+        "le découpage des séries par année ne peut changer qu'au 1er janvier d'une année où aucun document n'a encore été émis : choisissez une date de début au 1er janvier à venir"
+    )]
+    ChangementSerie,
     #[error("changement de statut impossible : {de} → {vers}")]
     Transition { de: String, vers: String },
     #[error("émission impossible : {0}")]
@@ -74,7 +78,7 @@ const UNITES: [(&str, &str); 8] = [
     ("kg", "KGM"),
 ];
 
-const MIGRATIONS: i64 = 2;
+const MIGRATIONS: i64 = 3;
 
 pub struct Base {
     conn: Connection,
@@ -124,6 +128,12 @@ impl Base {
                     "INSERT INTO unite (libelle, code_un) VALUES (?1, ?2)",
                     params![libelle, code],
                 )?;
+            }
+        }
+        if version < 3 {
+            // 0003 : seuil F-16 et taux réduits travaux, sortis du code (ajout seul).
+            for regle in lire_lot(LOT_0003)? {
+                inserer_regle(&tx, &regle, "0003-seuils")?;
             }
         }
         tx.pragma_update(None, "user_version", MIGRATIONS)?;
@@ -331,6 +341,18 @@ impl Base {
         let tx = self
             .conn
             .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+        // Changer de découpage en cours d'année réutiliserait des numéros déjà attribués.
+        if regle.cle == "numerotation.serie_par_annee" {
+            use chrono::Datelike;
+            let deja_emis: bool = tx.query_row(
+                "SELECT EXISTS (SELECT 1 FROM document WHERE numero IS NOT NULL AND date_emission >= ?1)",
+                [regle.valide_du.to_string()],
+                |r| r.get(0),
+            )?;
+            if regle.valide_du.ordinal() != 1 || deja_emis {
+                return Err(Error::ChangementSerie);
+            }
+        }
         inserer_regle(&tx, &regle, "utilisateur")?;
         journal::ajouter(
             &tx,

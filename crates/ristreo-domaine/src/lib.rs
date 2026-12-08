@@ -28,6 +28,8 @@ pub use fige::{DocumentFige, Exoneration, exoneration, libelle_taux, montant_ttc
 pub use ligne::{CategorieTravaux, GenreLigne, Ligne, Nature};
 pub use melange::Melange;
 pub use mentions::{Mention, denomination_vendeur, mentions, sans_tva};
-pub use regle::{LOT_INITIAL, Regle, Regles, Source, lire_lot, verifier as verifier_regle};
+pub use regle::{
+    LOT_0003, LOT_INITIAL, Regle, Regles, Source, lire_lot, verifier as verifier_regle,
+};
 pub use resume::{FiltreDocuments, ResumeDocument, Serie};
 pub use totaux::{Remise, TotalTaux, Totaux, calculer_totaux};

@@ -434,6 +434,30 @@ fn f08_option_une_serie_par_annee() {
 }
 
 #[test]
+fn f08_changement_de_serie_refuse_en_cours_d_annee_ou_apres_emission() {
+    let mut base = base();
+    let regle = |du| Regle {
+        cle: "numerotation.serie_par_annee".into(),
+        valide_du: du,
+        valide_au: None,
+        valeur: "oui".into(),
+        source: Source::Utilisateur,
+    };
+    assert!(matches!(
+        base.ajouter_regle(regle(date(2026, 7, 1)), H),
+        Err(Error::ChangementSerie)
+    ));
+    let d = brouillon(&mut base, TypeDocument::Devis, date(2027, 1, 5));
+    base.emettre(d.id, H, production_factice).unwrap();
+    // Un devis est déjà numéroté en 2027 : passer en séries annuelles au 01/01/2027 réutiliserait D2027-000001.
+    assert!(matches!(
+        base.ajouter_regle(regle(date(2027, 1, 1)), H),
+        Err(Error::ChangementSerie)
+    ));
+    assert!(base.ajouter_regle(regle(date(2028, 1, 1)), H).is_ok());
+}
+
+#[test]
 fn regle_utilisateur_ajoutee_jamais_modifiee_et_verifiee() {
     let mut base = base();
     let avant = base.regles().unwrap().lignes().len();

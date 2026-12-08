@@ -285,7 +285,9 @@ impl Base {
                         client_nom,
                         date_emission: date(&emission)?,
                         date_validite: validite.as_deref().map(date).transpose()?,
-                        total_ttc: ttc.parse().unwrap_or_default(),
+                        total_ttc: ttc.parse().map_err(|_| {
+                            Error::Production(format!("montant illisible en base : {ttc}"))
+                        })?,
                     })
                 },
             )
