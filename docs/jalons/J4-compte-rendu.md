@@ -12,7 +12,7 @@ Le taux de pénalités BCE + 10 (`taux.penalites_bce_plus_10`, mention F-52) n'e
 
 | Critère | État | Preuve |
 |---|---|---|
-| fmt, clippy `-D warnings`, `cargo test --workspace` | ✅ | 330 tests passés, 0 échec, 1 ignoré (appel réseau réel, hérité du J1). L'interface compile pour la cible wasm. |
+| fmt, clippy `-D warnings`, `cargo test --workspace` | ✅ | 331 tests passés, 0 échec, 1 ignoré (appel réseau réel, hérité du J1). L'interface compile pour la cible wasm. |
 | Trait `PlateformeAgreee` dans le domaine, sans I/O ; implémentations hors du domaine | ✅ | `crates/ristreo-domaine/src/pa.rs` (types et trait, sans I/O). PA simulée dans `src-tauri/src/pa/simulee.rs` (commits `9fad189`, `b375f92`). |
 | Facture B2B validée : déposée, statut reçu et historisé ; une coupure n'empêche ni la validation ni le rejeu | ✅ | Pompe (`src-tauri/src/pa/pompe.rs`) : `fac92_coupure_pendant_le_depot_validation_conservee_puis_rejeu` (deux coupures, délai respecté, dépôt, puis relève du statut « déposée »), `fac92_facture_b2b_avant_l_echeance_sans_pa_non_mise_en_file`, `fac93_releve_s_arrete_sur_une_erreur_temporaire`. Stockage (`tests/j4.rs`) : `fac92_depot_mis_en_file_dans_la_transaction_d_emission`, `fac92_depot_reussi_jamais_rejoue` (index unique partiel), `fac92_fichier_depose_identique_au_fichier_emis`, `fac92_pdf_altere_jamais_depose_echec_definitif`, `fac92_echec_temporaire_attend_puis_se_rejoue`, `fac92_delai_exponentiel_plafonne_a_6_h`, `fac92_echec_definitif_rejoue_par_une_nouvelle_operation`. |
 | Statuts affichés et journalisés ; « encaissée » porte date et montants par taux | ✅ | `fac93_statut_recu_deux_fois_enregistre_une_fois_et_historique_ajout_seul`, `fac93_encaissement_passe_en_payee_et_journalise`, `fac93_encaissement_b2b_transmis_comme_statut_apres_depot`, `fac93_encaissement_d_une_facture_avec_avoir_limite_au_reste_du`, domaine `fac93_encaissement_ventile_par_taux_tva_comprise_arrondie`. Affichage : pastille et frise dans l'interface (`cfd5c19`), à vérifier visuellement. |
@@ -95,10 +95,10 @@ Aucune nouvelle crate. `keyring`, `tauri-plugin-opener`, `sha2`, `lopdf` et `qui
   - réveil de la pompe perdu entre deux tours.
 - **Corrigés ensuite** (`9085c75`, avec tests) : redépôt automatique des factures quand on change de plateforme, relève limitée à la plateforme actuelle, curseur des factures reçues fondé sur l'ordre rendu par la PA (contrat documenté dans le trait), quatre choix `[C]` rendus configurables.
 - **Restent de la relecture** :
-  - mineurs : déclaration listée deux fois après un rejeu, reste dû calculé à trois endroits, totaux d'e-reporting avec avoirs calculés côté interface, ventilation pouvant proposer un dernier montant négatif sur de très petits montants (refusé ensuite par `verifier`), alerte `alerte.pa.depot_conseille` marquée `V` alors que c'est une rédaction Ristréo.
+  - mineurs : reste dû calculé à trois endroits (résultats identiques, testés), totaux d'e-reporting avec avoirs additionnés côté interface (affichage seulement), alerte `alerte.pa.depot_conseille` marquée `V` alors que c'est une rédaction Ristréo (lot jamais modifié : à corriger par un nouveau lot si besoin).
+  - corrigés (`fix(stockage)` suivant) : déclaration listée deux fois après un rejeu, rejeu déclaration par déclaration (identifiant d'opération exposé), ventilation jamais négative.
 - **Lecture de la file** : `operations_a_traiter` relit toutes les opérations à chaque tour. Le coût croît avec l'historique, à indexer si le volume grandit (`shortcut:` à poser lors de la relecture).
 - **Événements de la pompe vers l'interface** non faits : l'interface recharge à l'entrée d'un écran, après une action et au retour sur la fenêtre.
-- Exposer l'identifiant d'opération des déclarations d'e-reporting (rejeu une par une).
 - Déplacer dans le domaine les types partagés avec l'interface (`LigneFile`, `StatutHistorise`, `ResumeRecue`, `DeclarationEnregistree`).
 - Lecture des factures reçues au format UBL : conservées, mais leurs données ne sont pas lues.
 - Rien n'a été écrit pour le validateur EN 16931 embarqué (ADR 0006).
