@@ -2,6 +2,7 @@
 resolver = "3"
 members = [
     "crates/ristreo-domaine",
+    "crates/ristreo-stockage",
     "crates/ristreo-documents",
     "crates/ristreo-ui",
     "src-tauri",
@@ -16,6 +17,8 @@ publish = false
 
 [workspace.dependencies]
 ristreo-domaine = { path = "crates/ristreo-domaine" }
+ristreo-stockage = { path = "crates/ristreo-stockage" }
+ristreo-documents = { path = "crates/ristreo-documents" }
 rust_decimal = { version = "1.43", features = ["serde-str"] }
 rust_decimal_macros = "1.40"
 serde = { version = "1", features = ["derive"] }
