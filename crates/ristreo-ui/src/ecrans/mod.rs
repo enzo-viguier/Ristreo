@@ -7,3 +7,4 @@ pub mod melanges;
 pub mod parametres;
 pub mod profil;
 pub mod regles;
+pub mod sauvegarde;

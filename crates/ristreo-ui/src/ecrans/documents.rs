@@ -1,7 +1,10 @@
 //! Écran d'accueil : liste des documents.
 
 use leptos::prelude::*;
-use ristreo_domaine::{FiltreDocuments, ResumeDocument, Statut, TypeDocument, format::euros};
+use ristreo_domaine::{
+    EtatSeuil, FiltreDocuments, Nature, ResumeDocument, Statut, SuiviFranchise, TypeDocument,
+    format::euros,
+};
 use wasm_bindgen::JsCast;
 
 use crate::api::appeler;
@@ -56,9 +59,10 @@ pub fn Documents() -> impl IntoView {
             </button>
         </TitreEcran>
         <Bandeau erreur reessayer=Callback::new(move |()| version.update(|v| *v += 1)) />
+        <Franchise version />
         <div class="outils">
             <div class="onglets" role="group" aria-label="Type de document">
-                {[("Tous", None), ("Devis", Some(TypeDocument::Devis)), ("Factures", Some(TypeDocument::Facture))]
+                {[("Tous", None), ("Devis", Some(TypeDocument::Devis)), ("Factures", Some(TypeDocument::Facture)), ("Avoirs", Some(TypeDocument::Avoir))]
                     .into_iter().map(|(nom, t)| view! {
                         <button aria-pressed=move || (type_filtre.get() == t).to_string()
                             on:click=move |_| type_filtre.set(t)>{nom}</button>
@@ -85,6 +89,52 @@ pub fn Documents() -> impl IntoView {
             }
             Some(l) => view! { <TableDocuments lignes=l /> }.into_any(),
         }}
+    }
+}
+
+/// Jauges de la franchise en base (FACTURE §4.1) ; rien hors franchise.
+#[component]
+fn Franchise(version: RwSignal<u64>) -> impl IntoView {
+    let suivi = RwSignal::new(None::<SuiviFranchise>);
+    Effect::new(move |_| {
+        version.track();
+        leptos::task::spawn_local(async move {
+            if let Ok(s) =
+                appeler::<Option<SuiviFranchise>>("suivi_franchise_annee", serde_json::json!({}))
+                    .await
+            {
+                suivi.set(s);
+            }
+        });
+    });
+    move || {
+        suivi.get().map(|s| view! {
+        <section class="franchise" aria-labelledby="titre-franchise">
+            <h2 id="titre-franchise">{format!("Franchise en base {}", s.annee)}</h2>
+            {s.jauges.into_iter().map(|j| {
+                let nature = match j.nature { Nature::Bien => "Ventes de biens", Nature::Service => "Prestations de services" };
+                let alerte = !matches!(j.etat, EtatSeuil::Sous);
+                let max = j.seuil_majore.or(j.seuil_base);
+                view! {
+                    <div class="jauge" class:alerte=alerte>
+                        <div class="jauge-ligne">
+                            <span>{nature}</span>
+                            <span class="num">{euros(j.montant)}
+                                {j.seuil_base.map(|b| format!(" / seuil {}", euros(b)))}</span>
+                        </div>
+                        {max.map(|m| view! {
+                            <meter min="0" max=m.to_string() value=j.montant.to_string()
+                                low=j.seuil_base.unwrap_or(m).to_string() high=j.seuil_base.unwrap_or(m).to_string()
+                                aria-label=format!("{nature} : {} sur {}", euros(j.montant), euros(m))></meter>
+                        })}
+                        {(!j.message.is_empty()).then(|| view! {
+                            <p class=if alerte { "jauge-message" } else { "aide" } role=alerte.then_some("status")>{j.message.clone()}</p>
+                        })}
+                    </div>
+                }
+            }).collect_view()}
+        </section>
+    })
     }
 }
 
@@ -130,7 +180,11 @@ pub fn TableDocuments(lignes: Vec<ResumeDocument>) -> impl IntoView {
                             let jour = c.aujourdhui.get_untracked();
                             let expire = d.type_document == TypeDocument::Devis && d.statut == Statut::Envoye
                                 && d.date_validite.is_some_and(|v| jour > v);
-                            let statut = libelle_statut(d.type_document, d.statut, expire);
+                            let statut = if d.annulee_par_avoir() {
+                                "Annulée par avoir"
+                            } else {
+                                libelle_statut(d.type_document, d.statut, expire)
+                            };
                             view! {
                                 <tr tabindex="0" on:click=move |_| ouvrir(id) on:keydown=move |ev| touche_ligne(ev, id)>
                                     <td>{d.numero.clone().unwrap_or_else(|| "Brouillon".into())}</td>

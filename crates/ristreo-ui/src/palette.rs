@@ -100,10 +100,16 @@ fn actions(editeur: Option<&crate::etat::InfoEditeur>) -> Vec<Entree> {
         }
         if devis && i.statut == Statut::Accepte {
             v.push(e(
-                "Facturer ce devis",
+                "Facturer ce devis…",
                 "",
                 Cible::Editeur(Commande::Facturer),
             ));
+            v.push(e("Créer un avenant", "", Cible::Editeur(Commande::Avenant)));
+        }
+        if i.type_document == TypeDocument::Facture
+            && matches!(i.statut, Statut::Validee | Statut::Payee)
+        {
+            v.push(e("Créer un avoir", "", Cible::Editeur(Commande::Avoir)));
         }
     }
     for (nom, route, touche) in entrees_navigation() {

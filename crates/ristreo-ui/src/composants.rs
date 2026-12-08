@@ -344,6 +344,8 @@ pub fn Modal(
 pub fn libelle_statut(t: TypeDocument, s: Statut, expire: bool) -> &'static str {
     match (t, s) {
         (TypeDocument::Devis, Statut::Envoye) if expire => "Expiré",
+        (TypeDocument::Avoir, Statut::Validee) => "Validé",
+        (TypeDocument::Avoir, Statut::Payee) => "Remboursé",
         (_, Statut::Brouillon) => "Brouillon",
         (_, Statut::Envoye) => "Envoyé",
         (_, Statut::Accepte) => "Accepté",
@@ -357,7 +359,8 @@ pub fn libelle_statut(t: TypeDocument, s: Statut, expire: bool) -> &'static str 
 pub fn Pastille(#[prop(into)] texte: Signal<&'static str>) -> impl IntoView {
     let classe = move || match texte.get() {
         "Brouillon" => "pastille neutre",
-        "Accepté" | "Payée" => "pastille succes",
+        "Accepté" | "Payée" | "Remboursé" => "pastille succes",
+        "Annulée par avoir" => "pastille neutre",
         "Refusé" | "Expiré" => "pastille erreur",
         _ => "pastille accent",
     };

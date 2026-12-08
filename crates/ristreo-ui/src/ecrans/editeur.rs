@@ -429,6 +429,7 @@ pub fn Editeur(source: Source) -> impl IntoView {
     let dialogue_suppression = RwSignal::new(false);
     let dialogue_melange = RwSignal::new(false);
     let dialogue_nom_melange = RwSignal::new(false);
+    let dialogue_facturer = RwSignal::new(false);
     let sous_apercu = RwSignal::new(false);
     let _ = sous_apercu;
     let exporter = Callback::new(move |()| {
@@ -624,7 +625,9 @@ pub fn Editeur(source: Source) -> impl IntoView {
             Commande::Exporter => exporter.run(()),
             Commande::Dupliquer => derive("dupliquer"),
             Commande::NouvelleVersion => derive("nouvelle_version"),
-            Commande::Facturer => derive("facturer_devis"),
+            Commande::Facturer => dialogue_facturer.set(true),
+            Commande::Avoir => derive("creer_avoir"),
+            Commande::Avenant => derive("creer_avenant"),
             Commande::AppliquerMelange(id) => {
                 leptos::task::spawn_local(async move {
                     if let Ok(l) = appeler::<Vec<Melange>>("melanges", serde_json::json!({})).await
@@ -675,13 +678,9 @@ pub fn Editeur(source: Source) -> impl IntoView {
 
     let titre = move || {
         doc.with(|d| {
-            let t = if d.type_document == TypeDocument::Devis {
-                "Devis"
-            } else {
-                "Facture"
-            };
             format!(
-                "{t} · {}",
+                "{} · {}",
+                d.titre(),
                 d.numero.clone().unwrap_or_else(|| "Brouillon".into())
             )
         })
@@ -704,6 +703,7 @@ pub fn Editeur(source: Source) -> impl IntoView {
                     <div class="entete-actions">
                         <ActionsEditeur doc expire=Signal::derive(expire) valider exporter
                             derive=Callback::new(move |s: &'static str| derive(s))
+                            facturer=Callback::new(move |()| dialogue_facturer.set(true))
                             statut=Callback::new(move |s: Statut| statut(s))
                             melange=Callback::new(move |()| dialogue_melange.set(true))
                             enreg_melange=Callback::new(move |()| dialogue_nom_melange.set(true))
@@ -713,7 +713,9 @@ pub fn Editeur(source: Source) -> impl IntoView {
                 {move || (!brouillon.get()).then(|| view! {
                     <p class="bandeau-info" role="note">
                         {doc.with(|d| format!("{} le {} — non modifiable",
-                            if d.type_document == TypeDocument::Devis { "Envoyé" } else { "Validée" }, date_fr(d.date_emission)))}
+                            if d.type_document == TypeDocument::Devis { "Envoyé" } else { "Validé(e)" }, date_fr(d.date_emission)))}
+                        {doc.with(|d| d.facture_origine.as_ref().or(d.avenant_de.as_ref()).map(|r|
+                            format!(" · se rapporte à {} du {}", r.numero, date_fr(r.date))))}
                     </p>
                 })}
                 <div class="onglets-etroits">
@@ -858,6 +860,10 @@ pub fn Editeur(source: Source) -> impl IntoView {
                 </div>
             </Modal>
         })}
+        {move || dialogue_facturer.get().then(|| view! {
+            <DialogueFacturer doc on_fermer=Callback::new(move |()| dialogue_facturer.set(false))
+                derive=Callback::new(move |s: &'static str| { dialogue_facturer.set(false); derive(s) }) />
+        })}
         {move || dialogue_suppression.get().then(|| view! {
             <Modal titre="Supprimer ce brouillon ?" alerte=true on_fermer=Callback::new(move |()| dialogue_suppression.set(false))>
                 <p>"Le brouillon n'a pas de numéro : sa suppression ne laisse aucun trou dans la numérotation."</p>
@@ -904,6 +910,7 @@ fn ActionsEditeur(
     valider: Callback<()>,
     exporter: Callback<()>,
     derive: Callback<&'static str>,
+    facturer: Callback<()>,
     statut: Callback<Statut>,
     melange: Callback<()>,
     enreg_melange: Callback<()>,
@@ -943,7 +950,8 @@ fn ActionsEditeur(
                     v.push(btn("Dupliquer", "Ctrl+D", Callback::new(move |()| derive.run("dupliquer")), false).into_any());
                 }
                 (true, Statut::Accepte) => {
-                    v.push(btn("Facturer ce devis", "", Callback::new(move |()| derive.run("facturer_devis")), true).into_any());
+                    v.push(btn("Facturer…", "", facturer, true).into_any());
+                    v.push(btn("Créer un avenant", "", Callback::new(move |()| derive.run("creer_avenant")), false).into_any());
                     v.push(btn("Exporter le PDF", "Ctrl+E", exporter, false).into_any());
                     v.push(btn("Dupliquer", "Ctrl+D", Callback::new(move |()| derive.run("dupliquer")), false).into_any());
                 }
@@ -952,9 +960,12 @@ fn ActionsEditeur(
                     v.push(btn("Nouvelle version", "", Callback::new(move |()| derive.run("nouvelle_version")), false).into_any());
                     v.push(btn("Dupliquer", "Ctrl+D", Callback::new(move |()| derive.run("dupliquer")), false).into_any());
                 }
-                (false, Statut::Validee) => {
-                    v.push(btn("Marquer payée", "", Callback::new(move |()| statut.run(Statut::Payee)), false).into_any());
+                (false, Statut::Validee | Statut::Payee) if type_doc.get() == TypeDocument::Facture => {
+                    if st.get() == Statut::Validee {
+                        v.push(btn("Marquer payée", "", Callback::new(move |()| statut.run(Statut::Payee)), false).into_any());
+                    }
                     v.push(btn("Exporter le PDF", "Ctrl+E", exporter, true).into_any());
+                    v.push(btn("Créer un avoir", "", Callback::new(move |()| derive.run("creer_avoir")), false).into_any());
                     v.push(btn("Dupliquer", "Ctrl+D", Callback::new(move |()| derive.run("dupliquer")), false).into_any());
                 }
                 (false, _) => {
@@ -964,6 +975,137 @@ fn ActionsEditeur(
             }
             v
         }}
+    }
+}
+
+/// Choix de facturation d'un devis accepté : totale, acompte, situation ou solde (FACTURE §7).
+#[component]
+fn DialogueFacturer(
+    doc: RwSignal<Document>,
+    on_fermer: Callback<()>,
+    derive: Callback<&'static str>,
+) -> impl IntoView {
+    let c = ctx();
+    let id = doc.with_untracked(|d| d.id);
+    let liees = RwSignal::new(None::<Vec<ristreo_domaine::FactureLiee>>);
+    let choix = RwSignal::new("acompte".to_string());
+    let valeur = RwSignal::new("30".to_string());
+    let en_euros = RwSignal::new(false);
+    let erreur = RwSignal::new(None::<String>);
+    leptos::task::spawn_local(async move {
+        match appeler::<Vec<ristreo_domaine::FactureLiee>>(
+            "factures_liees",
+            serde_json::json!({"id": id}),
+        )
+        .await
+        {
+            Ok(l) => {
+                if !l.is_empty() {
+                    choix.set("solde".into());
+                }
+                liees.set(Some(l));
+            }
+            Err(m) => erreur.set(Some(m)),
+        }
+    });
+    let confirmer = move |_| {
+        let ch = choix.get_untracked();
+        if ch == "totale" {
+            derive.run("facturer_devis");
+            return;
+        }
+        let nombre = decimal(&valeur.get_untracked());
+        let demande = match (ch.as_str(), nombre) {
+            ("solde", _) => serde_json::json!("solde"),
+            ("acompte", Some(n)) if en_euros.get_untracked() => {
+                serde_json::json!({"acompte": {"montant": n}})
+            }
+            ("acompte", Some(n)) => serde_json::json!({"acompte": {"pourcentage": n}}),
+            ("situation", Some(n)) => serde_json::json!({"situation": n}),
+            _ => {
+                erreur.set(Some("Saisissez un nombre (ex. 30 ou 30,5).".into()));
+                return;
+            }
+        };
+        leptos::task::spawn_local(async move {
+            match appeler::<Document>(
+                "facturer",
+                serde_json::json!({"id": id, "demande": demande}),
+            )
+            .await
+            {
+                Ok(f) => {
+                    on_fermer.run(());
+                    c.toast("Facture créée (brouillon sans numéro).");
+                    c.aller(Route::Editeur(Source::Id(f.id)));
+                }
+                Err(m) => erreur.set(Some(m)),
+            }
+        });
+    };
+    let options = move || {
+        let deja = liees.with(|l| l.as_ref().is_some_and(|l| !l.is_empty()));
+        let mut v = vec![];
+        if !deja {
+            v.push(("totale", "Facture totale", "Tout le devis en une facture."));
+        }
+        v.push((
+            "acompte",
+            "Acompte",
+            "Une part du devis, avant l'exécution ; déduite au solde.",
+        ));
+        v.push((
+            "situation",
+            "Situation",
+            "Selon l'avancement cumulé des travaux (en %).",
+        ));
+        if deja {
+            v.push((
+                "solde",
+                "Solde",
+                "Le reste du devis, factures précédentes déduites.",
+            ));
+        }
+        v
+    };
+    view! {
+        <Modal titre="Facturer ce devis" on_fermer>
+            {move || liees.get().filter(|l| !l.is_empty()).map(|l| view! {
+                <p class="aide">"Déjà facturé : "
+                    {l.iter().map(|f| format!("{} ({})", f.reference.numero, euros(f.reference.total_ttc))).collect::<Vec<_>>().join(", ")}
+                </p>
+            })}
+            <fieldset class="choix-radio-groupe">
+                <legend>"Type de facture"</legend>
+                <div class="choix-radio">
+                    {move || options().into_iter().map(|(v, l, aide)| view! {
+                        <label title=aide>
+                            <input type="radio" name="facturer" value=v prop:checked=move || choix.get() == v
+                                on:change=move |_| choix.set(v.to_string()) />
+                            {l}
+                        </label>
+                    }).collect_view()}
+                </div>
+            </fieldset>
+            {move || matches!(choix.get().as_str(), "acompte" | "situation").then(|| view! {
+                <div class="champ">
+                    <label for="facturer-valeur">{move || if choix.get() == "situation" {
+                        "Avancement cumulé (%)"
+                    } else if en_euros.get() { "Montant TTC (€)" } else { "Part du devis (%)" }}</label>
+                    <input id="facturer-valeur" data-autofocus inputmode="decimal" prop:value=move || valeur.get()
+                        on:input=move |ev| valeur.set(valeur_evt(&ev)) />
+                </div>
+                {move || (choix.get() == "acompte").then(|| view! {
+                    <label><input type="checkbox" prop:checked=move || en_euros.get()
+                        on:change=move |_| en_euros.update(|b| *b = !*b) />" Saisir un montant en euros"</label>
+                })}
+            })}
+            {move || erreur.get().map(|m| view! { <p class="erreur-champ" role="alert">{m}</p> })}
+            <div class="dialogue-actions">
+                <button class="btn" on:click=move |_| on_fermer.run(())>"Annuler"</button>
+                <button class="btn principal confirmer" on:click=confirmer>"Créer la facture"</button>
+            </div>
+        </Modal>
     }
 }
 

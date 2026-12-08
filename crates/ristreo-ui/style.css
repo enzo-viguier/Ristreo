@@ -245,3 +245,12 @@ button.repli::before { content: "▸ "; } button.repli[aria-expanded="true"]::be
 .pied { margin-top: 1.5rem; padding-top: 1rem; border-top: 1px solid var(--bordure); }
 td.valeur { font-variant-numeric: tabular-nums; word-break: break-word; max-width: 28rem; }
 tr.groupe th { background: none; border: 0; padding: 0.75rem 0 0.25rem; font-size: 1.05rem; color: var(--texte); }
+
+/* Suivi de la franchise (J2) */
+.franchise { border: 1px solid var(--bordure); border-radius: var(--rayon); padding: 0.75rem 1rem; margin-bottom: 1rem; background: var(--surface-2); }
+.franchise h2 { font-size: 1rem; margin: 0 0 0.5rem; }
+.jauge + .jauge { margin-top: 0.75rem; }
+.jauge-ligne { display: flex; justify-content: space-between; gap: 1rem; }
+.jauge meter { width: 100%; height: 0.75rem; }
+.jauge-message { margin: 0.25rem 0 0; font-weight: 600; color: var(--accent-texte); }
+.jauge.alerte { border-left: 3px solid var(--accent-texte); padding-left: 0.5rem; }

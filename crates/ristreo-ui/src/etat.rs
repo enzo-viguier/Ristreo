@@ -27,9 +27,10 @@ pub enum Route {
     Profil,
     Regles,
     Parametres,
+    Sauvegarde,
 }
 
-/// Ordre des entrées de la barre latérale (Ctrl+1 à Ctrl+7).
+/// Ordre des entrées de la barre latérale (Ctrl+1 à Ctrl+8).
 pub fn entrees_navigation() -> Vec<(&'static str, Route, &'static str)> {
     vec![
         ("Documents", Route::Documents, "1"),
@@ -39,6 +40,7 @@ pub fn entrees_navigation() -> Vec<(&'static str, Route, &'static str)> {
         ("Profil", Route::Profil, "5"),
         ("Règles", Route::Regles, "6"),
         ("Paramètres", Route::Parametres, "7"),
+        ("Sauvegarde", Route::Sauvegarde, "8"),
     ]
 }
 
@@ -60,6 +62,8 @@ pub enum Commande {
     Payee,
     NouvelleVersion,
     Facturer,
+    Avoir,
+    Avenant,
     BasculerApercu,
 }
 
