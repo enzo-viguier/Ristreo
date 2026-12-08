@@ -430,6 +430,7 @@ pub fn Editeur(source: Source) -> impl IntoView {
     let dialogue_melange = RwSignal::new(false);
     let dialogue_nom_melange = RwSignal::new(false);
     let dialogue_facturer = RwSignal::new(false);
+    let dialogue_avoir = RwSignal::new(false);
     let sous_apercu = RwSignal::new(false);
     let _ = sous_apercu;
     let exporter = Callback::new(move |()| {
@@ -626,7 +627,7 @@ pub fn Editeur(source: Source) -> impl IntoView {
             Commande::Dupliquer => derive("dupliquer"),
             Commande::NouvelleVersion => derive("nouvelle_version"),
             Commande::Facturer => dialogue_facturer.set(true),
-            Commande::Avoir => derive("creer_avoir"),
+            Commande::Avoir => dialogue_avoir.set(true),
             Commande::Avenant => derive("creer_avenant"),
             Commande::AppliquerMelange(id) => {
                 leptos::task::spawn_local(async move {
@@ -704,6 +705,7 @@ pub fn Editeur(source: Source) -> impl IntoView {
                         <ActionsEditeur doc expire=Signal::derive(expire) valider exporter
                             derive=Callback::new(move |s: &'static str| derive(s))
                             facturer=Callback::new(move |()| dialogue_facturer.set(true))
+                            avoir=Callback::new(move |()| dialogue_avoir.set(true))
                             statut=Callback::new(move |s: Statut| statut(s))
                             melange=Callback::new(move |()| dialogue_melange.set(true))
                             enreg_melange=Callback::new(move |()| dialogue_nom_melange.set(true))
@@ -864,11 +866,21 @@ pub fn Editeur(source: Source) -> impl IntoView {
             <DialogueFacturer doc on_fermer=Callback::new(move |()| dialogue_facturer.set(false))
                 derive=Callback::new(move |s: &'static str| { dialogue_facturer.set(false); derive(s) }) />
         })}
+        {move || dialogue_avoir.get().then(|| view! {
+            <Modal titre="Créer un avoir ?" on_fermer=Callback::new(move |()| dialogue_avoir.set(false))>
+                <p>"Le brouillon d'avoir reprend toutes les lignes de la facture (avoir total). "
+                   "Pour un avoir partiel, retirez ou réduisez des lignes avant de le valider. La facture d'origine ne change pas."</p>
+                <div class="dialogue-actions">
+                    <button class="btn" on:click=move |_| dialogue_avoir.set(false)>"Annuler"</button>
+                    <button class="btn principal confirmer" on:click=move |_| { dialogue_avoir.set(false); derive("creer_avoir") }>"Créer le brouillon d'avoir"</button>
+                </div>
+            </Modal>
+        })}
         {move || dialogue_suppression.get().then(|| view! {
             <Modal titre="Supprimer ce brouillon ?" alerte=true on_fermer=Callback::new(move |()| dialogue_suppression.set(false))>
                 <p>"Le brouillon n'a pas de numéro : sa suppression ne laisse aucun trou dans la numérotation."</p>
                 <div class="dialogue-actions">
-                    <button class="btn" on:click=move |_| dialogue_suppression.set(false)>"Annuler"</button>
+                    <button class="btn" data-autofocus on:click=move |_| dialogue_suppression.set(false)>"Annuler"</button>
                     <button class="btn danger confirmer" on:click=supprimer>"Supprimer"</button>
                 </div>
             </Modal>
@@ -911,6 +923,7 @@ fn ActionsEditeur(
     exporter: Callback<()>,
     derive: Callback<&'static str>,
     facturer: Callback<()>,
+    avoir: Callback<()>,
     statut: Callback<Statut>,
     melange: Callback<()>,
     enreg_melange: Callback<()>,
@@ -965,7 +978,7 @@ fn ActionsEditeur(
                         v.push(btn("Marquer payée", "", Callback::new(move |()| statut.run(Statut::Payee)), false).into_any());
                     }
                     v.push(btn("Exporter le PDF", "Ctrl+E", exporter, true).into_any());
-                    v.push(btn("Créer un avoir", "", Callback::new(move |()| derive.run("creer_avoir")), false).into_any());
+                    v.push(btn("Créer un avoir…", "", avoir, false).into_any());
                     v.push(btn("Dupliquer", "Ctrl+D", Callback::new(move |()| derive.run("dupliquer")), false).into_any());
                 }
                 (false, _) => {

@@ -17,6 +17,7 @@ struct Sauvegarde {
 #[derive(Clone, Deserialize)]
 struct EtatSauvegardes {
     dossier: String,
+    garder_auto: usize,
     sauvegardes: Vec<Sauvegarde>,
 }
 
@@ -39,6 +40,8 @@ pub fn Sauvegardes() -> impl IntoView {
     let c = ctx();
     let etat = RwSignal::new(None::<EtatSauvegardes>);
     let erreur = RwSignal::new(None::<String>);
+    // Échec d'une action (sauvegarder, exporter, vérifier, restaurer) : message sans « Réessayer ».
+    let erreur_action = RwSignal::new(None::<String>);
     let version = RwSignal::new(0u64);
     let occupe = RwSignal::new(false);
     let a_restaurer = RwSignal::new(None::<String>);
@@ -58,38 +61,41 @@ pub fn Sauvegardes() -> impl IntoView {
 
     let sauvegarder = move |_| {
         occupe.set(true);
+        erreur_action.set(None);
         leptos::task::spawn_local(async move {
             match appeler::<String>("sauvegarder", serde_json::json!({})).await {
                 Ok(nom) => {
                     c.toast(format!("Sauvegarde « {nom} » créée."));
                     version.update(|v| *v += 1);
                 }
-                Err(m) => erreur.set(Some(m)),
+                Err(m) => erreur_action.set(Some(m)),
             }
             occupe.set(false);
         });
     };
     let exporter = move |_| {
         occupe.set(true);
+        erreur_action.set(None);
         leptos::task::spawn_local(async move {
             match appeler::<Export>("exporter_tout", serde_json::json!({})).await {
                 Ok(e) => c.toast(format!(
                     "{} document(s) exporté(s) dans {}.",
                     e.documents, e.dossier
                 )),
-                Err(m) => erreur.set(Some(m)),
+                Err(m) => erreur_action.set(Some(m)),
             }
             occupe.set(false);
         });
     };
     let verifier = move |_| {
         occupe.set(true);
+        erreur_action.set(None);
         leptos::task::spawn_local(async move {
             match appeler::<usize>("verifier_journal", serde_json::json!({})).await {
                 Ok(n) => c.toast(format!(
                     "Journal d'audit intact : {n} entrée(s) vérifiée(s)."
                 )),
-                Err(m) => erreur.set(Some(m)),
+                Err(m) => erreur_action.set(Some(m)),
             }
             occupe.set(false);
         });
@@ -99,6 +105,7 @@ pub fn Sauvegardes() -> impl IntoView {
             return;
         };
         occupe.set(true);
+        erreur_action.set(None);
         leptos::task::spawn_local(async move {
             match appeler::<usize>("restaurer", serde_json::json!({ "nom": nom })).await {
                 Ok(n) => {
@@ -110,7 +117,7 @@ pub fn Sauvegardes() -> impl IntoView {
                 }
                 Err(m) => {
                     a_restaurer.set(None);
-                    erreur.set(Some(m));
+                    erreur_action.set(Some(m));
                 }
             }
             occupe.set(false);
@@ -125,8 +132,15 @@ pub fn Sauvegardes() -> impl IntoView {
                 title="Contrôle que l'historique des documents émis n'a pas été modifié">"Vérifier le journal"</button>
         </TitreEcran>
         <Bandeau erreur reessayer=Callback::new(move |()| version.update(|v| *v += 1)) />
+        {move || erreur_action.get().map(|m| view! {
+            <p class="bandeau-erreur" role="alert"><span>{m}</span>
+                <button class="btn" on:click=move |_| erreur_action.set(None)>"Fermer"</button></p>
+        })}
         <p class="doux">
-            "Une sauvegarde automatique est faite chaque jour à l'ouverture (les 30 dernières sont gardées). "
+            {move || etat.with(|e| match e {
+                Some(e) => format!("Une sauvegarde automatique est faite chaque jour à l'ouverture (les {} dernières sont gardées). ", e.garder_auto),
+                None => "Une sauvegarde automatique est faite chaque jour à l'ouverture. ".to_string(),
+            })}
             "« Exporter tout » écrit dans Documents/Ristréo les PDF, XML, données et journal, lisibles sans Ristréo. "
             {move || {
                 // Durée lue dans les règles datées (FACTURE §11), jamais écrite ici.

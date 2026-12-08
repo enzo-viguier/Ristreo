@@ -191,7 +191,7 @@ pub fn Melanges() -> impl IntoView {
             <Modal titre="Supprimer ce Mélange ?" alerte=true on_fermer=Callback::new(move |()| a_supprimer.set(false))>
                 <p>"Les documents déjà faits ne changent pas."</p>
                 <div class="dialogue-actions">
-                    <button class="btn" on:click=move |_| a_supprimer.set(false)>"Annuler"</button>
+                    <button class="btn" data-autofocus on:click=move |_| a_supprimer.set(false)>"Annuler"</button>
                     <button class="btn danger confirmer" on:click=supprimer>"Supprimer"</button>
                 </div>
             </Modal>

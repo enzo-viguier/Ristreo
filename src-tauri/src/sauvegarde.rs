@@ -27,6 +27,8 @@ pub struct Sauvegarde {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct EtatSauvegardes {
     pub dossier: String,
+    /// Nombre de sauvegardes automatiques gardées.
+    pub garder_auto: usize,
     pub sauvegardes: Vec<Sauvegarde>,
 }
 
@@ -98,6 +100,7 @@ pub async fn sauvegardes(app: AppHandle) -> R<EtatSauvegardes> {
     let d = dossier(&app)?;
     Ok(EtatSauvegardes {
         dossier: d.display().to_string(),
+        garder_auto: GARDER_AUTO,
         sauvegardes: lister(&d)?,
     })
 }

@@ -219,7 +219,7 @@ pub fn Carte() -> impl IntoView {
             <Modal titre="Retirer de la Carte ?" alerte=true on_fermer=Callback::new(move |()| a_supprimer.set(None))>
                 <p>"Les documents déjà faits ne changent pas."</p>
                 <div class="dialogue-actions">
-                    <button class="btn" on:click=move |_| a_supprimer.set(None)>"Annuler"</button>
+                    <button class="btn" data-autofocus on:click=move |_| a_supprimer.set(None)>"Annuler"</button>
                     <button class="btn principal confirmer" on:click=move |_| supprimer()>"Retirer"</button>
                 </div>
             </Modal>
