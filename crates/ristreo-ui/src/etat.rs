@@ -121,6 +121,8 @@ pub struct Ctx {
     pub taille: RwSignal<String>,
     pub densite: RwSignal<String>,
     pub animations: RwSignal<String>,
+    /// Couleur d'accent `#RRGGBB` choisie ; vide : couleur de la marque.
+    pub accent: RwSignal<String>,
 }
 
 impl Ctx {
@@ -147,6 +149,7 @@ impl Ctx {
             taille: RwSignal::new(pref("ristreo.taille", "100")),
             densite: RwSignal::new(pref("ristreo.densite", "confortable")),
             animations: RwSignal::new(pref("ristreo.animations", "systeme")),
+            accent: RwSignal::new(pref("ristreo.accent", "")),
         }
     }
 
@@ -318,17 +321,19 @@ pub fn appliquer_preferences(ctx: Ctx) {
     }
     Effect::new(move |_| {
         suivi.track();
-        let (theme, taille, densite, anim) = (
+        let (theme, taille, densite, anim, accent) = (
             ctx.theme.get(),
             ctx.taille.get(),
             ctx.densite.get(),
             ctx.animations.get(),
+            ctx.accent.get(),
         );
         for (cle, v) in [
             ("ristreo.theme", &theme),
             ("ristreo.taille", &taille),
             ("ristreo.densite", &densite),
             ("ristreo.animations", &anim),
+            ("ristreo.accent", &accent),
         ] {
             pref_ecrire(cle, v);
         }
@@ -351,6 +356,33 @@ pub fn appliquer_preferences(ctx: Ctx) {
         if let Some(h) = racine.dyn_ref::<web_sys::HtmlElement>() {
             let pct = taille.parse::<f64>().unwrap_or(100.0);
             let _ = h.style().set_property("font-size", &format!("{pct}%"));
+            // Accent personnalisé : posé en ligne, il l'emporte sur les variables du thème.
+            let style = h.style();
+            let ajuste = crate::accent::ajuster(&accent, resolu == "sombre");
+            for (nom, valeur) in [
+                ("--accent", ajuste.as_ref().map(|a| a.accent.clone())),
+                (
+                    "--accent-texte",
+                    ajuste.as_ref().map(|a| a.accent_texte.clone()),
+                ),
+                (
+                    "--bouton-fond",
+                    ajuste.as_ref().map(|a| a.bouton_fond.clone()),
+                ),
+                (
+                    "--bouton-texte",
+                    ajuste.as_ref().map(|a| a.bouton_texte.clone()),
+                ),
+            ] {
+                match valeur {
+                    Some(v) => {
+                        let _ = style.set_property(nom, &v);
+                    }
+                    None => {
+                        let _ = style.remove_property(nom);
+                    }
+                }
+            }
         }
     });
 }

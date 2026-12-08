@@ -28,6 +28,49 @@ fn Radios(
     }
 }
 
+/// Couleur d'accent de l'interface : ajustée si elle manque de contraste dans un thème.
+#[component]
+fn Accent() -> impl IntoView {
+    let c = ctx();
+    let valeur = move || {
+        let a = c.accent.get();
+        if a.is_empty() {
+            "#c8692d".to_string()
+        } else {
+            a
+        }
+    };
+    let notes = move || {
+        let a = c.accent.get();
+        [("clair", false), ("sombre", true)]
+            .into_iter()
+            .filter_map(|(nom, sombre)| {
+                crate::accent::ajuster(&a, sombre).filter(|x| x.modifie).map(|x| {
+                    format!(
+                        "Thème {nom} : cette teinte manquait de contraste ; elle est remplacée automatiquement par {} (boutons : {}).",
+                        x.accent, x.bouton_fond
+                    )
+                })
+            })
+            .collect::<Vec<_>>()
+    };
+    view! {
+        <fieldset class="choix-radio-groupe">
+            <legend>"Couleur d'accent"</legend>
+            <div class="rangee-couleur">
+                <label for="accent-interface" class="sr-only">"Couleur d'accent de l'interface"</label>
+                <input id="accent-interface" type="color" aria-describedby="accent-aide" prop:value=valeur
+                    on:input=move |e| c.accent.set(crate::util::valeur_evt(&e)) />
+                <button class="btn petit" on:click=move |_| c.accent.set(String::new())>"Couleur Ristréo"</button>
+            </div>
+            <div id="accent-aide" class="aide" role="status">
+                "Boutons, repères et liens de l'interface (pas les documents). Si la teinte est trop claire ou trop foncée pour un thème, Ristréo l'ajuste pour garder le texte lisible."
+                {move || notes().into_iter().map(|n| view! { <p>{n}</p> }).collect_view()}
+            </div>
+        </fieldset>
+    }
+}
+
 #[component]
 pub fn Parametres() -> impl IntoView {
     let c = ctx();
@@ -42,6 +85,7 @@ pub fn Parametres() -> impl IntoView {
             options=vec![("confortable", "Confortable"), ("compacte", "Compacte")] />
         <Radios legende="Animations" nom="animations" valeur=c.animations
             options=vec![("systeme", "Suivre le système"), ("normales", "Activées"), ("reduites", "Réduites")] />
+        <Accent />
         <crate::ecrans::messagerie::Messagerie />
     }
 }

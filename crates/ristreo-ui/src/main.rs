@@ -1,6 +1,7 @@
 //! Interface de Ristréo (Leptos, rendu client). Aucune logique métier : tout passe par les
 //! commandes Tauri ; les types viennent de `ristreo-domaine`.
 
+mod accent;
 mod api;
 mod app;
 mod composants;
