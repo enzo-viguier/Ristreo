@@ -36,6 +36,8 @@ struct Rapport {
     ajoutes: usize,
     remplaces: usize,
     ignores: usize,
+    #[serde(default)]
+    completes: usize,
 }
 
 fn resume(c: &Client) -> String {
@@ -58,6 +60,7 @@ pub fn DialogueImport(fermer: Callback<()>, fait: Callback<()>) -> impl IntoView
     let choix = RwSignal::new(Vec::<RwSignal<String>>::new());
     let erreur = RwSignal::new(None::<String>);
     let occupe = RwSignal::new(false);
+    let pour_tous = RwSignal::new(String::new());
 
     let lire = move |ev: web_sys::Event| {
         let Some(fichier) = ev
@@ -130,12 +133,15 @@ pub fn DialogueImport(fermer: Callback<()>, fait: Callback<()>) -> impl IntoView
             .await
             {
                 Ok(r) => {
-                    c.toast(format!(
-                        "Import terminé : {}, {}, {}.",
+                    let mut parties = vec![
                         pluriel(r.ajoutes, "client ajouté", "clients ajoutés"),
                         pluriel(r.remplaces, "remplacé", "remplacés"),
-                        pluriel(r.ignores, "ignoré", "ignorés"),
-                    ));
+                    ];
+                    if r.completes > 0 {
+                        parties.push(pluriel(r.completes, "complété", "complétés"));
+                    }
+                    parties.push(pluriel(r.ignores, "ignoré", "ignorés"));
+                    c.toast(format!("Import terminé : {}.", parties.join(", ")));
                     fait.run(());
                 }
                 Err(m) => {
@@ -152,14 +158,20 @@ pub fn DialogueImport(fermer: Callback<()>, fait: Callback<()>) -> impl IntoView
         };
         let choix_v: Vec<String> = choix.get().iter().map(|s| s.get()).collect();
         let remplaces = choix_v.iter().filter(|c| *c == "remplacer").count();
+        let completes = choix_v.iter().filter(|c| *c == "completer").count();
         let ajoutes = a.nouveaux.len() + choix_v.iter().filter(|c| *c == "ajouter").count();
+        let mut suite = vec![];
         if remplaces > 0 {
-            format!(
-                "Importer {} ({remplaces} remplacés)",
-                pluriel(ajoutes, "client", "clients")
-            )
+            suite.push(format!("{remplaces} remplacés"));
+        }
+        if completes > 0 {
+            suite.push(format!("{completes} complétés"));
+        }
+        let base = format!("Importer {}", pluriel(ajoutes, "client", "clients"));
+        if suite.is_empty() {
+            base
         } else {
-            format!("Importer {}", pluriel(ajoutes, "client", "clients"))
+            format!("{base} ({})", suite.join(", "))
         }
     };
     let rien_a_importer = move || {
@@ -196,6 +208,23 @@ pub fn DialogueImport(fermer: Callback<()>, fait: Callback<()>) -> impl IntoView
                 {(!a.doublons.is_empty()).then(|| view! {
                     <h3>"Doublons"</h3>
                     <p class="doux">"Aucune fiche n'est modifiée sans votre choix ; par défaut, le doublon est ignoré."</p>
+                    <div class="champ">
+                        <label for="import-pour-tous">"Pour tous les doublons"</label>
+                        <select id="import-pour-tous" prop:value=move || pour_tous.get()
+                            on:change=move |e| {
+                                let v = crate::util::valeur_evt(&e);
+                                if !v.is_empty() {
+                                    choix.with_untracked(|l| l.iter().for_each(|s| s.set(v.clone())));
+                                }
+                                pour_tous.set(v);
+                            }>
+                            <option value="">"Choisir pour chaque ligne"</option>
+                            <option value="ignorer">"Ignorer (garder la fiche existante)"</option>
+                            <option value="completer">"Compléter la fiche existante (remplit seulement les cases vides)"</option>
+                            <option value="remplacer">"Remplacer par la ligne du fichier (les cases vides effacent la valeur)"</option>
+                            <option value="ajouter">"Ajouter comme nouveau client"</option>
+                        </select>
+                    </div>
                     <ul class="import-liste">
                         {a.doublons.iter().cloned().enumerate().map(|(i, d)| {
                             let id = format!("import-doublon-{i}");
@@ -213,6 +242,7 @@ pub fn DialogueImport(fermer: Callback<()>, fait: Callback<()>) -> impl IntoView
                                             <select id=id.clone() prop:value=move || sel.get()
                                                 on:change=move |e| sel.set(crate::util::valeur_evt(&e))>
                                                 <option value="ignorer">"Ignorer (garder la fiche existante)"</option>
+                                                <option value="completer">"Compléter la fiche existante (remplit seulement les cases vides)"</option>
                                                 <option value="remplacer">"Remplacer par la ligne du fichier (les cases vides effacent la valeur)"</option>
                                                 <option value="ajouter">"Ajouter comme nouveau client"</option>
                                             </select>

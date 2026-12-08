@@ -10,7 +10,7 @@ use serde::Deserialize;
 
 use crate::api::appeler;
 use crate::composants::{Case, Choix};
-use crate::etat::{Modif, ctx};
+use crate::etat::{Modif, Route, ctx};
 use crate::util::{anti_rebond, valeur_evt};
 
 #[derive(Deserialize, Clone)]
@@ -47,7 +47,7 @@ pub fn erreur_couleur(c: &str) -> Option<String> {
     })
 }
 
-fn document_demo(jour: chrono::NaiveDate) -> Document {
+fn document_demo(jour: chrono::NaiveDate, type_document: TypeDocument) -> Document {
     let ligne = |des: &str, q: i64, p: i64| Ligne {
         designation: des.into(),
         description: Some("Détail de la prestation d'exemple.".into()),
@@ -78,7 +78,7 @@ fn document_demo(jour: chrono::NaiveDate) -> Document {
             ligne("Prestation d'exemple", 2, 120),
             ligne("Fourniture d'exemple", 5, 18),
         ],
-        ..Document::nouveau(TypeDocument::Devis, jour, 30)
+        ..Document::nouveau(type_document, jour, 30)
     }
 }
 
@@ -96,6 +96,8 @@ pub fn SectionApparence(ent: RwSignal<Entreprise>) -> impl IntoView {
     let erreur_ap = RwSignal::new(None::<String>);
     let occupe = RwSignal::new(false);
     let generation = RwSignal::new(0u64);
+    // Le bloc légal d'une facture diffère de celui d'un devis : on peut vérifier les deux.
+    let nature = RwSignal::new(TypeDocument::Devis);
     let notifier = move || {
         if let Some(m) = modif {
             m.0.update(|n| *n += 1);
@@ -112,7 +114,7 @@ pub fn SectionApparence(ent: RwSignal<Entreprise>) -> impl IntoView {
         generation.set(g);
         let theme = ent.with_untracked(|e| e.theme.clone());
         // Une couleur refusée n'est jamais envoyée : l'aperçu garde la dernière valeur valable.
-        let doc = document_demo(c.aujourdhui.get_untracked());
+        let doc = document_demo(c.aujourdhui.get_untracked(), nature.get_untracked());
         occupe.set(true);
         leptos::task::spawn_local(async move {
             let r = appeler::<Vec<String>>(
@@ -139,6 +141,7 @@ pub fn SectionApparence(ent: RwSignal<Entreprise>) -> impl IntoView {
         let lancer = lancer.clone();
         move |_| {
             ent.with(|e| e.theme.clone());
+            nature.track();
             lancer();
         }
     });
@@ -232,15 +235,39 @@ pub fn SectionApparence(ent: RwSignal<Entreprise>) -> impl IntoView {
                     </fieldset>
                 </div>
                 <div class="apercu-theme" aria-label="Aperçu avec ce réglage">
-                    {move || erreur_ap.get().map(|m| view! { <p class="bandeau-erreur" role="alert">{m}</p> })}
+                    <div class="onglets" role="group" aria-label="Type de document d'exemple"
+                        on:keydown=move |e: web_sys::KeyboardEvent| if matches!(e.key().as_str(), "ArrowLeft" | "ArrowRight") {
+                            e.prevent_default();
+                            let (autre, id) = if nature.get_untracked() == TypeDocument::Devis {
+                                (TypeDocument::Facture, "apercu-facture")
+                            } else {
+                                (TypeDocument::Devis, "apercu-devis")
+                            };
+                            nature.set(autre);
+                            crate::util::focus_id(id.into());
+                        }>
+                        <button id="apercu-devis" aria-pressed=move || (nature.get() == TypeDocument::Devis).to_string()
+                            on:click=move |_| nature.set(TypeDocument::Devis)>"Devis"</button>
+                        <button id="apercu-facture" aria-pressed=move || (nature.get() == TypeDocument::Facture).to_string()
+                            on:click=move |_| nature.set(TypeDocument::Facture)>"Facture"</button>
+                    </div>
+                    {move || erreur_ap.get().map(|m| view! {
+                        <p class="bandeau-erreur" role="alert"><span>{m}</span>
+                            <button class="btn" on:click=move |_| c.aller(Route::Regles(None))>"Ouvrir les Règles"</button></p>
+                    })}
                     <div class="pages" aria-busy=move || occupe.get().to_string() class:occupe=move || occupe.get()>
-                        {move || pages.get().into_iter().take(1).map(|svg| {
-                            let src = format!("data:image/svg+xml;charset=utf-8,{}", String::from(js_sys::encode_uri_component(&svg)));
-                            view! { <img class="page" src=src alt="Aperçu d'un devis d'exemple avec ce thème" /> }
-                        }).collect_view()}
+                        {move || {
+                            let p = pages.get();
+                            let n = p.len();
+                            let de = if nature.get() == TypeDocument::Devis { "du devis" } else { "de la facture" };
+                            p.into_iter().enumerate().map(|(i, svg)| {
+                                let src = format!("data:image/svg+xml;charset=utf-8,{}", String::from(js_sys::encode_uri_component(&svg)));
+                                view! { <img class="page" src=src alt=format!("Page {} sur {n} {de} d'exemple", i + 1) /> }
+                            }).collect_view()
+                        }}
                         {move || (pages.with(|p| p.is_empty()) && erreur_ap.get().is_none()).then(|| view! { <p class="doux">"Aperçu en préparation…"</p> })}
                     </div>
-                    <p class="doux">"Devis d'exemple, sans valeur."</p>
+                    <p class="doux">{move || if nature.get() == TypeDocument::Devis { "Devis d'exemple, sans valeur." } else { "Facture d'exemple, sans valeur." }}</p>
                 </div>
             </div>
         </section>

@@ -1,5 +1,4 @@
 //! Plateforme agréée : types d'échange des commandes, libellés venant des règles, pastille et frise.
-#![allow(dead_code)] // retiré quand tous les écrans du J4 utilisent ce module
 //!
 //! Les types `LigneFile`, `StatutHistorise`, `ResumeRecue` et `DeclarationEnregistree` vivent dans
 //! `ristreo-stockage`, dont l'interface ne dépend pas : leurs miroirs en lecture seule sont ici.
@@ -263,4 +262,23 @@ pub fn rejouer(c: Ctx, operation: Option<Uuid>, texte_ok: &'static str) {
         }
         c.actualiser();
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn horodatage_lisible_ou_brut() {
+        assert_eq!(date_heure("2026-12-08T14:05:00+01:00"), "08/12/2026 14:05");
+        assert_eq!(date_heure("2026-12-08"), "08/12/2026");
+        assert_eq!(date_heure("hier"), "hier");
+        assert_eq!(jour("2026-12-08T14:05:00Z"), "08/12/2026");
+    }
+
+    #[test]
+    fn nature_connue_ou_valeur_brute() {
+        assert_eq!(nature("depot"), "Dépôt de facture");
+        assert_eq!(nature("autre-chose"), "autre-chose");
+    }
 }

@@ -849,12 +849,19 @@ pub fn Editeur(source: Source) -> impl IntoView {
                                     {move || anomalies.get().into_iter().enumerate().map(|(i, a)| {
                                         let id = a.id.clone();
                                         let profil = cible_anomalie(&a.id) == CibleAnomalie::Profil;
+                                        let regles = a.id == "regles";
                                         view! {
                                             <li>
                                                 <button class="lien" id=(i == 0).then_some("ed-premiere-anomalie")
                                                     on:click=move |_| aller_anomalie(id.clone())>{a.message.clone()}</button>
                                                 " "<span class="cle">{a.id.clone()}</span>
                                                 {profil.then(|| view! { <button class="lien" on:click=move |_| c.aller(Route::Parametres(Section::Entreprise))>"Ouvrir le Profil"</button> })}
+                                                {regles.then(|| view! {
+                                                    <button class="lien" on:click=move |_| {
+                                                        let cible = c.renouveler.get_untracked().into_iter().next();
+                                                        c.aller(Route::Regles(cible.map(|(k, fin)| (k, fin.succ_opt().unwrap_or(fin)))));
+                                                    }>{move || if c.renouveler.with(|r| r.is_empty()) { "Ouvrir les Règles" } else { "Saisir la nouvelle valeur" }}</button>
+                                                })}
                                             </li>
                                         }
                                     }).collect_view()}

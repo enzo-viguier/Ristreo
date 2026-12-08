@@ -422,3 +422,36 @@ pub fn Ereporting() -> impl IntoView {
         })}
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use chrono::NaiveDate;
+
+    fn ligne(type_document: TypeDocument, ttc: i64) -> LigneEReporting {
+        LigneEReporting {
+            numero: "X".into(),
+            date: NaiveDate::from_ymd_opt(2026, 12, 1).unwrap_or_default(),
+            type_document,
+            type_client: TypeClient::Particulier,
+            pays_client: "FR".into(),
+            montants: vec![MontantEncaisse {
+                taux_tva: Some(Decimal::new(20, 0)),
+                ttc: Decimal::new(ttc, 0),
+                tva: Decimal::new(ttc / 6, 0),
+            }],
+        }
+    }
+
+    #[test]
+    fn un_avoir_se_retranche_des_totaux() {
+        let l = [
+            ligne(TypeDocument::Facture, 120),
+            ligne(TypeDocument::Avoir, 60),
+        ];
+        let t = totaux_par_taux(&l);
+        assert_eq!(t.len(), 1);
+        assert_eq!(t[0].1, Decimal::new(60, 0));
+        assert_eq!(total_ligne(&l[1]), Decimal::new(-60, 0));
+    }
+}
