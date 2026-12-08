@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use chrono::{Local, NaiveDate};
 use ristreo_stockage::{Base, Export};
 use serde::Serialize;
-use tauri::{AppHandle, Manager, State};
+use tauri::{AppHandle, Manager};
 
 use crate::Etat;
 use crate::commandes::{R, aujourdhui, base, texte};
@@ -103,12 +103,17 @@ pub async fn sauvegardes(app: AppHandle) -> R<EtatSauvegardes> {
 }
 
 #[tauri::command]
-pub async fn sauvegarder(app: AppHandle, etat: State<'_, Etat>) -> R<String> {
-    let nom = format!("{}.sqlite3", Local::now().format("%Y-%m-%d-%H%M%S"));
-    base(&etat)?
-        .sauvegarder(&dossier(&app)?.join(&nom))
-        .map_err(texte)?;
-    Ok(nom)
+pub async fn sauvegarder(app: AppHandle) -> R<String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let nom = format!("{}.sqlite3", Local::now().format("%Y-%m-%d-%H%M%S"));
+        let chemin = dossier(&app)?.join(&nom);
+        base(&app.state::<Etat>())?
+            .sauvegarder(&chemin)
+            .map_err(texte)?;
+        Ok(nom)
+    })
+    .await
+    .map_err(texte)?
 }
 
 /// Restaure une sauvegarde du dossier ; l'état actuel est d'abord copié (« avant-restauration »).

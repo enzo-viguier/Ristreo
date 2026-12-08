@@ -732,6 +732,25 @@ fn liens_a_l_emission(conn: &Connection, doc: &Document, entreprise: &Entreprise
                     r.numero
                 ))
             })?)?;
+            // Un acompte ou une situation déjà déduits d'une facture suivante se corrigent par
+            // un avoir sur cette dernière, sinon le cumul facturé du devis serait faussé.
+            if let Some(devis) = fige.document.devis_origine {
+                let suivantes = figes(
+                    conn,
+                    "type = 'facture' AND IFNULL(genre, '') <> 'avoir' AND devis_origine_id = ?1",
+                    &devis.to_string(),
+                )?;
+                if let Some(f) = suivantes
+                    .iter()
+                    .find(|f| f.document.factures_deduites.iter().any(|d| d.id == r.id))
+                {
+                    return Err(Error::Production(format!(
+                        "la facture n° {} est déjà déduite de la facture n° {} : établissez l'avoir sur cette dernière",
+                        r.numero,
+                        f.numero().unwrap_or_default()
+                    )));
+                }
+            }
             let deja: Decimal = avoirs_de(conn, r.id)?
                 .iter()
                 .map(|a| a.totaux.total_ttc)
@@ -740,6 +759,13 @@ fn liens_a_l_emission(conn: &Connection, doc: &Document, entreprise: &Entreprise
         }
         _ => None,
     };
+    if doc.type_document == TypeDocument::Facture
+        && let Some(devis_id) = doc.devis_origine
+    {
+        let devis = lire_document(conn, devis_id)?;
+        ristreo_domaine::controler_facture_de_devis(&devis, &factures_liees(conn, devis_id)?, doc)
+            .map_err(|e| Error::Production(e.to_string()))?;
+    }
     if matches!(
         doc.nature_facture,
         NatureFacture::Situation | NatureFacture::Solde

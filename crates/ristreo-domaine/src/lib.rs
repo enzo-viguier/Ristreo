@@ -30,8 +30,8 @@ pub use entreprise::{
 };
 pub use error::Error;
 pub use facturation::{
-    BaseTaux, FactureLiee, Part, bases, facturer_acompte, facturer_situation, facturer_solde,
-    verifier_deductions,
+    BaseTaux, FactureLiee, Part, bases, controler_facture_de_devis, facturer_acompte,
+    facturer_situation, facturer_solde, verifier_deductions,
 };
 pub use fige::{DocumentFige, Exoneration, exoneration, libelle_taux, montant_ttc, preparer};
 pub use franchise::{

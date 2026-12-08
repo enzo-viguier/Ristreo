@@ -94,6 +94,16 @@ impl Base {
     /// (empreinte du figé et du PDF stockés). Renvoie le nombre d'entrées vérifiées.
     pub fn verifier_journal(&self) -> Result<usize> {
         let entrees = self.journal()?;
+        // Copie d'une base du J1 (avant la migration 0005) : pas de colonne `xml`.
+        let a_xml: bool = self.conn.query_row(
+            "SELECT EXISTS (SELECT 1 FROM pragma_table_info('document') WHERE name = 'xml')",
+            [],
+            |r| r.get(0),
+        )?;
+        let requete = format!(
+            "SELECT fige, pdf, {} FROM document WHERE id = ?1 AND empreinte = ?2",
+            if a_xml { "xml" } else { "NULL" }
+        );
         let mut precedente = ORIGINE.to_string();
         for e in &entrees {
             let attendue = empreinte(
@@ -109,11 +119,9 @@ impl Base {
             if e.evenement == "emission" {
                 let (fige, pdf, xml): (String, Vec<u8>, Option<Vec<u8>>) = self
                     .conn
-                    .query_row(
-                        "SELECT fige, pdf, xml FROM document WHERE id = ?1 AND empreinte = ?2",
-                        params![e.document_id, e.empreinte],
-                        |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
-                    )
+                    .query_row(&requete, params![e.document_id, e.empreinte], |r| {
+                        Ok((r.get(0)?, r.get(1)?, r.get(2)?))
+                    })
                     .optional()?
                     .ok_or(Error::JournalAltere(e.id))?;
                 let donnees: serde_json::Value = serde_json::from_str(&e.donnees)?;

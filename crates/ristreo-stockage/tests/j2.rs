@@ -301,6 +301,65 @@ fn acompte_puis_solde_en_base_solde_perime_refuse() {
     assert_eq!(r.nature_facture, NatureFacture::Acompte);
 }
 
+/// FACTURE §7 : un solde se corrige par un avoir total (déductions comprises) ; l'acompte
+/// déjà déduit ne peut plus être crédité seul ; un acompte ne dépasse jamais le devis, même
+/// préparé avant l'émission d'un autre ; une facture totale ne suit pas un acompte.
+#[test]
+fn f07_avoir_total_d_un_solde_et_cumul_du_devis_controle_a_l_emission() {
+    let mut base = base(&sas());
+    let jour = date(2026, 12, 8);
+    let regles = base.regles().unwrap();
+    let devis = devis_accepte(&mut base, jour);
+    let acompte = |base: &Base, pct| {
+        facturer_acompte(
+            &sas(),
+            &devis,
+            Part::Pourcentage(pct),
+            &base.factures_liees(devis.id).unwrap(),
+            &regles,
+            jour,
+            30,
+        )
+        .unwrap()
+    };
+    // Deux acomptes de 60 % préparés avant toute émission : le second est refusé à l'émission.
+    let a1 = base
+        .enregistrer_brouillon(acompte(&base, dec!(60)), H)
+        .unwrap();
+    let a2 = base
+        .enregistrer_brouillon(acompte(&base, dec!(60)), H)
+        .unwrap();
+    let totale = base
+        .enregistrer_brouillon(devis.facturer(jour, 30).unwrap(), H)
+        .unwrap();
+    base.emettre(a1.id, H, produire).unwrap();
+    let erreur = base.emettre(a2.id, H, produire).unwrap_err().to_string();
+    assert!(erreur.contains("dépasse le reste"), "{erreur}");
+    let erreur = base
+        .emettre(totale.id, H, produire)
+        .unwrap_err()
+        .to_string();
+    assert!(erreur.contains("facturez le solde"), "{erreur}");
+
+    let liees = base.factures_liees(devis.id).unwrap();
+    let solde = facturer_solde(&devis, &liees, &regles, jour, 30).unwrap();
+    let (solde_id, n) = emettre(&mut base, solde);
+    assert_eq!(n.unwrap(), "F2026-000002");
+    // Avoir sur l'acompte déjà déduit : refusé, il faut corriger le solde.
+    let erreur = emettre_avoir(&mut base, a1.id, jour)
+        .1
+        .unwrap_err()
+        .to_string();
+    assert!(erreur.contains("déjà déduite"), "{erreur}");
+    // Avoir total du solde, sans retouche : accepté, au montant exact du solde.
+    let (avoir_id, n) = emettre_avoir(&mut base, solde_id, jour);
+    assert_eq!(n.unwrap(), "A2026-000001");
+    assert_eq!(
+        base.document_fige(avoir_id).unwrap().totaux.total_ttc,
+        base.document_fige(solde_id).unwrap().totaux.total_ttc
+    );
+}
+
 #[test]
 fn seuil_majore_depasse_bloque_en_base_la_facture_qui_le_franchit() {
     let micro = Entreprise {
@@ -410,6 +469,29 @@ fn f10_sauvegarde_puis_restauration_journal_verifie_documents_identiques() {
     // Restaurer la copie sur la base d'origine, inchangée depuis : accepté.
     assert_eq!(base.restaurer(&copie, &securite).unwrap(), 3);
     for f in [chemin, copie, cible, securite] {
+        std::fs::remove_file(f).ok();
+    }
+}
+
+/// Une copie d'une base du J1 (version 3, sans colonne `xml`) se contrôle sans erreur SQL.
+#[test]
+fn f10_copie_d_une_base_j1_controlee_avant_restauration() {
+    let chemin = temporaire("sqlite3");
+    let mut base = Base::ouvrir(&chemin).unwrap();
+    base.enregistrer_entreprise(&sas()).unwrap();
+    devis_accepte(&mut base, date(2026, 12, 8));
+    let copie = temporaire("sqlite3");
+    base.sauvegarder(&copie).unwrap();
+    let conn = rusqlite::Connection::open(&copie).unwrap();
+    conn.execute_batch(
+        "DROP TRIGGER document_immuable_j2;
+         ALTER TABLE document DROP COLUMN xml;
+         PRAGMA user_version = 3;",
+    )
+    .unwrap();
+    drop(conn);
+    assert!(base.controler_sauvegarde(&copie).unwrap() >= 1);
+    for f in [chemin, copie] {
         std::fs::remove_file(f).ok();
     }
 }

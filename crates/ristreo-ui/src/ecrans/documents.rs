@@ -112,7 +112,12 @@ fn Franchise(version: RwSignal<u64>) -> impl IntoView {
         <section class="franchise" aria-labelledby="titre-franchise">
             <h2 id="titre-franchise">{format!("Franchise en base {}", s.annee)}</h2>
             {s.jauges.into_iter().map(|j| {
-                let nature = match j.nature { Nature::Bien => "Ventes de biens", Nature::Service => "Prestations de services" };
+                // Activité mixte : le montant comparé au seuil des biens est le total (règle `[C]`).
+                let nature = match j.nature {
+                    Nature::Bien if j.montant != s.cumul.biens => "Activité mixte : biens et services",
+                    Nature::Bien => "Ventes de biens",
+                    Nature::Service => "Prestations de services",
+                };
                 let alerte = !matches!(j.etat, EtatSeuil::Sous);
                 let max = j.seuil_majore.or(j.seuil_base);
                 view! {

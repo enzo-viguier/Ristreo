@@ -198,6 +198,22 @@ fn verifier_cumul(devis: &Document, deja: &[FactureLiee], nouveau: Decimal) -> R
     Ok(())
 }
 
+/// Contrôle, à l'émission, d'une facture créée depuis un devis face aux factures déjà émises
+/// sur ce devis : une facture totale n'en suit aucune, un acompte ne dépasse pas le reste.
+pub fn controler_facture_de_devis(
+    devis: &Document,
+    deja: &[FactureLiee],
+    doc: &Document,
+) -> Result<(), Error> {
+    match doc.nature_facture {
+        NatureFacture::Normale if deja.iter().any(|f| !f.total_ht().is_zero()) => Err(erreur(
+            "ce devis a déjà des factures émises : supprimez ce brouillon et facturez le solde depuis le devis.",
+        )),
+        NatureFacture::Acompte => verifier_cumul(devis, deja, total_ht(doc)),
+        _ => Ok(()),
+    }
+}
+
 /// Facture d'acompte sur un devis accepté : une ligne par taux et nature du devis.
 pub fn facturer_acompte(
     entreprise: &Entreprise,
@@ -308,6 +324,11 @@ pub fn facturer_solde(
             "les factures déjà émises dépassent le devis : établissez un avoir plutôt qu'un solde.",
         ));
     }
+    if total_ht(&doc).is_zero() {
+        return Err(erreur(
+            "le devis est déjà entièrement facturé : aucun solde à facturer.",
+        ));
+    }
     Ok(doc)
 }
 
@@ -315,7 +336,9 @@ pub fn facturer_solde(
 /// de déduction vise une facture listée. Renvoie les messages d'anomalie.
 pub fn verifier_deductions(doc: &Document) -> Vec<String> {
     let mut messages = Vec::new();
-    for r in &doc.factures_deduites {
+    // Un avoir partiel peut ne créditer qu'une partie du solde, sans ses déductions.
+    let partiel_permis = doc.type_document == TypeDocument::Avoir;
+    for r in doc.factures_deduites.iter().filter(|_| !partiel_permis) {
         if !doc
             .lignes
             .iter()

@@ -412,9 +412,18 @@ fn emis(mut doc: Document, numero: &str, statut: Statut) -> Document {
 }
 
 /// Devis SAS accepté, facture d'acompte de 30 %, facture de solde qui la déduit.
-pub fn acompte_et_solde() -> Result<(Document, Document), String> {
+pub fn acompte_situation_solde() -> Result<(Document, Document, Document), String> {
     let regles = Regles::initiales().map_err(|e| e.to_string())?;
     let devis = emis(devis_sas_b2b(), "D2026-000003", Statut::Accepte);
+    let lier = |doc: &Document, numero: &str| -> Result<(Document, FactureLiee), String> {
+        let fige = figer(&sas(), doc, numero)?;
+        let fige = DocumentFige {
+            document: emis(fige.document, numero, Statut::Validee),
+            ..fige
+        };
+        let liee = FactureLiee::depuis(&fige, &[]).ok_or("facture sans numéro")?;
+        Ok((fige.document, liee))
+    };
     let acompte = facturer_acompte(
         &sas(),
         &devis,
@@ -425,14 +434,22 @@ pub fn acompte_et_solde() -> Result<(Document, Document), String> {
         30,
     )
     .map_err(|e| e.to_string())?;
-    let fige = figer(&sas(), &acompte, "F2026-000010")?;
-    let fige = DocumentFige {
-        document: emis(fige.document, "F2026-000010", Statut::Validee),
-        ..fige
-    };
-    let liee = FactureLiee::depuis(&fige, &[]).ok_or("acompte sans numéro")?;
-    let solde = facturer_solde(&devis, &[liee], &regles, jour(), 30).map_err(|e| e.to_string())?;
-    Ok((fige.document, solde))
+    let (acompte, l1) = lier(&acompte, "F2026-000010")?;
+    // Situation à 60 % cumulés : l'acompte est déduit.
+    let situation = facturer_situation(
+        &devis,
+        d("60"),
+        std::slice::from_ref(&l1),
+        &regles,
+        jour(),
+        30,
+    )
+    .map_err(|e| e.to_string())?;
+    let (situation, l2) = lier(&situation, "F2026-000011")?;
+    // Solde : deux déductions (BG-3 répété), remise du devis sur la seule partie remisable.
+    let solde =
+        facturer_solde(&devis, &[l1, l2], &regles, jour(), 30).map_err(|e| e.to_string())?;
+    Ok((acompte, situation, solde))
 }
 
 /// Avoir partiel sur la facture SAS B2B (le café en grains est repris).
@@ -452,7 +469,7 @@ pub fn avoir_partiel() -> Result<Document, String> {
 
 /// Démonstrations (`target/demo/`) : factures et avoir en Factur-X, devis en PDF/A-3b.
 pub fn demos() -> Result<Vec<(&'static str, Entreprise, Document, &'static str)>, String> {
-    let (acompte, solde) = acompte_et_solde()?;
+    let (acompte, situation, solde) = acompte_situation_solde()?;
     Ok(vec![
         (
             "micro-franchise",
@@ -469,7 +486,8 @@ pub fn demos() -> Result<Vec<(&'static str, Entreprise, Document, &'static str)>
             "F2026-000107",
         ),
         ("acompte", sas(), acompte, "F2026-000010"),
-        ("solde", sas(), solde, "F2026-000011"),
+        ("situation", sas(), situation, "F2026-000011"),
+        ("solde", sas(), solde, "F2026-000012"),
         ("avoir", sas(), avoir_partiel()?, "A2026-000001"),
         (
             "devis-btp-particulier",

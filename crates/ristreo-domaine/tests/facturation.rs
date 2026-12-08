@@ -156,6 +156,42 @@ fn f07_situations_cumulees_puis_solde_total_egal_au_devis() {
 }
 
 #[test]
+fn f07_solde_a_zero_refuse_quand_le_devis_est_entierement_facture() {
+    let devis = devis_accepte();
+    let regles = regles();
+    let s = facturer_situation(&devis, d("100"), &[], &regles, jour(), 30).unwrap();
+    let deja = vec![liee(s, 11, "F2026-000011", &[])];
+    assert!(facturer_solde(&devis, &deja, &regles, jour(), 30).is_err());
+}
+
+#[test]
+fn f07_avoir_d_un_solde_garde_ses_deductions_justifiees() {
+    let devis = devis_accepte();
+    let regles = regles();
+    let a = facturer_acompte(
+        &sas(),
+        &devis,
+        Part::Pourcentage(d("30")),
+        &[],
+        &regles,
+        jour(),
+        30,
+    )
+    .unwrap();
+    let deja = vec![liee(a, 11, "F2026-000011", &[])];
+    let solde = emis(
+        facturer_solde(&devis, &deja, &regles, jour(), 30).unwrap(),
+        12,
+        "F2026-000012",
+        Statut::Validee,
+    );
+    let reference = solde.reference(d("1")).unwrap();
+    let avoir = solde.avoir(reference, jour()).unwrap();
+    assert_eq!(avoir.factures_deduites, solde.factures_deduites);
+    assert!(verifier_deductions(&avoir).is_empty());
+}
+
+#[test]
 fn f16_remise_globale_du_solde_jamais_appliquee_aux_deductions() {
     let mut devis = devis_accepte();
     devis.remise_globale = Some(Remise::Pourcentage(d("10")));

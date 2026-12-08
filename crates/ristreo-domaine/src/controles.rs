@@ -57,7 +57,11 @@ pub fn controler_avoir(
 ) -> Vec<Anomalie> {
     let mut a = Liste(Vec::new());
     let meme_client = avoir.client.as_ref().is_some_and(|c| {
-        (!c.id.is_nil() && c.id == origine.client.id) || c.nom == origine.client.nom
+        if c.id.is_nil() || origine.client.id.is_nil() {
+            c.nom == origine.client.nom
+        } else {
+            c.id == origine.client.id
+        }
     });
     a.si(
         !meme_client,
@@ -168,7 +172,7 @@ pub fn controler(entreprise: &Entreprise, document: &Document, regles: &Regles) 
             categorie.is_some_and(|c| matches!(c.as_str(), "E" | "AE" | "K" | "G"))
                 && vide(&entreprise.num_tva),
             "BR-E-02",
-            "Facture électronique : renseignez le n° de TVA intracommunautaire de l'entreprise dans le Profil (exigé par la norme EN 16931 pour une facture sans TVA, franchise comprise ; il se demande au service des impôts).",
+            "Facture électronique : renseignez le n° de TVA intracommunautaire de l'entreprise dans le Profil (il se demande au service des impôts). Avec la catégorie de TVA réglée dans les Règles, la norme EN 16931 l'attend ; ce choix est à confirmer (ADR 0002).",
         );
         for message in crate::verifier_deductions(document) {
             a.si(true, "FACTURE §7", message);

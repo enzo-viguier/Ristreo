@@ -359,6 +359,8 @@ impl Document {
             lignes: self.lignes.clone(),
             remise_globale: self.remise_globale.clone(),
             motif_tva: self.motif_tva,
+            // Avoir d'un solde ou d'une situation : ses lignes de déduction restent justifiées.
+            factures_deduites: self.factures_deduites.clone(),
             facture_origine: Some(origine),
             ..Document::nouveau(TypeDocument::Avoir, aujourdhui, 0)
         })

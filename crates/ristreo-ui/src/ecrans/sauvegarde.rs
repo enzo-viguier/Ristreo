@@ -164,8 +164,9 @@ pub fn Sauvegardes() -> impl IntoView {
         {move || a_restaurer.get().map(|nom| view! {
             <Modal titre="Restaurer cette sauvegarde ?" alerte=true on_fermer=Callback::new(move |()| a_restaurer.set(None))>
                 <p>{format!("Le contenu actuel sera remplacé par « {nom} ». ")}
-                   "Il est d'abord copié dans le dossier des sauvegardes. La restauration est refusée si la copie est altérée "
-                   "ou plus ancienne qu'un document déjà émis."</p>
+                   "Il est d'abord copié dans le dossier des sauvegardes. Les brouillons, clients et réglages modifiés "
+                   "depuis cette sauvegarde seront perdus (ils restent dans la copie « avant-restauration »). "
+                   "La restauration est refusée si la copie est altérée ou plus ancienne qu'un document déjà émis."</p>
                 <div class="dialogue-actions">
                     <button class="btn" on:click=move |_| a_restaurer.set(None)>"Annuler"</button>
                     <button class="btn danger confirmer" disabled=move || occupe.get() on:click=confirmer_restauration>"Restaurer"</button>
