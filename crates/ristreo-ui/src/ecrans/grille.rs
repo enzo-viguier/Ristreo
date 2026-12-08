@@ -343,7 +343,8 @@ pub fn GrilleVue(
                     choisir(cle, i);
                 }
             }
-            "Enter" if !ro => {
+            // Ctrl+Entrée est réservé à Envoyer / Valider (écouteur global).
+            "Enter" if !ro && !ctrl => {
                 ev.prevent_default();
                 grille.suggestions.set(None);
                 let texte = grille

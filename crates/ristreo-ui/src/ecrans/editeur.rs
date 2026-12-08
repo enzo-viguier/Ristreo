@@ -457,6 +457,11 @@ pub fn Editeur(source: Source) -> impl IntoView {
         if !brouillon.get_untracked() {
             return;
         }
+        // Le focus quitte la grille pendant l'enregistrement et les contrôles : un Entrée
+        // tapé avant l'ouverture du dialogue ne doit pas créer de ligne.
+        if let Some(e) = crate::util::element_actif() {
+            let _ = e.blur();
+        }
         leptos::task::spawn_local(async move {
             if let Err(m) = enregistrer(doc, grille, locaux).await {
                 erreur.set(Some(m));
