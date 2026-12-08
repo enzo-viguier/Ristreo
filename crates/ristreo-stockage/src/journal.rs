@@ -143,3 +143,95 @@ impl Base {
         Ok(entrees.len())
     }
 }
+
+/// Genre d'un envoi par e-mail.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum GenreEnvoi {
+    Document,
+    Relance,
+}
+
+/// Envoi tracé dans le journal (événement `envoi`). Jamais le corps du message (minimisation)
+/// ni aucun secret.
+#[derive(Debug, Clone, PartialEq, Serialize, serde::Deserialize)]
+pub struct Envoi {
+    pub genre: GenreEnvoi,
+    /// `smtp` (envoyé par Ristréo) ou `messagerie` (préparé dans la messagerie de l'utilisateur).
+    pub mode: String,
+    pub destinataires: Vec<String>,
+    pub objet: String,
+    #[serde(default)]
+    pub sha256_pdf: Option<String>,
+    /// Relance : pénalités indicatives mentionnées.
+    #[serde(default)]
+    pub penalites: Option<rust_decimal::Decimal>,
+    /// Renseigné à la lecture.
+    #[serde(default, skip_serializing)]
+    pub horodatage: String,
+}
+
+impl Base {
+    pub fn journaliser_envoi(
+        &mut self,
+        document_id: uuid::Uuid,
+        envoi: &Envoi,
+        horodatage: &str,
+    ) -> Result<()> {
+        let tx = self
+            .conn
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+        let existe: Option<String> = tx
+            .query_row(
+                "SELECT statut FROM document WHERE id = ?1",
+                [document_id.to_string()],
+                |r| r.get(0),
+            )
+            .optional()?;
+        if existe.is_none_or(|s| s == "brouillon") {
+            return Err(Error::Transition {
+                de: "brouillon".into(),
+                vers: "envoi".into(),
+            });
+        }
+        ajouter(
+            &tx,
+            horodatage,
+            "envoi",
+            Some(&document_id.to_string()),
+            &serde_json::to_string(envoi)?,
+        )?;
+        tx.commit()?;
+        Ok(())
+    }
+
+    /// Envois d'un document, du plus ancien au plus récent.
+    pub fn envois(&self, document_id: uuid::Uuid) -> Result<Vec<Envoi>> {
+        let mut requete = self.conn.prepare(
+            "SELECT horodatage, donnees FROM journal
+             WHERE document_id = ?1 AND evenement = 'envoi' ORDER BY id",
+        )?;
+        let lignes = requete
+            .query_map([document_id.to_string()], |r| {
+                Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))
+            })?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        lignes
+            .into_iter()
+            .map(|(horodatage, donnees)| {
+                let mut envoi: Envoi = serde_json::from_str(&donnees)?;
+                envoi.horodatage = horodatage;
+                Ok(envoi)
+            })
+            .collect()
+    }
+
+    /// Date de la première relance : vaut mise en demeure d'un particulier (`[C]`).
+    pub fn premiere_relance(&self, document_id: uuid::Uuid) -> Result<Option<chrono::NaiveDate>> {
+        Ok(self
+            .envois(document_id)?
+            .into_iter()
+            .find(|e| e.genre == GenreEnvoi::Relance)
+            .and_then(|e| e.horodatage.get(..10).and_then(|j| j.parse().ok())))
+    }
+}

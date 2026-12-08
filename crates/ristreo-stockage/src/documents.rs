@@ -66,11 +66,11 @@ fn type_code(t: TypeDocument) -> &'static str {
 }
 
 fn lire_document(conn: &Connection, id: Uuid) -> Result<Document> {
-    let (entete, numero, statut): (String, Option<String>, String) = conn
+    let (entete, numero, statut, options): (String, Option<String>, String, Option<String>) = conn
         .query_row(
-            "SELECT entete, numero, statut FROM document WHERE id = ?1",
+            "SELECT entete, numero, statut, options_retenues FROM document WHERE id = ?1",
             [id.to_string()],
-            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
         )
         .optional()?
         .ok_or(Error::Introuvable)?;
@@ -78,9 +78,16 @@ fn lire_document(conn: &Connection, id: Uuid) -> Result<Document> {
     document.id = id;
     document.numero = numero;
     document.statut = Statut::depuis_code(&statut).ok_or(Error::Introuvable)?;
+    if document.statut != Statut::Brouillon {
+        document.options_retenues = match options {
+            Some(o) => serde_json::from_str(&o)?,
+            None => Vec::new(),
+        };
+    }
     let mut requete = conn.prepare(
         "SELECT genre, designation, description, quantite, unite, code_unite, prix_unitaire_ht,
-                taux_tva, nature, remise_pct, categorie_travaux, garantie_conformite, reference
+                taux_tva, nature, remise_pct, categorie_travaux, garantie_conformite, reference,
+                optionnelle
          FROM ligne WHERE document_id = ?1 ORDER BY position",
     )?;
     let brutes = requete
@@ -108,6 +115,7 @@ struct LigneBrute {
     categorie: Option<String>,
     garantie: bool,
     reference: Option<String>,
+    optionnelle: bool,
 }
 
 impl LigneBrute {
@@ -126,6 +134,7 @@ impl LigneBrute {
             categorie: r.get(10)?,
             garantie: r.get(11)?,
             reference: r.get(12)?,
+            optionnelle: r.get(13)?,
         })
     }
 
@@ -148,8 +157,8 @@ impl LigneBrute {
             categorie_travaux: self.categorie.as_deref().map(depuis_code).transpose()?,
             garantie_conformite: self.garantie,
             reference: self.reference,
-            // Colonne `ligne.optionnelle` : migration 0008 (tâche stockage du J3).
-            optionnelle: false,
+            optionnelle: self.optionnelle,
+            // Les formules restent dans le Mélange : une ligne de document est une copie calculée.
             formule: None,
         })
     }
@@ -230,8 +239,8 @@ impl Base {
             tx.execute(
                 "INSERT INTO ligne (document_id, position, genre, designation, description, quantite, unite,
                      code_unite, prix_unitaire_ht, taux_tva, nature, remise_pct, categorie_travaux,
-                     garantie_conformite, reference)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)",
+                     garantie_conformite, reference, optionnelle)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16)",
                 params![
                     id,
                     position as i64,
@@ -248,6 +257,7 @@ impl Base {
                     l.categorie_travaux.map(|c| code(&c)).transpose()?,
                     l.garantie_conformite,
                     l.reference,
+                    l.optionnelle,
                 ],
             )?;
         }
@@ -282,6 +292,10 @@ impl Base {
     }
 
     pub fn documents(&self, filtre: &FiltreDocuments) -> Result<Vec<ResumeDocument>> {
+        self.resumes(filtre, 500)
+    }
+
+    fn resumes(&self, filtre: &FiltreDocuments, limite: i64) -> Result<Vec<ResumeDocument>> {
         let recherche = format!("%{}%", filtre.recherche.as_deref().unwrap_or("").trim());
         // Avoir : type SQL « facture », genre « avoir ».
         let (type_sql, avoir) = match filtre.type_document {
@@ -296,7 +310,7 @@ impl Base {
              WHERE (?1 IS NULL OR type = ?1) AND (?2 IS NULL OR client_id = ?2)
                AND (IFNULL(numero, '') LIKE ?3 OR IFNULL(client_nom, '') LIKE ?3)
                AND (?4 IS NULL OR (IFNULL(genre, '') = 'avoir') = ?4)
-             ORDER BY date_emission DESC, modifie_le DESC LIMIT 500",
+             ORDER BY date_emission DESC, modifie_le DESC LIMIT ?5",
         )?;
         let lignes = requete
             .query_map(
@@ -304,7 +318,8 @@ impl Base {
                     type_sql,
                     filtre.client_id.map(|i| i.to_string()),
                     recherche,
-                    avoir
+                    avoir,
+                    limite
                 ],
                 |r| {
                     Ok((
@@ -513,6 +528,9 @@ impl Base {
 
     /// Statut posé à la main : envoyé → accepté / refusé, validée → payée.
     pub fn changer_statut(&mut self, id: Uuid, vers: Statut, horodatage: &str) -> Result<()> {
+        if vers == Statut::Accepte {
+            return self.accepter_devis(id, &[], horodatage);
+        }
         let tx = self
             .conn
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
@@ -544,6 +562,61 @@ impl Base {
         )?;
         tx.commit()?;
         Ok(())
+    }
+
+    /// Acceptation d'un devis envoyé avec les options retenues par le client (DEVIS §9) : statut
+    /// et options posés dans la même requête, puis immuables (déclencheur `document_immuable_j3`).
+    pub fn accepter_devis(&mut self, id: Uuid, options: &[usize], horodatage: &str) -> Result<()> {
+        let tx = self
+            .conn
+            .transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let document = lire_document(&tx, id)?;
+        if !document.statut.transition_manuelle_permise(Statut::Accepte) {
+            return Err(Error::Transition {
+                de: document.statut.code().into(),
+                vers: Statut::Accepte.code().into(),
+            });
+        }
+        document.verifier_options(options)?;
+        let mut options = options.to_vec();
+        options.sort_unstable();
+        let json = serde_json::to_string(&options)?;
+        tx.execute(
+            "UPDATE document SET statut = 'accepte', options_retenues = ?1, modifie_le = ?2 WHERE id = ?3",
+            params![json, horodatage, id.to_string()],
+        )?;
+        journal::ajouter(
+            &tx,
+            horodatage,
+            "statut",
+            Some(&id.to_string()),
+            &serde_json::json!({ "de": "envoye", "vers": "accepte", "options": options })
+                .to_string(),
+        )?;
+        tx.commit()?;
+        Ok(())
+    }
+
+    /// Factures (hors avoirs) validées, non payées, échéance dépassée au `jour`, reste dû positif.
+    pub fn factures_echues(&self, jour: NaiveDate) -> Result<Vec<ResumeDocument>> {
+        let filtre = FiltreDocuments {
+            type_document: Some(TypeDocument::Facture),
+            ..FiltreDocuments::default()
+        };
+        let echeances: std::collections::HashMap<String, String> = {
+            let mut r = self.conn.prepare(
+                "SELECT id, date_echeance FROM document
+                 WHERE type = 'facture' AND statut = 'validee' AND IFNULL(genre, '') <> 'avoir'
+                   AND date_echeance < ?1",
+            )?;
+            r.query_map([jour.to_string()], |r| Ok((r.get(0)?, r.get(1)?)))?
+                .collect::<rusqlite::Result<_>>()?
+        };
+        Ok(self
+            .resumes(&filtre, -1)?
+            .into_iter()
+            .filter(|d| echeances.contains_key(&d.id.to_string()) && d.reste_du() > Decimal::ZERO)
+            .collect())
     }
 
     /// Document figé (JSON tel que stocké) d'un document émis.

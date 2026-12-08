@@ -1,6 +1,7 @@
 //! Stockage SQLite de Ristréo : migrations, dépôts, numérotation transactionnelle,
 //! figement des documents émis et journal d'audit chaîné.
 
+mod csv_clients;
 mod documents;
 mod journal;
 mod sauvegarde;
@@ -18,8 +19,9 @@ use ristreo_domaine::{
     Melange, Regle, Regles, Source, Unite, lire_lot, verifier_regle,
 };
 
+pub use csv_clients::{ApercuImport, ChoixDoublon, Doublon, RapportImport, Rejet};
 pub use documents::{Emission, Production};
-pub use journal::EntreeJournal;
+pub use journal::{EntreeJournal, Envoi, GenreEnvoi};
 pub use ristreo_domaine::{FiltreDocuments, ResumeDocument, Serie};
 pub use sauvegarde::Export;
 
@@ -64,6 +66,8 @@ pub enum Error {
     JournalAltere(i64),
     #[error("cette base a été créée par une version plus récente de Ristréo")]
     VersionInconnue,
+    #[error("import CSV impossible : {0}")]
+    Csv(String),
     #[error("sauvegarde refusée : {0}")]
     SauvegardeInvalide(String),
     #[error(
@@ -88,7 +92,7 @@ const UNITES: [(&str, &str); 8] = [
     ("kg", "KGM"),
 ];
 
-pub(crate) const MIGRATIONS: i64 = 7;
+pub(crate) const MIGRATIONS: i64 = 8;
 
 pub struct Base {
     conn: Connection,
@@ -171,8 +175,32 @@ impl Base {
                 inserer_regle(&tx, &regle, "0007-j3")?;
             }
         }
+        if version < 8 {
+            tx.execute_batch(include_str!("../migrations/0008_j3.sql"))?;
+        }
         tx.pragma_update(None, "user_version", MIGRATIONS)?;
         tx.commit()?;
+        Ok(())
+    }
+
+    // --- Réglages (JSON, jamais de secret) ---
+
+    pub fn reglage<T: DeserializeOwned>(&self, cle: &str) -> Result<Option<T>> {
+        let donnees: Option<String> = self
+            .conn
+            .query_row("SELECT donnees FROM reglage WHERE cle = ?1", [cle], |r| {
+                r.get(0)
+            })
+            .optional()?;
+        Ok(donnees.map(|d| serde_json::from_str(&d)).transpose()?)
+    }
+
+    pub fn enregistrer_reglage<T: Serialize>(&self, cle: &str, valeur: &T) -> Result<()> {
+        self.conn.execute(
+            "INSERT INTO reglage (cle, donnees) VALUES (?1, ?2)
+             ON CONFLICT (cle) DO UPDATE SET donnees = excluded.donnees",
+            params![cle, serde_json::to_string(valeur)?],
+        )?;
         Ok(())
     }
 
@@ -222,19 +250,7 @@ impl Base {
         if client.id.is_nil() {
             client.id = Uuid::now_v7();
         }
-        let ville = client.adresse_facturation().map(|a| a.ville.clone());
-        self.conn.execute(
-            "INSERT INTO client (id, nom, siren, ville, donnees) VALUES (?1, ?2, ?3, ?4, ?5)
-             ON CONFLICT (id) DO UPDATE SET nom = excluded.nom, siren = excluded.siren,
-                 ville = excluded.ville, donnees = excluded.donnees",
-            params![
-                client.id.to_string(),
-                client.nom,
-                client.siren,
-                ville,
-                serde_json::to_string(&client)?
-            ],
-        )?;
+        inserer_client(&self.conn, &client)?;
         Ok(client)
     }
 
@@ -415,6 +431,24 @@ impl Base {
 /// `%texte%` pour `LIKE`.
 fn motif(recherche: &str) -> String {
     format!("%{}%", recherche.trim())
+}
+
+/// Crée ou remplace une fiche client (identifiant déjà attribué).
+fn inserer_client(conn: &Connection, client: &Client) -> Result<()> {
+    let ville = client.adresse_facturation().map(|a| a.ville.clone());
+    conn.execute(
+        "INSERT INTO client (id, nom, siren, ville, donnees) VALUES (?1, ?2, ?3, ?4, ?5)
+         ON CONFLICT (id) DO UPDATE SET nom = excluded.nom, siren = excluded.siren,
+             ville = excluded.ville, donnees = excluded.donnees",
+        params![
+            client.id.to_string(),
+            client.nom,
+            client.siren,
+            ville,
+            serde_json::to_string(client)?
+        ],
+    )?;
+    Ok(())
 }
 
 fn inserer_regle(conn: &Connection, regle: &Regle, lot: &str) -> Result<()> {
