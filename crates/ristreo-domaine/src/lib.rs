@@ -24,5 +24,5 @@ pub use facture::{Exoneration, Facture, Partie};
 pub use ligne::{CategorieTravaux, GenreLigne, Ligne, Nature};
 pub use melange::Melange;
 pub use mentions::Mention;
-pub use regle::{Regle, Source};
+pub use regle::{LOT_INITIAL, Regle, Regles, Source, lire_lot, verifier as verifier_regle};
 pub use totaux::{Remise, TotalTaux, Totaux, calculer_totaux};

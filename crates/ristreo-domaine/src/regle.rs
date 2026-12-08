@@ -1,7 +1,10 @@
 //! Règles datées : toute mention, référence légale, taux ou seuil (CLAUDE.md, FACTURE §0).
 
 use chrono::NaiveDate;
+use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
+
+use crate::Error;
 
 /// Origine d'une valeur : vue dans une source (`V`), non revérifiée (`C`), ou ajoutée par l'utilisateur.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -20,4 +23,371 @@ pub struct Regle {
     pub valide_au: Option<NaiveDate>,
     pub valeur: String,
     pub source: Source,
+}
+
+/// Lot de règles initiales, inséré par la migration 0002 du stockage. Jamais modifié : un nouveau
+/// lot s'ajoute pour toute évolution. À l'exécution, l'application lit les règles en base.
+pub const LOT_INITIAL: &str = include_str!("../regles/0002-initiales.tsv");
+
+/// Variables admises par gabarit ; toute autre clé n'en admet aucune.
+const VARIABLES: &[(&str, &[&str])] = &[
+    ("mention.F-12.siret", &["numero"]),
+    ("mention.F-12.siren", &["numero"]),
+    ("mention.F-13", &["ville", "siren"]),
+    ("mention.F-14", &["forme", "capital"]),
+    ("mention.F-16", &["numero"]),
+    (
+        "mention.F-19",
+        &["assureur", "coordonnees", "contrat", "zone"],
+    ),
+    ("mention.D-23", &["texte"]),
+    ("mention.F-03", &["date"]),
+    ("mention.F-04", &["numero"]),
+    ("mention.F-33", &["adresse"]),
+    ("mention.D-32", &["adresse"]),
+    ("mention.F-51.conditions", &["conditions"]),
+    ("mention.F-52", &["taux"]),
+    ("mention.F-53", &["montant"]),
+    ("mention.mediateur", &["nom", "site"]),
+    ("mention.D-05.payant", &["montant"]),
+    ("mention.D-50", &["texte"]),
+    ("mention.D-51", &["texte"]),
+    ("mention.D-52.acompte", &["pourcentage", "montant"]),
+    ("mention.D-52.arrhes", &["pourcentage", "montant"]),
+    ("mention.D-54", &["texte"]),
+    ("mention.batiment.taux_horaire", &["taux"]),
+    ("mention.batiment.deplacement", &["texte"]),
+    ("mention.D-70", &["texte"]),
+    ("formulaire.D-80", &["vendeur", "adresse", "numero"]),
+];
+
+/// Ensemble des règles, dans l'ordre d'ajout.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct Regles {
+    lignes: Vec<Regle>,
+}
+
+impl Regles {
+    /// Règles déjà vérifiées (lues en base) ; l'ordre est l'ordre d'ajout.
+    pub fn new(lignes: Vec<Regle>) -> Self {
+        Regles { lignes }
+    }
+
+    /// Lot initial seul : pour les tests et la migration.
+    pub fn initiales() -> Result<Self, Error> {
+        lire_lot(LOT_INITIAL).map(Regles::new)
+    }
+
+    pub fn lignes(&self) -> &[Regle] {
+        &self.lignes
+    }
+
+    /// Ajoute une valeur datée qui remplace les précédentes à partir de `valide_du`.
+    pub fn ajouter(&mut self, regle: Regle) -> Result<(), Error> {
+        verifier(&regle)?;
+        self.lignes.push(regle);
+        Ok(())
+    }
+
+    /// Règle valable à la date : `valide_du` le plus récent, à égalité la dernière ajoutée.
+    pub fn regle(&self, cle: &str, date: NaiveDate) -> Result<&Regle, Error> {
+        self.lignes
+            .iter()
+            .enumerate()
+            .filter(|(_, r)| {
+                r.cle == cle && r.valide_du <= date && r.valide_au.is_none_or(|f| date <= f)
+            })
+            .max_by_key(|(i, r)| (r.valide_du, *i))
+            .map(|(_, r)| r)
+            .ok_or_else(|| Error::RegleManquante {
+                cle: cle.into(),
+                date,
+            })
+    }
+
+    pub fn valeur(&self, cle: &str, date: NaiveDate) -> Result<&str, Error> {
+        self.regle(cle, date).map(|r| r.valeur.as_str())
+    }
+
+    pub fn decimal(&self, cle: &str, date: NaiveDate) -> Result<Decimal, Error> {
+        let valeur = self.valeur(cle, date)?;
+        valeur.parse().map_err(|_| Error::RegleInvalide {
+            cle: cle.into(),
+            raison: format!("« {valeur} » n'est pas un nombre"),
+        })
+    }
+
+    pub fn entier(&self, cle: &str, date: NaiveDate) -> Result<u32, Error> {
+        let valeur = self.valeur(cle, date)?;
+        valeur.parse().map_err(|_| Error::RegleInvalide {
+            cle: cle.into(),
+            raison: format!("« {valeur} » n'est pas un nombre entier"),
+        })
+    }
+
+    pub fn date(&self, cle: &str, date: NaiveDate) -> Result<NaiveDate, Error> {
+        let valeur = self.valeur(cle, date)?;
+        NaiveDate::parse_from_str(valeur, "%Y-%m-%d").map_err(|_| Error::RegleInvalide {
+            cle: cle.into(),
+            raison: format!("« {valeur} » n'est pas une date AAAA-MM-JJ"),
+        })
+    }
+
+    pub fn oui(&self, cle: &str, date: NaiveDate) -> Result<bool, Error> {
+        Ok(self.valeur(cle, date)? == "oui")
+    }
+
+    /// Texte du gabarit à la date, variables remplacées, avec la source de la règle.
+    pub fn gabarit(
+        &self,
+        cle: &str,
+        date: NaiveDate,
+        variables: &[(&str, &str)],
+    ) -> Result<(String, Source), Error> {
+        let regle = self.regle(cle, date)?;
+        let texte = remplacer(&regle.cle, &regle.valeur, |nom| {
+            variables.iter().find(|(n, _)| *n == nom).map(|(_, v)| *v)
+        })?;
+        Ok((texte, regle.source))
+    }
+}
+
+/// Vérifie qu'une règle n'utilise que les variables admises par sa clé.
+pub fn verifier(regle: &Regle) -> Result<(), Error> {
+    if regle.cle.trim().is_empty() {
+        return Err(Error::RegleInvalide {
+            cle: regle.cle.clone(),
+            raison: "clé vide".into(),
+        });
+    }
+    if regle.valide_au.is_some_and(|f| f < regle.valide_du) {
+        return Err(Error::RegleInvalide {
+            cle: regle.cle.clone(),
+            raison: "la fin de validité précède le début".into(),
+        });
+    }
+    let admises = VARIABLES
+        .iter()
+        .find(|(cle, _)| *cle == regle.cle)
+        .map_or(&[][..], |(_, v)| *v);
+    remplacer(&regle.cle, &regle.valeur, |nom| {
+        admises.contains(&nom).then_some("")
+    })
+    .map(|_| ())
+}
+
+fn remplacer<'a>(
+    cle: &str,
+    gabarit: &str,
+    variable: impl Fn(&str) -> Option<&'a str>,
+) -> Result<String, Error> {
+    let mut sortie = String::with_capacity(gabarit.len());
+    let mut reste = gabarit;
+    while let Some(debut) = reste.find('{') {
+        sortie.push_str(&reste[..debut]);
+        let apres = &reste[debut + 1..];
+        let fin = apres
+            .find('}')
+            .ok_or_else(|| Error::GabaritInvalide { cle: cle.into() })?;
+        let nom = &apres[..fin];
+        let valeur = variable(nom).ok_or_else(|| Error::VariableInconnue {
+            cle: cle.into(),
+            variable: nom.into(),
+        })?;
+        sortie.push_str(valeur);
+        reste = &apres[fin + 1..];
+    }
+    sortie.push_str(reste);
+    Ok(sortie)
+}
+
+/// Lit un lot TSV : clé, valable du, valable au, source (`V` ou `C`), valeur ; « \n » = retour à la ligne.
+pub fn lire_lot(texte: &str) -> Result<Vec<Regle>, Error> {
+    let mut regles = Vec::new();
+    for (i, ligne) in texte.lines().enumerate() {
+        if ligne.trim().is_empty() || ligne.starts_with('#') {
+            continue;
+        }
+        let invalide = |raison: &str| Error::LotInvalide {
+            ligne: i + 1,
+            raison: raison.into(),
+        };
+        let [cle, du, au, source, valeur] = ligne.split('\t').collect::<Vec<_>>()[..] else {
+            return Err(invalide(
+                "cinq colonnes séparées par des tabulations attendues",
+            ));
+        };
+        let date = |t: &str| NaiveDate::parse_from_str(t, "%Y-%m-%d");
+        let regle = Regle {
+            cle: cle.into(),
+            valide_du: date(du).map_err(|_| invalide("date de début invalide"))?,
+            valide_au: match au {
+                "" => None,
+                t => Some(date(t).map_err(|_| invalide("date de fin invalide"))?),
+            },
+            source: match source {
+                "V" => Source::V,
+                "C" => Source::C,
+                _ => return Err(invalide("source V ou C attendue")),
+            },
+            valeur: valeur.replace("\\n", "\n"),
+        };
+        verifier(&regle)?;
+        regles.push(regle);
+    }
+    Ok(regles)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use rust_decimal_macros::dec;
+
+    fn date(a: i32, m: u32, j: u32) -> NaiveDate {
+        NaiveDate::from_ymd_opt(a, m, j).unwrap()
+    }
+
+    #[test]
+    fn lot_initial_lisible() {
+        let regles = Regles::initiales().unwrap();
+        assert_eq!(regles.lignes().len(), 79);
+    }
+
+    #[test]
+    fn franchise_bascule_293b_vers_cibs_le_01_01_2027() {
+        let regles = Regles::initiales().unwrap();
+        assert_eq!(
+            regles
+                .valeur("mention.tva.franchise", date(2026, 12, 31))
+                .unwrap(),
+            "TVA non applicable, art. 293 B du CGI"
+        );
+        assert_eq!(
+            regles
+                .valeur("mention.tva.franchise", date(2027, 1, 1))
+                .unwrap(),
+            "TVA non applicable, article L. 233-3 du CIBS"
+        );
+    }
+
+    #[test]
+    fn f52_taux_de_penalites_absent_au_01_01_2027() {
+        // Le taux du 1er semestre 2027 n'est pas connu (FACTURE §19) : jamais inventé.
+        let regles = Regles::initiales().unwrap();
+        assert_eq!(
+            regles
+                .decimal("taux.penalites_bce_plus_10", date(2026, 12, 31))
+                .unwrap(),
+            dec!(12.40)
+        );
+        assert!(matches!(
+            regles.decimal("taux.penalites_bce_plus_10", date(2027, 1, 1)),
+            Err(Error::RegleManquante { .. })
+        ));
+    }
+
+    #[test]
+    fn regle_utilisateur_remplace_sans_modifier() {
+        let mut regles = Regles::initiales().unwrap();
+        let avant = regles.lignes().len();
+        regles
+            .ajouter(Regle {
+                cle: "montant.indemnite_recouvrement".into(),
+                valide_du: date(2027, 1, 1),
+                valide_au: None,
+                valeur: "45".into(),
+                source: Source::Utilisateur,
+            })
+            .unwrap();
+        assert_eq!(regles.lignes().len(), avant + 1);
+        assert_eq!(
+            regles
+                .valeur("montant.indemnite_recouvrement", date(2026, 12, 31))
+                .unwrap(),
+            "40"
+        );
+        assert_eq!(
+            regles
+                .valeur("montant.indemnite_recouvrement", date(2027, 1, 1))
+                .unwrap(),
+            "45"
+        );
+    }
+
+    #[test]
+    fn a_egalite_de_date_la_derniere_ajoutee_l_emporte() {
+        let mut regles = Regles::initiales().unwrap();
+        regles
+            .ajouter(Regle {
+                cle: "mention.F-15".into(),
+                valide_du: date(2000, 1, 1),
+                valide_au: None,
+                valeur: "Société en liquidation".into(),
+                source: Source::Utilisateur,
+            })
+            .unwrap();
+        let regle = regles.regle("mention.F-15", date(2026, 1, 1)).unwrap();
+        assert_eq!(regle.valeur, "Société en liquidation");
+        assert_eq!(regle.source, Source::Utilisateur);
+    }
+
+    #[test]
+    fn gabarit_remplace_les_variables() {
+        let regles = Regles::initiales().unwrap();
+        let (texte, source) = regles
+            .gabarit("mention.F-53", date(2026, 12, 8), &[("montant", "40")])
+            .unwrap();
+        assert_eq!(
+            texte,
+            "Indemnité forfaitaire pour frais de recouvrement en cas de retard de paiement : 40 €"
+        );
+        assert_eq!(source, Source::V);
+    }
+
+    #[test]
+    fn variable_inconnue_refusee() {
+        let mut regles = Regles::initiales().unwrap();
+        let regle = Regle {
+            cle: "mention.F-53".into(),
+            valide_du: date(2027, 1, 1),
+            valide_au: None,
+            valeur: "Indemnité : {somme} €".into(),
+            source: Source::Utilisateur,
+        };
+        assert!(matches!(
+            regles.ajouter(regle),
+            Err(Error::VariableInconnue { .. })
+        ));
+        let sans_fin = Regle {
+            cle: "mention.F-15".into(),
+            valide_du: date(2027, 1, 1),
+            valide_au: None,
+            valeur: "En liquidation {".into(),
+            source: Source::Utilisateur,
+        };
+        assert!(matches!(
+            regles.ajouter(sans_fin),
+            Err(Error::GabaritInvalide { .. })
+        ));
+    }
+
+    #[test]
+    fn validite_inclusive_aux_bornes() {
+        let regles = Regles::initiales().unwrap();
+        assert!(
+            regles
+                .valeur("franchise.seuil_base.services", date(2026, 1, 1))
+                .is_ok()
+        );
+        assert!(
+            regles
+                .valeur("franchise.seuil_base.services", date(2026, 12, 31))
+                .is_ok()
+        );
+        assert!(
+            regles
+                .valeur("franchise.seuil_base.services", date(2027, 1, 1))
+                .is_err()
+        );
+    }
 }

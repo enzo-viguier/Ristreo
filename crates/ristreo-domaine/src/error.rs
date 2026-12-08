@@ -12,6 +12,8 @@ pub enum Error {
     VariableInconnue { cle: String, variable: String },
     #[error("la règle « {cle} » contient une accolade non fermée")]
     GabaritInvalide { cle: String },
+    #[error("règle « {cle} » invalide : {raison}")]
+    RegleInvalide { cle: String, raison: String },
     #[error("ligne {ligne} du lot de règles illisible : {raison}")]
     LotInvalide { ligne: usize, raison: String },
     #[error("seul un devis accepté peut être transformé en facture")]

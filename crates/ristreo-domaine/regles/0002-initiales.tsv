@@ -1,0 +1,94 @@
+# Lot initial des règles datées (migration 0002). Ne jamais modifier ce fichier : ajouter un nouveau lot.
+# Colonnes : clé, valable du, valable au (inclus, vide : sans fin), source (V vue, C non revérifiée), valeur. « \n » = retour à la ligne.
+# FACTURE §4.1 : franchise en base
+mention.tva.franchise	2000-01-01	2026-12-31	V	TVA non applicable, art. 293 B du CGI
+mention.tva.franchise	2027-01-01		V	TVA non applicable, article L. 233-3 du CIBS
+tva.franchise.categorie	2000-01-01		C	E
+tva.franchise.vatex	2000-01-01		C	VATEX-FR-FRANCHISE
+# FACTURE §5 : mentions particulières de TVA (références CGI conservées, admises jusqu'au 30/06/2028)
+mention.tva.autoliquidation	2000-01-01		V	Autoliquidation
+tva.autoliquidation.categorie	2000-01-01		C	AE
+tva.autoliquidation.vatex	2000-01-01		C	VATEX-EU-AE
+mention.tva.autoliquidation_btp	2000-01-01		V	Autoliquidation
+tva.autoliquidation_btp.categorie	2000-01-01		C	AE
+tva.autoliquidation_btp.vatex	2000-01-01		C	VATEX-EU-AE
+mention.tva.livraison_ue	2000-01-01		V	Exonération TVA, art. 262 ter-I du CGI
+tva.livraison_ue.categorie	2000-01-01		C	K
+tva.livraison_ue.vatex	2000-01-01		C	VATEX-EU-IC
+mention.tva.export	2000-01-01		V	Exonération de TVA, art. 262 I du CGI
+tva.export.categorie	2000-01-01		C	G
+tva.export.vatex	2000-01-01		C	VATEX-EU-G
+mention.tva.service_ue	2000-01-01		V	Autoliquidation
+tva.service_ue.categorie	2000-01-01		C	AE
+tva.service_ue.vatex	2000-01-01		C	VATEX-EU-AE
+mention.tva.service_hors_ue	2000-01-01		V	TVA non applicable, art. 259, 1° du CGI
+tva.service_hors_ue.categorie	2000-01-01		C	O
+tva.service_hors_ue.vatex	2000-01-01		C	VATEX-EU-O
+# FACTURE §4.2 : taux de TVA, métropole (séparés par « ; »)
+tva.taux.metropole	2000-01-01		C	20;10;5.5;2.1
+# FACTURE §2.2, DEVIS §3.2 : vendeur
+mention.F-11	2000-01-01		V	EI
+mention.F-12.siret	2000-01-01		V	SIRET {numero}
+mention.F-12.siren	2000-01-01		V	SIREN {numero}
+mention.F-12.en_cours	2000-01-01		V	SIRET en cours d'attribution
+mention.F-13	2000-01-01		V	RCS {ville} {siren}
+mention.F-14	2000-01-01		V	{forme} au capital de {capital}
+mention.F-15	2000-01-01		V	En liquidation
+mention.F-16	2000-01-01		V	N° TVA intracommunautaire : {numero}
+mention.F-19	2000-01-01		V	Assurance professionnelle : {assureur}, {coordonnees}, contrat {contrat}, couverture géographique : {zone}
+mention.D-23	2000-01-01		C	{texte}
+# FACTURE §2.1, §2.3, §2.4 : document, client, lignes
+mention.F-03	2000-01-01		V	Date de la vente ou de la prestation : {date}
+mention.F-04	2000-01-01		V	Bon de commande n° {numero}
+mention.F-33	2000-01-01		V	Adresse de livraison : {adresse}
+mention.D-32	2000-01-01		V	Lieu d'exécution : {adresse}
+mention.F-48.biens	2000-01-01		V	Nature des opérations : livraison de biens
+mention.F-48.services	2000-01-01		V	Nature des opérations : prestation de services
+mention.F-48.mixte	2000-01-01		V	Nature des opérations : livraison de biens et prestation de services
+mention.F-49	2000-01-01		V	Option pour le paiement de la taxe d'après les débits
+# FACTURE §2.5 et §3 : règlement
+mention.F-51	2000-01-01		V	Escompte pour paiement anticipé : néant
+mention.F-51.conditions	2000-01-01		V	Escompte pour paiement anticipé : {conditions}
+mention.F-52	2000-01-01		V	Pénalités de retard : {taux} % l'an (taux de la BCE majoré de 10 points)
+taux.penalites_bce_plus_10	2026-07-01	2026-12-31	V	12.40
+taux.interet_legal.professionnels	2026-07-01	2026-12-31	V	8.25
+taux.interet_legal.particuliers	2026-07-01	2026-12-31	V	6.84
+mention.F-53	2000-01-01		V	Indemnité forfaitaire pour frais de recouvrement en cas de retard de paiement : {montant} €
+montant.indemnite_recouvrement	2000-01-01		V	40
+delai.paiement.defaut_jours	2000-01-01		V	30
+delai.paiement.max_jours	2000-01-01		V	60
+delai.paiement.max_fin_de_mois_jours	2000-01-01		V	45
+# FACTURE §9.2 : entrée en vigueur des 4 nouvelles mentions (F-32, F-33, F-48, F-49)
+date.nouvelles_mentions.pme_micro	2000-01-01		V	2027-09-01
+date.nouvelles_mentions.eti_ge	2000-01-01		V	2026-09-01
+# FACTURE §4.1 : seuils de franchise 2026 (suivis au J2)
+franchise.seuil_base.biens	2026-01-01	2026-12-31	V	85000
+franchise.seuil_majore.biens	2026-01-01	2026-12-31	V	93500
+franchise.seuil_base.services	2026-01-01	2026-12-31	V	37500
+franchise.seuil_majore.services	2026-01-01	2026-12-31	V	41250
+# FACTURE §6 : autres mentions
+mention.garantie_conformite	2000-01-01		V	Les biens vendus bénéficient de la garantie légale de conformité, d'une durée de 2 ans à compter de leur délivrance.
+mention.mediateur	2000-01-01		C	Médiateur de la consommation : {nom} ({site})
+# DEVIS §3 : socle du devis
+mention.D-05.gratuit	2000-01-01		V	Devis gratuit
+mention.D-05.payant	2000-01-01		V	Devis payant : {montant} TTC
+mention.D-50	2000-01-01		V	Délai d'exécution : {texte}
+mention.D-51	2000-01-01		C	Modalités de paiement : {texte}
+mention.D-52.acompte	2000-01-01		C	Acompte de {pourcentage} % du total TTC, soit {montant}, à verser à l'acceptation du devis. L'acompte engage définitivement les deux parties.
+mention.D-52.arrhes	2000-01-01		C	Arrhes de {pourcentage} % du total TTC, soit {montant}, à verser à l'acceptation du devis. Le client peut renoncer en abandonnant les arrhes ; le professionnel, en restituant le double.
+mention.D-53	2000-01-01		C	Garanties légales : garantie de conformité et garantie des vices cachés.
+mention.D-54	2000-01-01		C	Conditions générales de vente : {texte}
+libelle.D-60	2000-01-01		V	Bon pour accord
+devis.particulier.prix_ttc	2000-01-01		C	oui
+# DEVIS §5 : bâtiment, dépannage, réparation, entretien
+mention.batiment.taux_horaire	2000-01-01		V	Taux horaire de main-d'œuvre : {taux} TTC
+mention.batiment.deplacement	2000-01-01		V	Frais de déplacement : {texte}
+mention.D-70	2000-01-01		V	Gestion des déchets : {texte}
+mention.D-72	2000-01-01		C	Attestation d'assurance professionnelle jointe.
+# DEVIS §7 : contrat hors établissement
+mention.D-80	2000-01-01		C	Droit de rétractation : vous disposez d'un délai de 14 jours à compter de la conclusion du contrat pour vous rétracter, sans avoir à motiver votre décision, au moyen du formulaire de rétractation ci-dessous ou de toute autre déclaration dénuée d'ambiguïté.
+mention.D-81	2000-01-01		C	Travaux d'entretien ou de réparation urgents expressément demandés par le client : le droit de rétractation ne s'applique pas.
+mention.D-82	2000-01-01		C	Aucun paiement ne peut être exigé avant l'expiration d'un délai de 7 jours à compter de la conclusion du contrat.
+formulaire.D-80	2000-01-01		C	Formulaire de rétractation\n(à compléter et renvoyer uniquement si vous souhaitez vous rétracter du contrat)\nÀ l'attention de {vendeur}, {adresse} :\nJe vous notifie par la présente ma rétractation du contrat portant sur la prestation de services ou la vente du bien ci-dessous :\nDevis n° {numero}, commandé le : ..............................\nNom du client : ..............................\nAdresse du client : ..............................\nSignature du client (uniquement en cas de notification sur papier) :\nDate : ..............................
+# FACTURE §8 : numérotation
+numerotation.serie_par_annee	2000-01-01		C	non
