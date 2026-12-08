@@ -4,7 +4,7 @@
   "version": "0.1.0",
   "identifier": "fr.ristreo.desktop",
   "build": {
-    "beforeDevCommand": "trunk serve --config crates/ristreo-ui/Trunk.toml",
+    "beforeDevCommand": "trunk serve --config crates/ristreo-ui/Trunk.toml --poll --poll-interval 1s",
     "devUrl": "http://localhost:1430",
     "beforeBuildCommand": "trunk build --release --config crates/ristreo-ui/Trunk.toml",
     "frontendDist": "../crates/ristreo-ui/dist"

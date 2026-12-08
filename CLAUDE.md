@@ -55,7 +55,7 @@ cargo build --workspace
 cargo test --workspace
 cargo fmt --all -- --check
 cargo clippy --workspace --all-targets -- -D warnings
-cargo tauri dev                                               # lance Trunk (port 1430) puis l'application
+cargo tauri dev                                               # lance Trunk (port 1430, sondage sans inotify) puis l'application
 cargo tauri build --bundles deb                               # paquet .deb (autres formats : voir README)
 cargo run -p ristreo-documents --example facturx_demo         # écrit target/facturx/{a,b,c}.pdf
 scripts/valider-facturx.sh                                    # veraPDF + Mustang sur target/facturx/*.pdf

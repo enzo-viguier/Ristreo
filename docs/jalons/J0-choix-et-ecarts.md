@@ -59,6 +59,8 @@ Points sur lesquels le J0 a dû choisir seul ou s'écarter de `J0.md`. Pour chac
 
 ## 9. Limite de surveillance de fichiers (inotify)
 
-- **Constat** : `cargo tauri dev` échouait avec `OS file watch limit reached`. Sur ta machine, `fs.inotify.max_user_watches` vaut 65 536 et est presque épuisé : Claude Desktop en utilise environ 44 000, le `fsnotifier` de WebStorm environ 18 500.
-- **Fait** : `crates/ristreo-ui/Trunk.toml` ne surveille plus que `src`, `index.html`, `style.css` et `../ristreo-domaine/src`, au lieu de tout le dossier (dont `dist/`).
-- **À faire, si l'erreur revient** (hors projet, `sudo`) : `echo fs.inotify.max_user_watches=524288 | sudo tee /etc/sysctl.d/60-inotify.conf && sudo sysctl --system`.
+- **Constat** : `cargo tauri dev` échouait avec `OS file watch limit reached`. Sur ta machine, `fs.inotify.max_user_watches` (65 536) est entièrement utilisé, surtout par Claude Desktop (~44 000) et le `fsnotifier` de WebStorm (~18 500) : il ne restait même plus de place pour surveiller un seul dossier.
+- **Fait** :
+  - `crates/ristreo-ui/Trunk.toml` ne surveille que `src`, `index.html`, `style.css` et `../ristreo-domaine/src` ;
+  - `beforeDevCommand` lance Trunk en **mode sondage** (`--poll --poll-interval 1s`), sans inotify : il ne dépend plus de cette limite. Coût négligeable sur ces quelques fichiers ; une modification est prise en compte en 1 s au plus.
+- **Facultatif** (hors projet, `sudo`), pour revenir à inotify : `echo fs.inotify.max_user_watches=524288 | sudo tee /etc/sysctl.d/60-inotify.conf && sudo sysctl --system`, puis retirer `--poll --poll-interval 1s` de `src-tauri/tauri.conf.json`.
