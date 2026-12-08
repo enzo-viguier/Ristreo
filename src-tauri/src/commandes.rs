@@ -74,13 +74,19 @@ pub fn produire(e: Emission<'_>) -> Result<Production, String> {
     })
 }
 
-/// Émet un brouillon après avoir rafraîchi la copie du client depuis le fichier clients.
-pub fn emettre_document(base: &mut Base, id: Uuid) -> R<String> {
+/// Émet un brouillon : copie du client à jour, date d'émission = jour de la validation
+/// (une date future bloquerait la série, une date passée antidaterait le document).
+pub fn emettre_document(base: &mut Base, id: Uuid, jour: NaiveDate) -> R<String> {
     let mut doc = base.document(id).map_err(texte)?;
+    let mut modifie = doc.date_emission != jour;
+    doc.date_emission = jour;
     if let Some(c) = doc.client.as_ref().filter(|c| !c.id.is_nil())
         && let Ok(a_jour) = base.client(c.id)
     {
         doc.client = Some(a_jour);
+        modifie = true;
+    }
+    if modifie {
         base.enregistrer_brouillon(doc, &horodatage())
             .map_err(texte)?;
     }
@@ -307,9 +313,15 @@ pub async fn apercu(etat: State<'_, Etat>, document: Document) -> R<Vec<String>>
 
 /// Valide une facture ou envoie un devis : numéro, figement, PDF, journal.
 #[tauri::command]
-pub async fn emettre(etat: State<'_, Etat>, id: Uuid) -> R<String> {
-    let mut base = base(&etat)?;
-    emettre_document(&mut base, id)
+pub async fn emettre(app: tauri::AppHandle, id: Uuid) -> R<String> {
+    // Le rendu du PDF a lieu dans la transaction : hors du fil asynchrone, pour ne pas le bloquer.
+    tauri::async_runtime::spawn_blocking(move || {
+        let etat = app.state::<Etat>();
+        let mut base = base(&etat)?;
+        emettre_document(&mut base, id, aujourdhui())
+    })
+    .await
+    .map_err(texte)?
 }
 
 #[tauri::command]
@@ -445,7 +457,9 @@ mod tests {
             })
             .unwrap();
         let jour = NaiveDate::from_ymd_opt(2026, 12, 8).unwrap();
-        let mut doc = nouveau(&base, TypeDocument::Facture, jour).unwrap();
+        // F-02 : brouillon daté par erreur dans le futur ; il prend la date du jour de validation.
+        let futur = NaiveDate::from_ymd_opt(2062, 12, 8).unwrap();
+        let mut doc = nouveau(&base, TypeDocument::Facture, futur).unwrap();
         assert_eq!(doc.delai_paiement_jours, 30);
         doc.client = Some(client.clone());
         doc.lignes.push(Ligne {
@@ -462,13 +476,14 @@ mod tests {
             ..client
         })
         .unwrap();
-        let numero = emettre_document(&mut base, doc.id).unwrap();
+        let numero = emettre_document(&mut base, doc.id, jour).unwrap();
         assert_eq!(numero, "F2026-000001");
         let pdf = base.pdf(doc.id).unwrap().unwrap();
         assert!(pdf.starts_with(b"%PDF"));
         let fige: DocumentFige =
             serde_json::from_str(&base.fige(doc.id).unwrap().unwrap()).unwrap();
         assert_eq!(fige.client.nom, "Café Lumière SARL");
+        assert_eq!(fige.document.date_emission, jour);
         assert_eq!(base.verifier_journal().unwrap(), 1);
     }
 
@@ -479,7 +494,7 @@ mod tests {
         let jour = NaiveDate::from_ymd_opt(2026, 12, 8).unwrap();
         let doc = nouveau(&base, TypeDocument::Devis, jour).unwrap();
         let doc = base.enregistrer_brouillon(doc, "h").unwrap();
-        let erreur = emettre_document(&mut base, doc.id).unwrap_err();
+        let erreur = emettre_document(&mut base, doc.id, jour).unwrap_err();
         assert!(erreur.contains("Choisissez ou créez un client"), "{erreur}");
         assert_eq!(base.document(doc.id).unwrap().numero, None);
     }
