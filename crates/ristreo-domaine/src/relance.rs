@@ -95,9 +95,12 @@ pub fn penalites(
     let mut cle_periode: Option<(NaiveDate, String)> = None;
     let mut d = depuis;
     while d <= jour {
-        match regles.regle(cle, d) {
-            Ok(r) => {
-                let taux = r.valeur.parse::<Decimal>().unwrap_or_default();
+        match regles
+            .regle(cle, d)
+            .ok()
+            .and_then(|r| r.valeur.parse::<Decimal>().ok().map(|t| (r, t)))
+        {
+            Some((r, taux)) => {
                 let part = reste_du * taux / Decimal::ONE_HUNDRED / Decimal::from(365);
                 let meme = cle_periode
                     .as_ref()
@@ -118,7 +121,7 @@ pub fn penalites(
                     }
                 }
             }
-            Err(_) => {
+            None => {
                 manque.get_or_insert_with(|| {
                     format!(
                         "Taux de pénalités non renseigné à partir du {} : ajoutez-le dans l'écran Règles (clé « {cle} »).",

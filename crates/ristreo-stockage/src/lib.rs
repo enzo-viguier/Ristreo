@@ -21,7 +21,7 @@ use ristreo_domaine::{
 
 pub use csv_clients::{ApercuImport, ChoixDoublon, Doublon, RapportImport, Rejet};
 pub use documents::{Emission, Production};
-pub use journal::{EntreeJournal, Envoi, GenreEnvoi};
+pub use journal::{EntreeJournal, Envoi, GenreEnvoi, premiere_relance};
 pub use ristreo_domaine::{FiltreDocuments, ResumeDocument, Serie};
 pub use sauvegarde::Export;
 

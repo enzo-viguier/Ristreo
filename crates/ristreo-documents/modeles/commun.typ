@@ -131,7 +131,9 @@
         if l.remise != "" { desc = [#desc \ #text(size: 8pt, fill: gris)[Remise #l.remise]] }
         if col.numero_ligne { cellules.push(str(rang)) }
         cellules.push(desc)
-        cellules.push(l.quantite)
+        // Unité toujours imprimée (décompte détaillé du devis) : à côté de la quantité si sa
+        // colonne est masquée.
+        cellules.push(if col.unite { l.quantite } else { l.quantite + " " + l.unite })
         if col.unite { cellules.push(l.unite) }
         cellules.push(l.prix_unitaire_ht)
         if d.prix_ttc { cellules.push(l.prix_unitaire_ttc) }
@@ -201,17 +203,18 @@
     ]
   }
 
-  v(4mm)
-  pied-legal(d)
-
+  // Acceptation près des totaux, avant le bloc légal : la signature ne part pas seule en page 2.
   if d.acceptation != none {
     v(6mm)
     block(width: 100%, inset: 10pt, radius: s.rayon, stroke: 0.5pt + encre, breakable: false)[
       #etiquette("Acceptation du client") \
       Mention manuscrite « #d.acceptation », date et signature :
-      #v(22mm)
+      #v(16mm)
     ]
   }
+
+  v(4mm)
+  pied-legal(d)
 
   if d.formulaire != none {
     pagebreak()

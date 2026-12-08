@@ -226,12 +226,20 @@ impl Base {
             .collect()
     }
 
-    /// Date de la première relance : vaut mise en demeure d'un particulier (`[C]`).
+    /// Date de la première relance envoyée par Ristréo : vaut mise en demeure d'un particulier
+    /// (`[C]`). Une relance préparée dans la messagerie de l'utilisateur ne compte pas : son
+    /// envoi n'est pas vérifiable.
     pub fn premiere_relance(&self, document_id: uuid::Uuid) -> Result<Option<chrono::NaiveDate>> {
-        Ok(self
-            .envois(document_id)?
-            .into_iter()
-            .find(|e| e.genre == GenreEnvoi::Relance)
-            .and_then(|e| e.horodatage.get(..10).and_then(|j| j.parse().ok())))
+        Ok(premiere_relance(&self.envois(document_id)?))
     }
 }
+
+/// Voir [`Base::premiere_relance`] : sur des envois déjà lus.
+pub fn premiere_relance(envois: &[Envoi]) -> Option<chrono::NaiveDate> {
+    envois
+        .iter()
+        .find(|e| e.genre == GenreEnvoi::Relance && e.mode == "smtp")
+        .and_then(|e| e.horodatage.get(..10).and_then(|j| j.parse().ok()))
+}
+
+impl Base {}

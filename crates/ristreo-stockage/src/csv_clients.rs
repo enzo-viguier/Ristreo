@@ -286,6 +286,7 @@ impl Base {
             return Err(Error::Csv("fichier trop volumineux (5 Mo au plus)".into()));
         }
         let mut apercu = ApercuImport::default();
+        let octets = octets.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(octets);
         let texte = match std::str::from_utf8(octets) {
             Ok(t) => t.to_string(),
             Err(_) => {
@@ -362,11 +363,12 @@ impl Base {
                 continue;
             }
             vus.extend(cles.iter().map(|(c, v)| (c.clone(), v.clone(), ligne)));
-            let doublon = existants.iter().find_map(|e| {
-                let ce = cles_existant(e);
-                cles.iter()
-                    .find(|k| ce.contains(k))
-                    .map(|(critere, _)| (e, critere.clone()))
+            // Par priorité de clé (identifiant, puis SIREN, puis nom), sur tous les existants.
+            let doublon = cles.iter().find_map(|k| {
+                existants
+                    .iter()
+                    .find(|e| cles_existant(e).contains(k))
+                    .map(|e| (e, k.0.clone()))
             });
             match doublon {
                 Some((existant, critere)) => apercu.doublons.push(Doublon {

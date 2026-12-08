@@ -138,3 +138,16 @@ fn dev9_options_rendues_dans_chaque_theme() {
         }
     }
 }
+
+/// DEVIS : décompte détaillé avec l'unité ; masquer sa colonne la reporte près de la quantité.
+#[test]
+fn devis_unite_imprimee_meme_colonne_masquee() {
+    let devis = donnees::devis_sas_b2b();
+    let mut entreprise = donnees::sas();
+    entreprise.theme = reglages_extremes("sobre");
+    let fige = donnees::figer(&entreprise, &devis, "D2026-000101").unwrap();
+    let texte = texte_pdf(&ristreo_documents::rendre_pdf(&fige, None, None).unwrap());
+    for l in devis.lignes.iter().filter(|l| !l.unite.is_empty()) {
+        assert!(texte.contains(&compact(&l.unite)), "{}", l.unite);
+    }
+}

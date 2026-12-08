@@ -58,9 +58,14 @@ pub struct EtatSmtp {
 #[tauri::command]
 pub async fn config_smtp(etat: State<'_, Etat>) -> R<EtatSmtp> {
     let config: Option<ConfigSmtp> = base(&etat)?.reglage(REGLAGE_SMTP).map_err(texte)?;
-    let mot_de_passe = config
-        .as_ref()
-        .is_some_and(|c| email::lire_mot_de_passe(c).is_ok());
+    // Le trousseau peut bloquer (invite du système) : hors des fils de l'interface.
+    let c = config.clone();
+    let mot_de_passe = tauri::async_runtime::spawn_blocking(move || {
+        c.as_ref()
+            .is_some_and(|c| email::lire_mot_de_passe(c).is_ok())
+    })
+    .await
+    .map_err(texte)?;
     Ok(EtatSmtp {
         config,
         mot_de_passe,
@@ -75,9 +80,22 @@ pub async fn enregistrer_smtp(
     mot_de_passe: Option<String>,
 ) -> R<()> {
     config.verifier().map_err(texte)?;
-    if let Some(m) = mot_de_passe.filter(|m| !m.is_empty()) {
-        email::enregistrer_mot_de_passe(&config, &MotDePasse(m))?;
-    }
+    let ancienne = config_enregistree(&etat).ok();
+    let nouvelle = config.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        if let Some(m) = mot_de_passe.filter(|m| !m.is_empty()) {
+            email::enregistrer_mot_de_passe(&nouvelle, &MotDePasse(m))?;
+        }
+        // Compte ou serveur changé : l'ancien secret ne reste pas dans le trousseau.
+        if let Some(a) =
+            ancienne.filter(|a| a.utilisateur != nouvelle.utilisateur || a.hote != nouvelle.hote)
+        {
+            email::oublier_mot_de_passe(&a)?;
+        }
+        Ok::<(), String>(())
+    })
+    .await
+    .map_err(texte)??;
     base(&etat)?
         .enregistrer_reglage(REGLAGE_SMTP, &config)
         .map_err(texte)
@@ -142,8 +160,11 @@ fn alerte_b2b(base: &Base, fige: &DocumentFige, jour: NaiveDate) -> R<Option<Str
 }
 
 fn emis(base: &Base, id: Uuid) -> R<DocumentFige> {
-    base.document_fige(id).map_err(|_| {
-        "Validez la facture ou envoyez le devis avant de l'envoyer par e-mail.".to_string()
+    base.document_fige(id).map_err(|e| match e {
+        ristreo_stockage::Error::Introuvable => {
+            "Validez la facture ou envoyez le devis avant de l'envoyer par e-mail.".to_string()
+        }
+        autre => autre.to_string(),
     })
 }
 
@@ -288,9 +309,18 @@ pub async fn envoyer(
         horodatage: String::new(),
     };
     // Journal écrit après l'envoi, jamais avant (ADR 0004).
-    base(&etat)?
-        .journaliser_envoi(id, &envoi, &horodatage())
-        .map_err(texte)?;
+    let journal = base(&etat).and_then(|mut b| {
+        b.journaliser_envoi(id, &envoi, &horodatage())
+            .map_err(texte)
+    });
+    if let Err(e) = journal {
+        // Le message est parti : ne pas pousser à un second envoi.
+        return Ok(ResultatEnvoi {
+            message: format!(
+                "{message} Attention : l'envoi n'a pas pu être noté dans le journal ({e}) ; ne le renvoyez pas."
+            ),
+        });
+    }
     Ok(ResultatEnvoi { message })
 }
 
@@ -327,9 +357,7 @@ pub async fn relances(etat: State<'_, Etat>) -> R<Vec<LigneRelance>> {
                 .iter()
                 .filter(|e| e.genre == GenreEnvoi::Relance)
                 .collect();
-            let mise_en_demeure = relances
-                .first()
-                .and_then(|e| e.horodatage.get(..10).and_then(|j| j.parse().ok()));
+            let mise_en_demeure = ristreo_stockage::premiere_relance(&envois);
             let reste_du = resume.reste_du();
             Ok(LigneRelance {
                 penalites: penalites(&fige, reste_du, mise_en_demeure, jour, &regles),

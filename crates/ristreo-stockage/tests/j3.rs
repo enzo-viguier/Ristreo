@@ -451,3 +451,54 @@ fn csv_mal_forme_refuse_ou_rapporte_sans_panique() {
             .is_err()
     );
 }
+
+#[test]
+fn csv_doublon_par_identifiant_avant_siren() {
+    let mut base = base(&sas());
+    let zeta = base
+        .enregistrer_client(Client {
+            nom: "Zeta".into(),
+            siren: Some("111111111".into()),
+            ..client()
+        })
+        .unwrap();
+    let beta = base
+        .enregistrer_client(Client {
+            nom: "Beta".into(),
+            siren: Some("222222222".into()),
+            ..client()
+        })
+        .unwrap();
+    let csv = format!("identifiant;nom;siren\n{};Zeta;222222222\n", zeta.id);
+    let apercu = base.analyser_import_clients(csv.as_bytes()).unwrap();
+    assert_eq!(apercu.doublons[0].existant.id, zeta.id);
+    assert_eq!(apercu.doublons[0].critere, "identifiant");
+    base.importer_clients(&apercu, &[ChoixDoublon::Remplacer])
+        .unwrap();
+    assert_eq!(base.client(beta.id).unwrap(), beta);
+}
+
+#[test]
+fn fac3_relance_preparee_dans_la_messagerie_ne_vaut_pas_mise_en_demeure() {
+    let mut base = base(&sas());
+    let id = facture(
+        &mut base,
+        date(2026, 11, 1),
+        vec![ligne(dec!(100), dec!(20), Nature::Service)],
+    );
+    let relance = |mode: &str| Envoi {
+        genre: GenreEnvoi::Relance,
+        mode: mode.into(),
+        destinataires: vec!["a@b.fr".into()],
+        objet: "Relance".into(),
+        sha256_pdf: None,
+        penalites: None,
+        horodatage: String::new(),
+    };
+    base.journaliser_envoi(id, &relance("messagerie"), "2026-12-05T10:00:00+01:00")
+        .unwrap();
+    assert_eq!(base.premiere_relance(id).unwrap(), None);
+    base.journaliser_envoi(id, &relance("smtp"), "2026-12-12T10:00:00+01:00")
+        .unwrap();
+    assert_eq!(base.premiere_relance(id).unwrap(), Some(date(2026, 12, 12)));
+}
