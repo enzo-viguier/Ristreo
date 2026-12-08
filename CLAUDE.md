@@ -1,0 +1,128 @@
+# CLAUDE.md — Ristréo
+
+## Contexte
+- Ristréo : application de bureau (Windows, macOS, Linux) de devis et factures pour entreprises et micro-entreprises françaises.
+- Rust : Tauri 2 + Leptos (WebAssembly), SQLite (`rusqlite`), Typst pour le PDF, Factur-X (PDF/A-3 + XML CII, EN 16931).
+- Local d'abord : hors ligne, sans compte. Interface, documentation et messages en français.
+- État : conception. Le workspace n'existe pas encore (squelette `src/main.rs`). Feuille de route : `README.md`.
+- Ristréo n'est pas une plateforme agréée (PA) : il s'y raccorde derrière une interface abstraite.
+
+Priorités, dans l'ordre, en cas de conflit :
+1. Conformité à `docs/rules/DEVIS.md` et `docs/rules/FACTURE.md`.
+2. Rapidité : un devis courant pour un client existant en moins d'une minute.
+3. Prise en main sans formation.
+4. Design moderne et personnalisable.
+
+## Chemins de référence
+- `docs/rules/DEVIS.md`, `docs/rules/FACTURE.md` : règles métier, identifiants `D-xx` / `F-xx`. Les lire avant toute tâche métier ; ne pas les recopier dans le code ou ailleurs.
+- `docs/jalons/JN.md` : périmètre, tâches et critères de fin du jalon N. Pour « fais le jalon N », lire ce fichier en entier et suivre ses tâches dans l'ordre ; s'il n'existe pas, le signaler au lieu d'improviser.
+- Chaque jalon N ≥ 1 se termine par la rédaction de `docs/jalons/J(N+1).md` (même structure que `J1.md`, fondé sur le README, les ADR et ce que le jalon N a réellement livré), qui contient à son tour la tâche de rédiger le suivant. Le dernier jalon de la feuille de route n'en rédige pas. Ne jamais enchaîner sur le jalon suivant sans accord de l'utilisateur.
+- `docs/decisions/` : décisions d'architecture (ADR), à lire avant de remettre un choix en cause.
+- `assets/ristreo-logos/` : logos officiels (voir `LISEZMOI.txt`). Ne jamais les redessiner ni les modifier.
+  - Icône : `4-icone-application/ristreo-icone-arrondie.svg` (+ `png/`), `ristreo-icone-carree.svg`.
+  - Interface : `1-horizontal/` (thème clair : `principal`, sombre : `blanc`), `3-symbole/`.
+- Identité : espresso `#3B2116`, caramel `#C8692D`, crème `#F7F0E6` ; Fraunces (titres), DM Sans (texte), embarquées.
+
+## Carte du dépôt (cible, à créer au jalon J0)
+| Chemin | Responsabilité |
+|---|---|
+| `crates/ristreo-domaine` | Règles pures : modèle, calculs, mentions, contrôles bloquants, règles datées, Mélanges, trait `PlateformeAgreee`. Aucune I/O. |
+| `crates/ristreo-stockage` | SQLite : migrations, dépôts, numérotation transactionnelle, journal d'audit chaîné, sauvegarde/export. |
+| `crates/ristreo-documents` | Rendu Typst → PDF, thèmes, XML CII, assemblage Factur-X. |
+| `crates/ristreo-ui` | Interface Leptos (cible `wasm32-unknown-unknown`). |
+| `src-tauri` | Application Tauri : commandes, câblage, fichiers, réseau (API Recherche d'entreprises, e-mail, PA). |
+
+## Dépendances autorisées entre crates
+```
+ristreo-domaine    → aucune crate interne
+ristreo-stockage   → domaine
+ristreo-documents  → domaine
+ristreo-ui         → domaine (types uniquement ; appelle l'application via les commandes Tauri)
+src-tauri          → domaine, stockage, documents
+```
+- Pas de cycle. `ui` ne dépend jamais de `stockage` ni `documents`.
+- `ristreo-domaine` : ni `std::fs`, ni réseau, ni horloge système (la date est un paramètre), ni SQLite, ni Tauri. Dépendances autorisées : `rust_decimal`, `serde`, `thiserror`, `uuid`, une crate de dates.
+- Implémentations de `PlateformeAgreee` : hors du domaine (dans `src-tauri` ou une crate dédiée, à signaler).
+
+## Commandes
+Aujourd'hui (squelette) : `cargo build`, `cargo run`.
+
+Une fois le workspace créé :
+```sh
+cargo build --workspace
+cargo test --workspace
+cargo fmt --all -- --check
+cargo clippy --workspace --all-targets -- -D warnings
+cargo tauri dev     # à confirmer au J0 (Trunk + tauri-cli 2)
+cargo tauri build   # à confirmer au J0
+```
+Si une commande change, mettre à jour ce fichier et `README.md` dans le même commit.
+
+## Invariants métier non négociables
+- **Montants** : `rust_decimal::Decimal` partout (calcul, stockage en TEXT, XML). Jamais `f32`/`f64`. TVA calculée par taux sur la base HT totale, arrondie à 2 décimales (FACTURE §16).
+- **Numérotation** : numéro attribué uniquement à la validation, dans une transaction SQLite ; séquence continue, sans trou ni doublon ; séries distinctes au moins pour factures, avoirs et devis, chacune continue ; date d'émission jamais antérieure à la dernière de la série (FACTURE §8, F-02, D-02).
+- **Immuabilité** : une facture validée n'est jamais modifiée ni supprimée ; correction = avoir. Vendeur, client, lignes et mentions sont des copies figées à la validation. Devis envoyé ou accepté : nouvelle version ou avenant (DEVIS §9).
+- **Journal d'audit** : ajout seul, empreinte chaînée (`empreinte`, `empreinte_precedente`), aucune suppression (FACTURE §10).
+- **Règles datées** : toute mention, référence légale, taux ou seuil vit dans une table `regle(valide_du, valide_au, valeur)`, résolue par la date d'émission du document. Jamais en dur dans l'interface ni dans les modèles Typst.
+- **Mentions** : déduites du profil entreprise, du client et du document par le domaine. Un thème ne peut jamais masquer une mention obligatoire.
+- **Mélanges** : appliquer un Mélange copie son contenu ; modifier le document ne modifie jamais le Mélange.
+- **Conservation** : 10 ans minimum ; aucune suppression de pièce à conservation légale.
+
+## Périmètre v1 (décisions)
+- Exclus : secteurs à modèle réglementaire (santé, chirurgie esthétique, optique, audioprothèse, funéraire, dentaire).
+- Pas d'enregistrement d'encaissements de particuliers (art. 286 CGI non tranché, FACTURE §10). Le statut « payée » reste suivi.
+- TVA réduite travaux 10 % / 5,5 % désactivée tant que le texte du BOI-LETTRE-000280 n'est pas fourni. Ne jamais inventer ce texte.
+
+## Éléments `[C]`
+Les éléments marqués `[C]` dans `docs/rules/` ne sont pas vérifiés.
+- Les rendre configurables (règle datée ou paramètre), jamais codés comme certains.
+- Les signaler dans le compte rendu (identifiant ou section + ce qui a été rendu configurable).
+- Ne jamais les présenter comme certains dans l'interface, un commentaire ou un document.
+
+## Conventions
+- **Langue** : métier en français sans accents (`Facture`, `Devis`, `Melange`, `Carte`, `valider_facture`, `valide_du`) ; technique en anglais (`Error`, `Repository`, `config`, `migrate`). Ne pas mélanger dans un même identifiant. Commentaires et messages d'interface en français.
+- **Erreurs** : `thiserror` dans les bibliothèques, une erreur par crate ; messages utilisateur en français, actionnables.
+- **Pas de `unwrap()` ni `expect()` hors tests** : activer `clippy::unwrap_used` et `clippy::expect_used` dans `[workspace.lints]`.
+- Pas de `unsafe`. Pas de `println!` hors outils : utiliser `tracing`.
+- Migrations SQLite numérotées et versionnées ; jamais modifier une migration déjà commitée.
+- Commits : Conventional Commits en français, `type(portée): résumé` à l'impératif, une intention par commit. Types : `feat`, `fix`, `docs`, `test`, `refactor`, `chore`, `build`. Portées : nom de crate sans préfixe (`domaine`, `stockage`, `documents`, `ui`, `app`), `jalons`, `regles`, `agents`. Corps facultatif : le pourquoi. Jamais de ligne `Co-Authored-By` ni d'autre attribution.
+
+## Tests
+- Chaque règle légale a au moins un test dont le nom ou le commentaire cite son identifiant : `#[test] fn f53_indemnite_40_absente_pour_particulier()`.
+- Les cas de `docs/rules/FACTURE.md` §18 sont tous couverts (un test par ligne du tableau, nommé d'après le cas).
+- Contrôles bloquants : DEVIS §10 et FACTURE §17, un test par case.
+- Règles datées : tester la veille et le jour du changement (ex. 31/12/2026 et 01/01/2027 pour la franchise).
+- Numérotation : test de deux validations concurrentes → numéros consécutifs distincts.
+- Factur-X : chaque fichier produit par les tests passe le validateur choisi au J0.
+
+## Définition de « terminé »
+- `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets -- -D warnings` et `cargo test --workspace` passent.
+- Les règles touchées ont leurs tests avec identifiant.
+- Aucun texte légal, taux ou seuil en dur hors des règles datées.
+- Statuts de `README.md` mis à jour (prévu / en cours / fait) ; rien n'est marqué « fait » sans test.
+- Compte rendu écrit (voir ci-dessous).
+
+## Exécuter un jalon (mode autonome)
+Déclenché par « Effectue le jalon N » ou « fais le jalon N ». L'utilisateur peut être sur mobile : avancer au maximum, sans attendre de réponse.
+- Lire `docs/jalons/JN.md` en entier, vérifier ses prérequis, puis suivre les tâches dans l'ordre.
+- Ne pas poser de question bloquante. Décision ouverte : appliquer la proposition du tableau « Décisions » ; sans proposition, choisir l'option la plus réversible. Noter chaque choix dans le compte rendu.
+- Un commit par tâche terminée (code vert : fmt, clippy, tests).
+- Critère que seul un humain peut vérifier (chronométrage, autre OS, rendu visuel) : préparer ce qu'il faut, puis le lister « à vérifier par l'utilisateur » au lieu de le cocher.
+- Outils téléchargés (validateurs, jars) : dans `outils/`, ignoré par Git.
+- S'arrêter seulement si : prérequis non rempli (ex. J0 absent ou `no-go`), outil système manquant nécessitant `sudo` ou une installation hors du projet, ou action hors du dossier du projet. Dans ce cas, committer ce qui est fait et écrire le compte rendu.
+- Fin : écrire `docs/jalons/JN-compte-rendu.md` (critères cochés avec preuves, choix faits, `[C]` utilisés, dépendances, migrations, écarts, à vérifier par l'utilisateur), rédiger le jalon suivant, ne pas le commencer.
+
+## Autorisations
+- Carte blanche dans le dossier du projet : ajouter, modifier, déplacer ou supprimer, sans demander confirmation. L'autorisation s'arrête au dossier du projet.
+- Faire un commit avant toute suppression ou réorganisation importante.
+- Ne jamais réécrire l'historique Git (pas de `rebase`, `reset --hard` sur des commits existants, `push --force`, `commit --amend`).
+- Résumer en fin de tâche ce qui a été déplacé ou supprimé.
+
+## À signaler dans le compte rendu
+- Toute nouvelle dépendance (crate, version, raison).
+- Toute migration destructive (suppression ou transformation de données).
+- Tout changement d'une règle légale ou d'une valeur datée.
+- Tout élément `[C]` utilisé, et ce qui a été rendu configurable.
+- Fichiers déplacés ou supprimés.
+
+## Agents et skills
