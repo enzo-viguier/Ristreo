@@ -1,0 +1,68 @@
+//! Factur-X : le XML joint au PDF est exactement celui généré (critère de fin du J0).
+
+#[path = "../examples/facturx_demo/factures.rs"]
+mod factures;
+
+use lopdf::{Dictionary, Document, Object};
+
+/// Renvoie le contenu de `factur-x.xml` et son `AFRelationship`, lus dans le PDF.
+fn extraire_facturx(pdf: &[u8]) -> (Vec<u8>, Vec<u8>) {
+    let doc = Document::load_mem(pdf).unwrap();
+    let catalogue = doc.catalog().unwrap();
+    let fichiers = catalogue
+        .get_deref(b"Names", &doc)
+        .and_then(Object::as_dict)
+        .unwrap()
+        .get_deref(b"EmbeddedFiles", &doc)
+        .and_then(Object::as_dict)
+        .unwrap()
+        .get_deref(b"Names", &doc)
+        .and_then(Object::as_array)
+        .unwrap();
+    let [nom, spec] = fichiers.as_slice() else {
+        panic!("un seul fichier joint attendu, trouvé : {fichiers:?}");
+    };
+    assert_eq!(nom.as_str().unwrap(), b"factur-x.xml");
+    let spec: &Dictionary = doc.dereference(spec).unwrap().1.as_dict().unwrap();
+    let relation = spec
+        .get(b"AFRelationship")
+        .unwrap()
+        .as_name()
+        .unwrap()
+        .to_vec();
+    let flux = spec
+        .get_deref(b"EF", &doc)
+        .and_then(Object::as_dict)
+        .unwrap()
+        .get_deref(b"F", &doc)
+        .and_then(Object::as_stream)
+        .unwrap();
+    // Le fichier joint doit aussi figurer dans le tableau /AF du catalogue (PDF/A-3).
+    assert!(catalogue.get(b"AF").is_ok());
+    (flux.get_plain_content().unwrap(), relation)
+}
+
+#[test]
+fn xml_extrait_identique_au_xml_genere() {
+    for (nom, facture) in factures::toutes() {
+        let xml = ristreo_documents::generer_cii(&facture).unwrap();
+        let pdf = ristreo_documents::generer_facturx(&facture).unwrap();
+        let (extrait, relation) = extraire_facturx(&pdf);
+        assert_eq!(extrait, xml, "facture {nom}");
+        assert_eq!(relation, b"Alternative", "facture {nom}");
+    }
+}
+
+#[test]
+fn xmp_facturx_present() {
+    let pdf = ristreo_documents::generer_facturx(&factures::facture_a()).unwrap();
+    let texte = String::from_utf8_lossy(&pdf);
+    for attendu in [
+        "<fx:ConformanceLevel>EN 16931</fx:ConformanceLevel>",
+        "<fx:DocumentFileName>factur-x.xml</fx:DocumentFileName>",
+        "<pdfaSchema:prefix>fx</pdfaSchema:prefix>",
+        "<pdfaid:part>3</pdfaid:part>",
+    ] {
+        assert!(texte.contains(attendu), "absent du PDF : {attendu}");
+    }
+}
