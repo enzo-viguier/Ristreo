@@ -2,8 +2,8 @@
 
 use leptos::prelude::*;
 use ristreo_domaine::{
-    Adresse, AdresseClient, Client, FiltreDocuments, ResumeDocument, TypeClient, TypeDocument,
-    UsageAdresse,
+    Adresse, AdresseClient, Client, EntreeAnnuaire, FiltreDocuments, ResumeDocument, TypeClient,
+    TypeDocument, UsageAdresse,
 };
 use wasm_bindgen::JsCast;
 
@@ -63,6 +63,39 @@ pub fn FicheClient(
                 .any(|a| a.usage == UsageAdresse::Facturation)
         })
     });
+    // Annuaire de la plateforme : rien n'est écrit avant « Utiliser cette adresse ».
+    let c = ctx();
+    let resultats = RwSignal::new(None::<Result<Vec<EntreeAnnuaire>, String>>);
+    let annuaire_occupe = RwSignal::new(false);
+    let raison_annuaire = move || {
+        if client.with(|c| c.siren.as_deref().is_none_or(|s| s.trim().is_empty())) {
+            Some("Renseignez d'abord le SIREN")
+        } else if c.pa.get().is_some_and(|p| !p.config.configuree()) {
+            Some("Choisissez une plateforme dans Paramètres")
+        } else {
+            None
+        }
+    };
+    let fermer_annuaire = move || {
+        resultats.set(None);
+        focus_id("client-adresse-electronique".into());
+    };
+    let chercher_annuaire = move |_| {
+        let Some(siren) = client.with_untracked(|c| c.siren.clone()) else {
+            return;
+        };
+        if raison_annuaire().is_some() || annuaire_occupe.get_untracked() {
+            return;
+        }
+        annuaire_occupe.set(true);
+        leptos::task::spawn_local(async move {
+            let r = appeler::<Vec<EntreeAnnuaire>>("annuaire", serde_json::json!({"siren": siren}))
+                .await;
+            let _ = resultats.try_set(Some(r));
+            let _ = annuaire_occupe.try_set(false);
+            crate::util::focus_sel("[data-annuaire-premier]");
+        });
+    };
     let types = [
         (TypeClient::Professionnel, "Professionnel"),
         (TypeClient::Particulier, "Particulier"),
@@ -157,9 +190,58 @@ pub fn FicheClient(
                     lire=|c: &Client| c.telephone.clone().unwrap_or_default()
                     ecrire=|c: &mut Client, v: String| c.telephone = vide_en_none(v) />
             </div>
-            <Champ label="Adresse de facturation électronique" etat=client aide="Facultative aujourd'hui."
-                lire=|c: &Client| c.adresse_electronique.clone().unwrap_or_default()
-                ecrire=|c: &mut Client, v: String| c.adresse_electronique = vide_en_none(v) />
+            <div class="ligne-champ">
+                <Champ label="Adresse de facturation électronique" etat=client aide="Facultative aujourd'hui."
+                    id="client-adresse-electronique"
+                    lire=|c: &Client| c.adresse_electronique.clone().unwrap_or_default()
+                    ecrire=|c: &mut Client, v: String| c.adresse_electronique = vide_en_none(v) />
+                <button class="btn" aria-busy=move || annuaire_occupe.get().to_string()
+                    aria-disabled=move || raison_annuaire().is_some().then_some("true")
+                    aria-describedby="annuaire-raison" on:click=chercher_annuaire>
+                    {move || if annuaire_occupe.get() { "Recherche…" } else { "Chercher dans l'annuaire" }}
+                </button>
+            </div>
+            <p id="annuaire-raison" class="aide">{move || raison_annuaire()}</p>
+            {move || resultats.get().map(|r| view! {
+                <section class="resultats-annuaire" role="region" aria-label="Résultats de l'annuaire"
+                    on:keydown=move |e: web_sys::KeyboardEvent| if e.key() == "Escape" {
+                        e.stop_propagation();
+                        fermer_annuaire();
+                    }>
+                    {match r {
+                        Err(m) => view! { <p class="erreur-champ" role="alert">{m}</p> }.into_any(),
+                        Ok(l) if l.is_empty() => view! { <p>"Aucune adresse trouvée pour ce SIREN."</p> }.into_any(),
+                        Ok(l) => {
+                            let actuelle = client.with(|c| c.adresse_electronique.clone());
+                            view! {
+                                <ul>
+                                    {l.into_iter().enumerate().map(|(i, e)| {
+                                        let adr = e.adresse_electronique.clone();
+                                        let remplace = actuelle.clone().filter(|a| !a.is_empty() && *a != e.adresse_electronique);
+                                        view! {
+                                            <li>
+                                                <span>
+                                                    <strong>{e.adresse_electronique.clone()}</strong>
+                                                    {e.libelle.clone().map(|l| format!(" · {l}"))}
+                                                    {e.siret.clone().map(|s| format!(" · SIRET {s}"))}
+                                                    {remplace.map(|a| view! { <br /><span class="doux">{format!("Remplacera : {a}")}</span> })}
+                                                </span>
+                                                <button class="btn petit" data-annuaire-premier=(i == 0).then_some("")
+                                                    on:click=move |_| {
+                                                        client.update(|c| c.adresse_electronique = Some(adr.clone()));
+                                                        notifier();
+                                                        fermer_annuaire();
+                                                    }>"Utiliser cette adresse"</button>
+                                            </li>
+                                        }
+                                    }).collect_view()}
+                                </ul>
+                            }.into_any()
+                        }
+                    }}
+                    <button class="btn petit" on:click=move |_| fermer_annuaire()>"Fermer"</button>
+                </section>
+            })}
             <Champ label="Notes" etat=client multiligne=true
                 lire=|c: &Client| c.notes.clone().unwrap_or_default()
                 ecrire=|c: &mut Client, v: String| c.notes = vide_en_none(v) />

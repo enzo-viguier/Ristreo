@@ -10,6 +10,7 @@ pub mod import_clients;
 pub mod melanges;
 pub mod messagerie;
 pub mod parametres;
+pub mod plateforme;
 pub mod plateforme_doc;
 pub mod profil;
 pub mod recues;

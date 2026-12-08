@@ -122,7 +122,7 @@ pub fn Parametres(section: Section) -> impl IntoView {
                     Section::Interface => view! { <Interface /> }.into_any(),
                     Section::Entreprise => view! { <crate::ecrans::profil::Profil /> }.into_any(),
                     Section::Messagerie => view! { <crate::ecrans::messagerie::Messagerie /> }.into_any(),
-                    Section::Plateforme => view! { <Interface /> }.into_any(),
+                    Section::Plateforme => view! { <crate::ecrans::plateforme::Plateforme /> }.into_any(),
                     Section::Sauvegarde => view! { <crate::ecrans::sauvegarde::Sauvegardes /> }.into_any(),
                 }}
             </div>
