@@ -4,7 +4,7 @@
 - Ristréo : application de bureau (Windows, macOS, Linux) de devis et factures pour entreprises et micro-entreprises françaises.
 - Rust : Tauri 2 + Leptos (WebAssembly), SQLite (`rusqlite`), Typst pour le PDF, Factur-X (PDF/A-3 + XML CII, EN 16931).
 - Local d'abord : hors ligne, sans compte. Interface, documentation et messages en français.
-- État : J2 terminé (Factur-X en production, avoirs, acompte/situation/solde, avenants, franchise, sauvegarde et export ; compte rendu `docs/jalons/J2-compte-rendu.md`). Prochain : J3 (`docs/jalons/J3.md`). Feuille de route : `README.md`.
+- État : J3 terminé (8 thèmes, Mélanges à variables, options de devis, CSV clients, e-mail SMTP avec secret au trousseau, relances ; compte rendu `docs/jalons/J3-compte-rendu.md`). Prochain : J4 (`docs/jalons/J4.md`), dernier jalon de la feuille de route. Feuille de route : `README.md`.
 - Ristréo n'est pas une plateforme agréée (PA) : il s'y raccorde derrière une interface abstraite.
 
 Priorités, dans l'ordre, en cas de conflit :
@@ -26,11 +26,11 @@ Priorités, dans l'ordre, en cas de conflit :
 ## Carte du dépôt
 | Chemin | Responsabilité |
 |---|---|
-| `crates/ristreo-domaine` | Règles pures : modèle, calculs, mentions, contrôles bloquants, règles datées, Mélanges, facturation liée (`facturation.rs` : acompte, situation, solde), franchise (`franchise.rs`), trait `PlateformeAgreee`. Aucune I/O. |
-| `crates/ristreo-stockage` | SQLite : migrations (`migrations/`, lots de règles du domaine), dépôts, numérotation transactionnelle (`Base::emettre`), journal d'audit chaîné, sauvegarde, restauration et export (`sauvegarde.rs`). Exemple `base_demo`. |
-| `crates/ristreo-documents` | XML CII (`quick-xml`), rendu Typst → PDF/A-3b et aperçu SVG (`modeles/*.typ`), assemblage Factur-X (XMP par `lopdf`, ADR 0001), thèmes. Exemples `facturx_demo`, `demo` (données communes dans `examples/commun/`). |
+| `crates/ristreo-domaine` | Règles pures : modèle, calculs, mentions, contrôles bloquants, règles datées, Mélanges, facturation liée (`facturation.rs` : acompte, situation, solde), franchise (`franchise.rs`), thèmes (`theme.rs`), expressions des Mélanges (`expression.rs`), relances et pénalités (`relance.rs`), trait `PlateformeAgreee`. Aucune I/O. |
+| `crates/ristreo-stockage` | SQLite : migrations (`migrations/`, lots de règles du domaine), dépôts, numérotation transactionnelle (`Base::emettre`), journal d'audit chaîné, sauvegarde, restauration et export (`sauvegarde.rs`), CSV des clients (`csv_clients.rs`), envois journalisés et réglages. Exemple `base_demo`. |
+| `crates/ristreo-documents` | XML CII (`quick-xml`), rendu Typst → PDF/A-3b et aperçu SVG (`modeles/commun.typ` : mise en page et bloc légal ; un fichier de style par thème), assemblage Factur-X (XMP par `lopdf`, ADR 0001), thèmes. Exemples `facturx_demo`, `demo` (données communes dans `examples/commun/`). |
 | `crates/ristreo-ui` | Interface Leptos (binaire, cible `wasm32-unknown-unknown`), servie par Trunk (`Trunk.toml`, port 1430). |
-| `src-tauri` | Application Tauri (crate `ristreo`, bibliothèque `ristreo_lib`) : commandes (`commandes.rs`, `facturation.rs`, `sauvegarde.rs` : copies dans `<données>/sauvegardes/`, une automatique par jour, 30 gardées), câblage, fichiers, réseau (API Recherche d'entreprises, e-mail, PA). |
+| `src-tauri` | Application Tauri (crate `ristreo`, bibliothèque `ristreo_lib`) : commandes (`commandes.rs`, `facturation.rs`, `sauvegarde.rs` : copies dans `<données>/sauvegardes/`, une automatique par jour, 30 gardées), e-mail SMTP et trousseau (`email.rs`, `envoi.rs`), câblage, fichiers, réseau (API Recherche d'entreprises, e-mail, PA). |
 | `assets/polices` | Fraunces et DM Sans (TTF statiques, OFL), embarquées dans l'interface et les PDF. |
 | `scripts/valider-facturx.sh` | Validation PDF/A-3 (veraPDF) et Factur-X (Mustang) de `target/facturx/*.pdf`. |
 | `outils/` | Validateurs et outils téléchargés (ignoré par Git), installation décrite dans le script ci-dessus. |

@@ -8,7 +8,7 @@
 
 Ristréo est une application de bureau (Windows, macOS, Linux) pour établir des devis et des factures conformes au droit français. Elle s'adresse aux entreprises et micro-entreprises. Elle fonctionne hors ligne, sans compte, et garde les données sur votre ordinateur.
 
-> **État du projet : J2 livré (facturation électronique).** Toute facture et tout avoir validés sont un Factur-X EN 16931 ; acompte, situation, solde, avoirs, avenants, suivi de la franchise, sauvegarde et export sont en place ([compte rendu J2](docs/jalons/J2-compte-rendu.md), [J1](docs/jalons/J1-compte-rendu.md)). Prochain : J3 (confort). Les règles ne sont pas validées par un professionnel : voir l'avertissement juridique.
+> **État du projet : J3 livré (confort).** 8 thèmes de document qui ne peuvent masquer aucune mention, Mélanges à variables, options de devis, import et export CSV des clients, envoi par e-mail et relances avec pénalités indicatives ([compte rendu J3](docs/jalons/J3-compte-rendu.md), [J2](docs/jalons/J2-compte-rendu.md), [J1](docs/jalons/J1-compte-rendu.md)). Prochain : J4 (plateforme agréée). Les règles ne sont pas validées par un professionnel : voir l'avertissement juridique.
 
 ## Priorités
 
@@ -39,7 +39,7 @@ Statuts : **prévu** · **en cours** · **fait**. Le jalon indique la livraison 
 | Professionnels, particuliers, secteur public, associations ; SIREN, n° TVA, adresses multiples, notes | J1 | fait |
 | Recherche instantanée, historique des documents | J1 | fait |
 | Création d'un client sans quitter le devis en cours | J1 | en cours (livré, à vérifier dans l'application) |
-| Import et export CSV | J3 | prévu |
+| Import et export CSV | J3 | en cours (livré et testé, écrans à vérifier dans l'application) |
 
 ### La Carte (catalogue)
 
@@ -55,7 +55,7 @@ Un Mélange regroupe des lignes, sections, textes, conditions, acompte et durée
 |---|---|---|
 | Créer et appliquer un Mélange ; en cumuler plusieurs | J1 | fait |
 | Enregistrer un devis existant comme Mélange | J1 | fait |
-| Variables (ex. surface saisie, quantités calculées) | J3 | prévu |
+| Variables (ex. surface saisie, quantités calculées) | J3 | en cours (livré et testé, écrans à vérifier dans l'application) |
 
 ### Rapidité
 
@@ -69,7 +69,7 @@ Un Mélange regroupe des lignes, sections, textes, conditions, acompte et durée
 | Devis accepté → facture totale | J1 | fait |
 | Devis → facture d'acompte, de situation ou de solde en un clic | J2 | fait (menu « Facturer… » d'un devis accepté) |
 | Avenant à un devis accepté | J2 | fait |
-| Options facultatives dans un devis | J3 | prévu |
+| Options facultatives dans un devis | J3 | en cours (livré et testé, écrans à vérifier dans l'application) |
 
 ### Documents
 
@@ -78,16 +78,16 @@ Un Mélange regroupe des lignes, sections, textes, conditions, acompte et durée
 | PDF des devis et factures | J1 | fait (PDF/A-3b validé par veraPDF) |
 | Factures Factur-X (PDF/A-3 + XML CII, EN 16931) | J2 | fait (validées par veraPDF et Mustang ; XML stocké à l'émission) |
 | Avoirs, suivi des statuts | J2 | fait (série A, « annulée par avoir », reste dû) |
-| Au moins 8 thèmes (sobre, moderne, artisan, créatif, compact, élégant…) ; couleur, police, position du logo, colonnes ; aperçu immédiat | J3 | prévu |
-| Un thème ne peut jamais masquer une mention obligatoire | J1 | en cours (le thème sobre imprime toutes les mentions ; test automatique au J3 avec les thèmes) |
-| Envoi par e-mail, relances | J3 | prévu |
+| Au moins 8 thèmes (sobre, moderne, artisan, créatif, compact, élégant…) ; couleur, police, position du logo, colonnes ; aperçu immédiat | J3 | en cours (livré et testé, écrans à vérifier dans l'application) |
+| Un thème ne peut jamais masquer une mention obligatoire | J3 | fait (test automatique : 8 thèmes × réglages extrêmes × 10 documents) |
+| Envoi par e-mail, relances | J3 | en cours (livré et testé, écrans à vérifier dans l'application) |
 
 ### Interface
 
 | Fonctionnalité | Jalon | Statut |
 |---|---|---|
 | Thèmes clair, sombre et système | J1 | en cours (livré, à vérifier dans l'application) |
-| Couleur d'accent et densité réglables | J3 | en cours (densité livrée au J1) |
+| Couleur d'accent et densité réglables | J3 | en cours (livré, à vérifier dans l'application) |
 | Accessibilité : clavier, contrastes, taille du texte | J1 | en cours (livré, à vérifier dans l'application) |
 
 ### Données
@@ -194,7 +194,7 @@ Icônes de l'application : générées depuis [`assets/ristreo-logos/4-icone-app
 
 ## Feuille de route
 
-Chaque jalon est livrable et testable. Détail : [`docs/jalons/J0.md`](docs/jalons/J0.md), [`docs/jalons/J1.md`](docs/jalons/J1.md), [`docs/jalons/J2.md`](docs/jalons/J2.md), [`docs/jalons/J3.md`](docs/jalons/J3.md) ; chaque jalon, à partir de J1, se termine par la rédaction du suivant (J1 rédige J2, J2 rédige J3, J3 rédige J4).
+Chaque jalon est livrable et testable. Détail : [`docs/jalons/J0.md`](docs/jalons/J0.md), [`docs/jalons/J1.md`](docs/jalons/J1.md), [`docs/jalons/J2.md`](docs/jalons/J2.md), [`docs/jalons/J3.md`](docs/jalons/J3.md), [`docs/jalons/J4.md`](docs/jalons/J4.md) ; chaque jalon, à partir de J1, se termine par la rédaction du suivant (J1 rédige J2, J2 rédige J3, J3 rédige J4).
 
 | Jalon | Contenu | Critère de fin |
 |---|---|---|
