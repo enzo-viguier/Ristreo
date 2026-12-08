@@ -1,0 +1,22 @@
+Logos Ristréo
+
+1-horizontal         symbole + nom, avec ou sans slogan (tailles = largeur en px)
+2-vertical           symbole au-dessus du nom (tailles = largeur en px)
+3-symbole            tasse seule, fond transparent
+4-icone-application  icône arrondie, et carrée (pour les stores qui arrondissent eux-mêmes)
+5-web                favicons, apple-touch-icon, icônes PWA, site.webmanifest
+
+Versions : principal (fond clair), sombre (fond foncé), mono (noir), blanc.
+"-transparent" = sans fond, "-fond" = fond de couleur. SVG et PDF sont vectoriels.
+
+Couleurs : espresso #3B2116, caramel #C8692D, crème #F7F0E6,
+orange icône #B85A22, caramel clair #EE9A55, noir mono #1C1410.
+
+Polices : Fraunces SemiBold (nom) et DM Sans (slogan), licence SIL OFL.
+Le texte est converti en tracés : aucune police à installer.
+
+Dans <head> :
+<link rel="icon" href="/favicon.ico" sizes="48x48">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="manifest" href="/site.webmanifest">
