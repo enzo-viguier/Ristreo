@@ -214,7 +214,7 @@ pub fn DialogueEncaisser(
                 if reste > Decimal::ZERO {
                     match proposer(id, reste, jour_j).await {
                         Ok(p) => {
-                            let _ = appliquer(&p.proposition);
+                            appliquer(&p.proposition);
                         }
                         Err(m) => {
                             let _ = erreur.try_set(Some(m));
