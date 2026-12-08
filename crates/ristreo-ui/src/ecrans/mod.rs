@@ -6,6 +6,7 @@ pub mod editeur;
 pub mod grille;
 pub mod import_clients;
 pub mod melanges;
+pub mod messagerie;
 pub mod parametres;
 pub mod profil;
 pub mod regles;

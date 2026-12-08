@@ -42,5 +42,6 @@ pub fn Parametres() -> impl IntoView {
             options=vec![("confortable", "Confortable"), ("compacte", "Compacte")] />
         <Radios legende="Animations" nom="animations" valeur=c.animations
             options=vec![("systeme", "Suivre le système"), ("normales", "Activées"), ("reduites", "Réduites")] />
+        <crate::ecrans::messagerie::Messagerie />
     }
 }

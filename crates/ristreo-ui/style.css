@@ -279,3 +279,6 @@ input[type="color"] { width: 3rem; height: 2rem; padding: 0.1rem; border: 1px so
 .import-liste li { padding: 0.2rem 0; border-bottom: 1px solid var(--bordure); }
 .import-doublon { display: grid; gap: 0.25rem; }
 .dialogue:has(.import-liste) { width: min(720px, 94vw); }
+.section-param { margin-top: 2rem; padding-top: 1rem; border-top: 1px solid var(--bordure); max-width: 48rem; }
+.dialogue-actions.gauche { justify-content: flex-start; flex-wrap: wrap; }
+.succes-texte { color: var(--succes); }
