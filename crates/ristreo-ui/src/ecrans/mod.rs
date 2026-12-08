@@ -1,3 +1,4 @@
+pub mod apparence;
 pub mod carte;
 pub mod clients;
 pub mod documents;

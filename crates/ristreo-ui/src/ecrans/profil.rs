@@ -679,6 +679,7 @@ pub fn Profil() -> impl IntoView {
                 <SectionTva ent periode_libre=false />
                 <SectionCoordonnees ent />
                 <SectionActivite ent />
+                <crate::ecrans::apparence::SectionApparence ent />
             }.into_any()
         }}
     }

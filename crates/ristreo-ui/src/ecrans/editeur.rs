@@ -220,7 +220,11 @@ pub fn Editeur(source: Source) -> impl IntoView {
             let d = construire(doc, grille, locaux);
             apercu_occupe.set(true);
             leptos::task::spawn_local(async move {
-                let p = appeler::<Vec<String>>("apercu", serde_json::json!({"document": d})).await;
+                let p = appeler::<Vec<String>>(
+                    "apercu",
+                    serde_json::json!({"document": d, "theme": null}),
+                )
+                .await;
                 let a = appeler::<Vec<Anomalie>>(
                     "controler_document",
                     serde_json::json!({"document": d}),
