@@ -1,0 +1,222 @@
+<p align="center">
+  <img src="assets/ristreo-logos/1-horizontal/ristreo-horizontal-principal-avec-slogan-transparent.svg" alt="Ristréo — Devis et factures, serrés et prêts" width="420">
+</p>
+
+# Ristréo
+
+**Devis et factures, serrés et prêts.**
+
+Ristréo est une application de bureau (Windows, macOS, Linux) pour établir des devis et des factures conformes au droit français. Elle s'adresse aux entreprises et micro-entreprises. Elle fonctionne hors ligne, sans compte, et garde les données sur votre ordinateur.
+
+> **État du projet : conception.** Aucune fonctionnalité n'est encore développée. Ce document décrit ce qui est **prévu**.
+
+## Priorités
+
+Dans cet ordre, en cas de conflit :
+
+1. **Conformité** aux règles de [`docs/rules/DEVIS.md`](docs/rules/DEVIS.md) et [`docs/rules/FACTURE.md`](docs/rules/FACTURE.md).
+2. **Rapidité** : un devis courant pour un client existant en moins d'une minute.
+3. **Prise en main sans formation.**
+4. **Design moderne et personnalisable.**
+
+## Fonctionnalités
+
+Statuts : **prévu** · **en cours** · **fait**. Le jalon indique la livraison visée (voir [Feuille de route](#feuille-de-route)).
+
+### Entreprise
+
+| Fonctionnalité | Jalon | Statut |
+|---|---|---|
+| Assistant de premier lancement : forme juridique, régime de TVA, SIRET, adresse, logo, IBAN, assurance, médiateur | J1 | prévu |
+| Pré-remplissage par l'API publique Recherche d'entreprises, saisie manuelle possible | J1 | prévu |
+| Mentions obligatoires déduites du profil ; champs facultatifs activables ; champs personnalisés | J1 | prévu |
+| Suivi des seuils de franchise en base, avec alerte | J2 | prévu |
+
+### Fichier clients
+
+| Fonctionnalité | Jalon | Statut |
+|---|---|---|
+| Professionnels, particuliers, secteur public, associations ; SIREN, n° TVA, adresses multiples, notes | J1 | prévu |
+| Recherche instantanée, historique des documents | J1 | prévu |
+| Création d'un client sans quitter le devis en cours | J1 | prévu |
+| Import et export CSV | J3 | prévu |
+
+### La Carte (catalogue)
+
+| Fonctionnalité | Jalon | Statut |
+|---|---|---|
+| Articles et prestations : désignation, unité, prix, TVA, nature (bien ou service) | J1 | prévu |
+
+### Les Mélanges (lots réutilisables)
+
+Un Mélange regroupe des lignes, sections, textes, conditions, acompte et durée de validité. Appliqué à un devis ou une facture, il en **copie** le contenu : modifier le document ne modifie jamais le Mélange.
+
+| Fonctionnalité | Jalon | Statut |
+|---|---|---|
+| Créer et appliquer un Mélange ; en cumuler plusieurs | J1 | prévu |
+| Enregistrer un devis existant comme Mélange | J1 | prévu |
+| Variables (ex. surface saisie, quantités calculées) | J3 | prévu |
+
+### Rapidité
+
+| Fonctionnalité | Jalon | Statut |
+|---|---|---|
+| Saisie des lignes entièrement au clavier, autocomplétion depuis la Carte | J1 | prévu |
+| Sauvegarde automatique des brouillons | J1 | prévu |
+| Dupliquer un document | J1 | prévu |
+| Palette de commandes (Ctrl+K / Cmd+K) | J1 | prévu |
+| Aperçu PDF en direct | J1 | prévu |
+| Devis accepté → facture totale | J1 | prévu |
+| Devis → facture d'acompte, de situation ou de solde en un clic | J2 | prévu |
+| Options facultatives dans un devis | J3 | prévu |
+
+### Documents
+
+| Fonctionnalité | Jalon | Statut |
+|---|---|---|
+| PDF des devis et factures | J1 | prévu |
+| Factures Factur-X (PDF/A-3 + XML CII, EN 16931) | J2 | prévu |
+| Avoirs, suivi des statuts | J2 | prévu |
+| Au moins 8 thèmes (sobre, moderne, artisan, créatif, compact, élégant…) ; couleur, police, position du logo, colonnes ; aperçu immédiat | J3 | prévu |
+| Un thème ne peut jamais masquer une mention obligatoire | J1 | prévu |
+| Envoi par e-mail, relances | J3 | prévu |
+
+### Interface
+
+| Fonctionnalité | Jalon | Statut |
+|---|---|---|
+| Thèmes clair, sombre et système | J1 | prévu |
+| Couleur d'accent et densité réglables | J3 | prévu |
+| Accessibilité : clavier, contrastes, taille du texte | J1 | prévu |
+
+### Données
+
+| Fonctionnalité | Jalon | Statut |
+|---|---|---|
+| Local d'abord : tout fonctionne hors ligne, sans compte | J1 | prévu |
+| Sauvegarde, restauration, export complet | J2 | prévu |
+| Raccordement à une plateforme agréée (PA), derrière une interface abstraite | J4 | prévu |
+
+### Hors périmètre de la v1
+
+- Secteurs à modèle réglementaire : santé, chirurgie esthétique, optique, audioprothèse, funéraire, dentaire (DEVIS.md §2 et §11).
+- Enregistrement d'encaissements de particuliers : l'application de l'art. 286 du CGI (logiciel de caisse) n'est pas tranchée (FACTURE.md §10). Le statut « payée » d'une facture reste suivi.
+- TVA réduite sur travaux dans un logement (10 % / 5,5 %) : désactivée tant que le texte exact du BOI-LETTRE-000280 n'est pas intégré (DEVIS.md §5).
+- Ristréo **n'est pas** une plateforme agréée de facturation électronique.
+
+## Pile technique
+
+| Brique | Choix | Version stable (crates.io, 08/12/2026) | Pourquoi |
+|---|---|---|---|
+| Langage | Rust, édition 2024 | 1.97 | Fiabilité, un seul langage du stockage à l'interface |
+| Application de bureau | [Tauri 2](https://v2.tauri.app/) | `tauri` 2.13.0 | Binaire léger (WebView du système), multi-OS, empaquetage et mises à jour intégrés |
+| Interface | [Leptos](https://leptos.dev/) (rendu client, WebAssembly), servi par [Trunk](https://trunkrs.dev/) | `leptos` 0.8.23, `trunk` 0.22.2 | Les types du domaine sont partagés avec l'interface, sans duplication en TypeScript |
+| Base de données | SQLite via `rusqlite` (SQLite embarqué, `bundled`) | `rusqlite` 0.43.0 | Local d'abord, un seul fichier à sauvegarder, transactions pour la numérotation |
+| PDF | [Typst](https://typst.app/) embarqué (`typst`, `typst-pdf`) | 0.15.1 | Mise en page déclarative pour les thèmes, export PDF/A et pièces jointes PDF (depuis 0.14) |
+| Montants | `rust_decimal` | 1.43.0 | Calcul décimal exact, jamais de flottant |
+| Erreurs | `thiserror` | 2.0.21 | Erreurs typées dans les bibliothèques |
+
+Les versions seront figées dans `Cargo.lock` à la création du workspace. Leptos 0.9 est en version candidate : on reste sur 0.8 tant que 0.9 n'est pas stable.
+
+**Risques identifiés**
+
+1. **Factur-X réellement valide avec Typst** (risque n° 1, prototypé en premier) : PDF/A-3 conforme, XML CII joint avec la bonne relation (`AFRelationship`), métadonnées XMP Factur-X, et validation EN 16931 par un outil externe. Si Typst ne suffit pas, un post-traitement du PDF sera nécessaire.
+2. **Composants Leptos** : peu de composants prêts à l'emploi. La palette de commandes, la grille de saisie au clavier et l'aperçu PDF seront développés sur mesure.
+3. **Polices** : Fraunces et DM Sans (licence SIL OFL) doivent être embarquées dans l'interface **et** dans les PDF (exigence PDF/A).
+
+## Prérequis
+
+> Liste établie d'après la documentation de Tauri 2 et de Leptos. À confirmer lors de la création du workspace (jalon J0).
+
+Tous systèmes :
+
+- Rust stable via [rustup](https://rustup.rs/), puis `rustup target add wasm32-unknown-unknown`
+- `cargo install trunk` et `cargo install tauri-cli --version "^2" --locked`
+
+| OS | Dépendances système |
+|---|---|
+| Linux (Debian/Ubuntu) | `sudo apt install libwebkit2gtk-4.1-dev build-essential curl wget file libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev` |
+| macOS | Xcode ou `xcode-select --install` |
+| Windows | Microsoft C++ Build Tools (« Développement Desktop en C++ ») ; WebView2 (déjà présent sur Windows 10 récent et 11) |
+
+## Commandes
+
+Aujourd'hui, le dépôt ne contient qu'un squelette Cargo (`src/main.rs`) :
+
+```sh
+cargo build
+cargo run
+```
+
+Prévues une fois le workspace créé (à confirmer au jalon J0) :
+
+```sh
+cargo tauri dev                                         # lancer l'application en développement
+cargo test --workspace                                  # tests
+cargo fmt --all -- --check                              # format
+cargo clippy --workspace --all-targets -- -D warnings   # lint
+cargo tauri build                                       # paquets d'installation pour l'OS courant
+```
+
+## Arborescence
+
+Actuelle :
+
+```
+.
+├── Cargo.toml, Cargo.lock, src/main.rs   squelette Cargo (sera remplacé par le workspace)
+├── assets/ristreo-logos/                 logos officiels (voir LISEZMOI.txt)
+├── docs/rules/                           règles métier de référence : DEVIS.md, FACTURE.md
+└── docs/jalons/                          détail des jalons (J0, J1)
+```
+
+Cible (prévue) :
+
+```
+.
+├── Cargo.toml                    workspace
+├── crates/
+│   ├── ristreo-domaine/          règles pures, sans I/O : calculs, mentions, contrôles, règles datées
+│   ├── ristreo-stockage/         SQLite : migrations, numérotation, journal d'audit chaîné
+│   ├── ristreo-documents/        Typst → PDF, XML CII, assemblage Factur-X, thèmes
+│   └── ristreo-ui/               interface Leptos (WebAssembly)
+├── src-tauri/                    application Tauri : commandes, câblage, icônes
+├── assets/
+│   ├── ristreo-logos/            logos officiels (ne pas redessiner)
+│   └── polices/                  Fraunces, DM Sans (OFL)
+└── docs/                         rules/ (règles métier), jalons/, decisions/ (ADR)
+```
+
+Icônes de l'application : générées depuis [`assets/ristreo-logos/4-icone-application/ristreo-icone-arrondie.svg`](assets/ristreo-logos/4-icone-application/ristreo-icone-arrondie.svg) (et `ristreo-icone-carree.svg` pour les plateformes qui arrondissent elles-mêmes).
+
+## Identité visuelle
+
+| | |
+|---|---|
+| Couleurs | espresso `#3B2116`, caramel `#C8692D`, crème `#F7F0E6` |
+| Polices | Fraunces (titres), DM Sans (texte), embarquées |
+| Logos | [`assets/ristreo-logos/`](assets/ristreo-logos/) : horizontal, vertical, symbole, icône, web ; versions principal, sombre, mono, blanc |
+
+<p>
+  <img src="assets/ristreo-logos/3-symbole/ristreo-symbole-principal.svg" alt="Symbole Ristréo" width="64">
+</p>
+
+## Feuille de route
+
+Chaque jalon est livrable et testable. Détail : [`docs/jalons/J0.md`](docs/jalons/J0.md), [`docs/jalons/J1.md`](docs/jalons/J1.md) ; chaque jalon, à partir de J1, se termine par la rédaction du suivant (J1 rédige J2, J2 rédige J3, J3 rédige J4).
+
+| Jalon | Contenu | Critère de fin |
+|---|---|---|
+| **J0 — Prototype Factur-X** | Workspace, crate domaine minimale, une facture en dur → PDF/A-3 + XML CII via Typst | Le fichier passe un validateur Factur-X / EN 16931 externe (outil à choisir, ex. Mustang) |
+| **J1 — Devis et factures PDF conformes** | Assistant entreprise, clients, Carte, Mélanges simples, saisie au clavier, palette, numérotation, validation immuable, journal d'audit, contrôles bloquants (DEVIS §10, FACTURE §17) | Cas de FACTURE §18 au vert, sauf seuil de franchise et acompte/solde (J2) ; devis courant en moins d'une minute |
+| **J2 — Facturation électronique** | Factur-X en production, acompte / situation / solde, avoirs, statuts, seuils de franchise, sauvegarde et export | Factures J1 régénérées en Factur-X valides |
+| **J3 — Confort** | 8 thèmes de document, Mélanges à variables, options de devis, CSV, e-mail, relances, personnalisation de l'interface | Thèmes vérifiés : aucune mention obligatoire masquée |
+| **J4 — Plateforme agréée** | Raccordement à une PA derrière une interface abstraite, statuts du cycle de vie, e-reporting | Avant l'échéance du 01/09/2027 pour les PME et micro-entreprises |
+
+## Avertissement juridique
+
+Ristréo n'est **pas** un conseil juridique, fiscal ou comptable. Les règles de `docs/rules/` ont été établies à partir de recherches web, sans juriste ni expert-comptable ; elles ne sont pas garanties complètes. Les éléments marqués `[C]` n'ont pas été revérifiés. **Faites valider** ces règles par un professionnel avant toute utilisation en production. Le choix du taux de TVA et l'exactitude des documents émis restent sous la responsabilité de l'utilisateur.
+
+## Licence
+
+À définir.
