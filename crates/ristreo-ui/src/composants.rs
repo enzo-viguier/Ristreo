@@ -256,7 +256,7 @@ pub fn Toasts() -> impl IntoView {
                 <div class="toast">
                     <span class="toast-texte">{t.texte.clone()}</span>
                     {t.action.clone().map(|(l, f)| view! {
-                        <button class="lien" on:click=move |_| { f.run(()); c.retirer_toast(t.id) }>{l}</button>
+                        <button class="lien" on:click=move |_| { let _ = f.try_run(()); c.retirer_toast(t.id) }>{l}</button>
                     })}
                     <button class="lien" aria-label="Fermer la notification" on:click=move |_| c.retirer_toast(t.id)>"×"</button>
                 </div>

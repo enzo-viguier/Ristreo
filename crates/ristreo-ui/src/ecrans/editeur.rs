@@ -20,6 +20,17 @@ use crate::util::{
     anti_rebond, date_fr, decimal, focus_id, norm, saisie, saisie_opt, valeur_evt, vide_en_none,
 };
 
+/// Enregistre le PDF d'un document émis dans Documents/Ristréo et montre le fichier. Ne dépend
+/// d'aucun signal de l'éditeur : sûr même si l'éditeur est fermé entre-temps.
+fn telecharger_pdf(c: crate::etat::Ctx, id: Uuid) {
+    leptos::task::spawn_local(async move {
+        match appeler::<String>("exporter_pdf", serde_json::json!({"id": id})).await {
+            Ok(chemin) => c.toast(format!("PDF enregistré : {chemin}")),
+            Err(m) => c.toast(m),
+        }
+    });
+}
+
 /// Valeurs saisies qui n'ont pas de champ simple dans le document.
 #[derive(Clone, Copy)]
 struct Locaux {
@@ -432,6 +443,8 @@ pub fn Editeur(source: Source) -> impl IntoView {
 
     // Actions.
     let dialogue_emission = RwSignal::new(false);
+    // Numéro du document qui vient d'être émis : le dialogue propose alors la suite.
+    let emis = RwSignal::new(None::<String>);
     let erreur_emission = RwSignal::new(None::<String>);
     let en_cours_emission = RwSignal::new(false);
     let dialogue_suppression = RwSignal::new(false);
@@ -450,17 +463,16 @@ pub fn Editeur(source: Source) -> impl IntoView {
         if id.is_nil() || brouillon.get_untracked() {
             return;
         }
-        leptos::task::spawn_local(async move {
-            match appeler::<String>("exporter_pdf", serde_json::json!({"id": id})).await {
-                Ok(chemin) => c.toast(format!("PDF enregistré : {chemin}")),
-                Err(m) => erreur.set(Some(m)),
-            }
-        });
+        telecharger_pdf(c, id);
     });
     let recharger = move |id: Uuid| {
         leptos::task::spawn_local(async move {
             if let Ok(d) = appeler::<Document>("lire_document", serde_json::json!({"id": id})).await
             {
+                // Éditeur quitté pendant l'appel : ses signaux n'existent plus.
+                if doc.is_disposed() {
+                    return;
+                }
                 let _ = doc.try_set(Document::default());
                 charger_document(d, doc, grille, locaux);
                 rafraichir.run(());
@@ -481,10 +493,17 @@ pub fn Editeur(source: Source) -> impl IntoView {
                 erreur.set(Some(m));
                 return;
             }
+            if doc.is_disposed() {
+                return;
+            }
             let d = construire(doc, grille, locaux);
-            match appeler::<Vec<Anomalie>>("controler_document", serde_json::json!({"document": d}))
-                .await
-            {
+            let controle =
+                appeler::<Vec<Anomalie>>("controler_document", serde_json::json!({"document": d}))
+                    .await;
+            if doc.is_disposed() {
+                return;
+            }
+            match controle {
                 Ok(a) if !a.is_empty() => {
                     anomalies.set(a);
                     controles_ouverts.set(true);
@@ -506,16 +525,17 @@ pub fn Editeur(source: Source) -> impl IntoView {
         leptos::task::spawn_local(async move {
             match appeler::<String>("emettre", serde_json::json!({"id": id})).await {
                 Ok(numero) => {
-                    let _ = dialogue_emission.try_set(false);
-                    c.toast_action(
-                        format!(
-                            "{} {numero} {}",
+                    if doc.is_disposed() {
+                        // Éditeur quitté pendant la validation : le PDF reste dans Documents.
+                        c.toast(format!(
+                            "{} {numero} validé{}.",
                             if devis { "Devis" } else { "Facture" },
-                            if devis { "envoyé" } else { "validée" }
-                        ),
-                        "Exporter le PDF (Ctrl+E)",
-                        exporter,
-                    );
+                            if devis { "" } else { "e" }
+                        ));
+                        return;
+                    }
+                    let _ = dialogue_emission.try_set(false);
+                    let _ = emis.try_set(Some(numero));
                     recharger(id);
                 }
                 Err(m) => {
@@ -908,21 +928,38 @@ pub fn Editeur(source: Source) -> impl IntoView {
             }.into_any()
         }}
         {move || dialogue_emission.get().then(|| view! {
-            <Modal titre=if est_devis.get_untracked() { "Envoyer le devis ?" } else { "Valider la facture ?" } alerte=true
-                on_fermer=Callback::new(move |()| dialogue_emission.set(false))>
+            <Modal titre=if est_devis.get_untracked() { "Valider le devis ?" } else { "Valider la facture ?" } alerte=true
+                on_fermer=Callback::new(move |()| if !en_cours_emission.get_untracked() { dialogue_emission.set(false) })>
                 <p>{if est_devis.get_untracked() {
                     "Il reçoit son numéro et ne pourra plus être modifié (une nouvelle version restera possible)."
                 } else {
                     "Elle reçoit son numéro définitif et ne pourra plus jamais être modifiée."
                 }}</p>
+                <p class="aide">"Rien n'est envoyé au client à cette étape : vous choisirez ensuite de l'envoyer par e-mail ou de télécharger le PDF."</p>
                 {move || erreur_emission.get().map(|m| view! { <p class="erreur-champ" role="alert">{m}</p> })}
                 <div class="dialogue-actions">
-                    <button class="btn" on:click=move |_| dialogue_emission.set(false)>"Annuler"</button>
+                    <button class="btn" disabled=move || en_cours_emission.get() on:click=move |_| dialogue_emission.set(false)>"Annuler"</button>
                     <button class="btn principal confirmer" disabled=move || en_cours_emission.get() on:click=confirmer_emission>
-                        {if est_devis.get_untracked() { "Envoyer" } else { "Valider" }}
+                        {move || if en_cours_emission.get() { "Validation et création du PDF…" } else { "Valider" }}
                     </button>
                 </div>
             </Modal>
+        })}
+        {move || emis.get().map(|numero| {
+            let id = doc.with_untracked(|d| d.id);
+            let devis = est_devis.get_untracked();
+            let fermer = Callback::new(move |()| emis.set(None));
+            view! {
+                <Modal titre=format!("{} {numero} validé{}", if devis { "Devis" } else { "Facture" }, if devis { "" } else { "e" }) on_fermer=fermer>
+                    <p>"Que voulez-vous en faire ?"</p>
+                    <div class="dialogue-actions">
+                        <button class="btn" on:click=move |_| fermer.run(())>"Plus tard"</button>
+                        <button class="btn" on:click=move |_| { telecharger_pdf(c, id); emis.set(None); }>"Télécharger le PDF"</button>
+                        <button class="btn principal confirmer" on:click=move |_| { emis.set(None); dialogue_email.set(true); }>"Envoyer par e-mail"</button>
+                    </div>
+                    <p class="aide">"Plus tard : boutons « Télécharger le PDF » et « Envoyer par e-mail » en haut du document."</p>
+                </Modal>
+            }
         })}
         {move || dialogue_facturer.get().then(|| view! {
             <DialogueFacturer doc on_fermer=Callback::new(move |()| dialogue_facturer.set(false))
@@ -1033,7 +1070,7 @@ fn ActionsEditeur(
             let mut v: Vec<AnyView> = vec![];
             match (devis, st.get()) {
                 (_, Statut::Brouillon) => {
-                    v.push(btn(if devis { "Envoyer" } else { "Valider" }, "Ctrl+Entrée", valider, true).into_any());
+                    v.push(btn("Valider", "Ctrl+Entrée", valider, true).into_any());
                     v.push(btn("Appliquer un Mélange", "", melange, false).into_any());
                     v.push(btn("Enregistrer comme Mélange", "", enreg_melange, false).into_any());
                     v.push(btn("Dupliquer", "Ctrl+D", Callback::new(move |()| derive.run("dupliquer")), false).into_any());
@@ -1045,7 +1082,7 @@ fn ActionsEditeur(
                     v.push(btn("Marquer accepté", "", Callback::new(move |()| statut.run(Statut::Accepte)), false).into_any());
                     v.push(btn("Marquer refusé", "", Callback::new(move |()| statut.run(Statut::Refuse)), false).into_any());
                     v.push(btn("Envoyer par e-mail", "Ctrl+Maj+M", envoyer, false).into_any());
-                    v.push(btn("Exporter le PDF", "Ctrl+E", exporter, true).into_any());
+                    v.push(btn("Télécharger le PDF", "Ctrl+E", exporter, true).into_any());
                     v.push(btn("Nouvelle version", "", Callback::new(move |()| derive.run("nouvelle_version")), false).into_any());
                     v.push(btn("Dupliquer", "Ctrl+D", Callback::new(move |()| derive.run("dupliquer")), false).into_any());
                 }
@@ -1053,11 +1090,11 @@ fn ActionsEditeur(
                     v.push(btn("Facturer…", "", facturer, true).into_any());
                     v.push(btn("Créer un avenant", "", Callback::new(move |()| derive.run("creer_avenant")), false).into_any());
                     v.push(btn("Envoyer par e-mail", "Ctrl+Maj+M", envoyer, false).into_any());
-                    v.push(btn("Exporter le PDF", "Ctrl+E", exporter, false).into_any());
+                    v.push(btn("Télécharger le PDF", "Ctrl+E", exporter, false).into_any());
                     v.push(btn("Dupliquer", "Ctrl+D", Callback::new(move |()| derive.run("dupliquer")), false).into_any());
                 }
                 (true, _) => {
-                    v.push(btn("Exporter le PDF", "Ctrl+E", exporter, true).into_any());
+                    v.push(btn("Télécharger le PDF", "Ctrl+E", exporter, true).into_any());
                     v.push(btn("Nouvelle version", "", Callback::new(move |()| derive.run("nouvelle_version")), false).into_any());
                     v.push(btn("Dupliquer", "Ctrl+D", Callback::new(move |()| derive.run("dupliquer")), false).into_any());
                 }
@@ -1066,13 +1103,13 @@ fn ActionsEditeur(
                     if st.get() == Statut::Validee || !particulier {
                         v.push(btn(if particulier { "Marquer payée…" } else { "Encaisser…" }, "", encaisser, false).into_any());
                     }
-                    v.push(btn("Exporter le PDF", "Ctrl+E", exporter, true).into_any());
+                    v.push(btn("Télécharger le PDF", "Ctrl+E", exporter, true).into_any());
                     v.push(btn("Créer un avoir…", "", avoir, false).into_any());
                     v.push(btn("Envoyer par e-mail", "Ctrl+Maj+M", envoyer, false).into_any());
                     v.push(btn("Dupliquer", "Ctrl+D", Callback::new(move |()| derive.run("dupliquer")), false).into_any());
                 }
                 (false, _) => {
-                    v.push(btn("Exporter le PDF", "Ctrl+E", exporter, true).into_any());
+                    v.push(btn("Télécharger le PDF", "Ctrl+E", exporter, true).into_any());
                     v.push(btn("Envoyer par e-mail", "Ctrl+Maj+M", envoyer, false).into_any());
                     v.push(btn("Dupliquer", "Ctrl+D", Callback::new(move |()| derive.run("dupliquer")), false).into_any());
                 }

@@ -346,3 +346,6 @@ table.liste tfoot td, table.liste tfoot th { font-weight: 700; padding: 0.35rem 
 .recues { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }
 @media (max-width: 1100px) { .recues { grid-template-columns: 1fr; } }
 tr.selection { background: var(--surface-2); box-shadow: inset 3px 0 0 var(--accent); }
+#plantage { position: fixed; inset: auto 1rem 1rem 1rem; z-index: 1000; background: var(--surface); color: var(--texte); border: 2px solid var(--erreur); border-radius: var(--rayon); padding: 1rem; box-shadow: 0 8px 24px rgb(0 0 0 / 0.25); display: grid; gap: 0.6rem; justify-items: start; }
+#plantage p { margin: 0; font-weight: 600; }
+#plantage pre { margin: 0; max-height: 6rem; overflow: auto; font-size: 0.75rem; color: var(--texte-doux); white-space: pre-wrap; }

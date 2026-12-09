@@ -75,7 +75,7 @@ fn actions(editeur: Option<&crate::etat::InfoEditeur>) -> Vec<Entree> {
         }
         if br {
             let l = if devis {
-                "Envoyer le devis"
+                "Valider le devis"
             } else {
                 "Valider la facture"
             };
@@ -94,7 +94,7 @@ fn actions(editeur: Option<&crate::etat::InfoEditeur>) -> Vec<Entree> {
             }
         } else {
             v.push(e(
-                "Exporter le PDF",
+                "Télécharger le PDF",
                 "Ctrl+E",
                 Cible::Editeur(Commande::Exporter),
             ));

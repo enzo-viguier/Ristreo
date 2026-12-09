@@ -436,6 +436,11 @@ pub async fn exporter_pdf(app: tauri::AppHandle, etat: State<'_, Etat>, id: Uuid
     std::fs::create_dir_all(&dossier).map_err(texte)?;
     let chemin = dossier.join(format!("{numero}.pdf"));
     std::fs::write(&chemin, pdf).map_err(texte)?;
+    // Montre le fichier : l'utilisateur sait où le retrouver ou le joindre.
+    {
+        use tauri_plugin_opener::OpenerExt;
+        app.opener().reveal_item_in_dir(&chemin).ok();
+    }
     Ok(chemin.display().to_string())
 }
 
