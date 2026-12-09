@@ -450,7 +450,9 @@ pub fn Editeur(source: Source) -> impl IntoView {
     let dialogue_suppression = RwSignal::new(false);
     let dialogue_melange = RwSignal::new(false);
     let dialogue_nom_melange = RwSignal::new(false);
-    let dialogue_facturer = RwSignal::new(false);
+    // Devis à facturer : celui ouvert, ou celui choisi depuis une nouvelle facture.
+    let dialogue_facturer = RwSignal::new(None::<Uuid>);
+    let dialogue_choix_devis = RwSignal::new(false);
     let dialogue_avoir = RwSignal::new(false);
     let dialogue_variables = RwSignal::new(None::<Melange>);
     let dialogue_email = RwSignal::new(false);
@@ -676,7 +678,7 @@ pub fn Editeur(source: Source) -> impl IntoView {
             Commande::Exporter => exporter.run(()),
             Commande::Dupliquer => derive("dupliquer"),
             Commande::NouvelleVersion => derive("nouvelle_version"),
-            Commande::Facturer => dialogue_facturer.set(true),
+            Commande::Facturer => dialogue_facturer.set(Some(doc.with_untracked(|d| d.id))),
             Commande::Avoir => dialogue_avoir.set(true),
             Commande::Avenant => derive("creer_avenant"),
             Commande::AppliquerMelange(id) => {
@@ -766,7 +768,8 @@ pub fn Editeur(source: Source) -> impl IntoView {
                     <div class="entete-actions">
                         <ActionsEditeur doc expire=Signal::derive(expire) valider exporter
                             derive=Callback::new(move |s: &'static str| derive(s))
-                            facturer=Callback::new(move |()| dialogue_facturer.set(true))
+                            facturer=Callback::new(move |()| dialogue_facturer.set(Some(doc.with_untracked(|d| d.id))))
+                            partir_devis=Callback::new(move |()| dialogue_choix_devis.set(true))
                             avoir=Callback::new(move |()| dialogue_avoir.set(true))
                             envoyer=Callback::new(move |()| dialogue_email.set(true))
                             encaisser=Callback::new(move |()| dialogue_encaisser.set(true))
@@ -961,9 +964,15 @@ pub fn Editeur(source: Source) -> impl IntoView {
                 </Modal>
             }
         })}
-        {move || dialogue_facturer.get().then(|| view! {
-            <DialogueFacturer doc on_fermer=Callback::new(move |()| dialogue_facturer.set(false))
-                derive=Callback::new(move |s: &'static str| { dialogue_facturer.set(false); derive(s) }) />
+        {move || dialogue_facturer.get().map(|id| view! {
+            <DialogueFacturer id on_fermer=Callback::new(move |()| dialogue_facturer.set(None)) />
+        })}
+        {move || dialogue_choix_devis.get().then(|| {
+            let client = doc.with_untracked(|d| d.client.as_ref().map(|c| c.nom.clone()).unwrap_or_default());
+            view! {
+                <DialogueChoixDevis client on_fermer=Callback::new(move |()| dialogue_choix_devis.set(false))
+                    choisir=Callback::new(move |id: Uuid| { dialogue_choix_devis.set(false); dialogue_facturer.set(Some(id)); }) />
+            }
         })}
         {move || dialogue_avoir.get().then(|| view! {
             <Modal titre="Créer un avoir ?" on_fermer=Callback::new(move |()| dialogue_avoir.set(false))>
@@ -1044,6 +1053,7 @@ fn ActionsEditeur(
     exporter: Callback<()>,
     derive: Callback<&'static str>,
     facturer: Callback<()>,
+    partir_devis: Callback<()>,
     avoir: Callback<()>,
     statut: Callback<Statut>,
     envoyer: Callback<()>,
@@ -1071,6 +1081,9 @@ fn ActionsEditeur(
             match (devis, st.get()) {
                 (_, Statut::Brouillon) => {
                     v.push(btn("Valider", "Ctrl+Entrée", valider, true).into_any());
+                    if type_doc.get() == TypeDocument::Facture {
+                        v.push(btn("Partir d'un devis…", "", partir_devis, false).into_any());
+                    }
                     v.push(btn("Appliquer un Mélange", "", melange, false).into_any());
                     v.push(btn("Enregistrer comme Mélange", "", enreg_melange, false).into_any());
                     v.push(btn("Dupliquer", "Ctrl+D", Callback::new(move |()| derive.run("dupliquer")), false).into_any());
@@ -1119,15 +1132,95 @@ fn ActionsEditeur(
     }
 }
 
-/// Choix de facturation d'un devis accepté : totale, acompte, situation ou solde (FACTURE §7).
+/// Choix du devis dont part une nouvelle facture : recherche par client ou numéro. Seul un devis
+/// accepté se facture ; un devis envoyé s'ouvre pour être marqué accepté.
 #[component]
-fn DialogueFacturer(
-    doc: RwSignal<Document>,
+fn DialogueChoixDevis(
+    client: String,
     on_fermer: Callback<()>,
-    derive: Callback<&'static str>,
+    choisir: Callback<Uuid>,
 ) -> impl IntoView {
     let c = ctx();
-    let id = doc.with_untracked(|d| d.id);
+    let recherche = RwSignal::new(client);
+    let devis = RwSignal::new(None::<Vec<ristreo_domaine::ResumeDocument>>);
+    let erreur = RwSignal::new(None::<String>);
+    let charger = move || {
+        let filtre = ristreo_domaine::FiltreDocuments {
+            type_document: Some(TypeDocument::Devis),
+            client_id: None,
+            recherche: Some(recherche.get_untracked()).filter(|r| !r.trim().is_empty()),
+        };
+        leptos::task::spawn_local(async move {
+            match appeler::<Vec<ristreo_domaine::ResumeDocument>>(
+                "documents",
+                serde_json::json!({ "filtre": filtre }),
+            )
+            .await
+            {
+                Ok(l) => {
+                    let l = l
+                        .into_iter()
+                        .filter(|d| matches!(d.statut, Statut::Accepte | Statut::Envoye))
+                        .collect();
+                    let _ = devis.try_set(Some(l));
+                }
+                Err(m) => {
+                    let _ = erreur.try_set(Some(m));
+                }
+            }
+        });
+    };
+    charger();
+    let differe = anti_rebond(150, charger);
+    view! {
+        <Modal titre="Partir d'un devis" on_fermer>
+            <p class="aide">"Une nouvelle facture est créée à partir du devis choisi : totale, acompte, situation ou solde."</p>
+            <div class="champ">
+                <label for="choix-devis-recherche">"Client ou n° de devis"</label>
+                <input id="choix-devis-recherche" type="search" data-autofocus prop:value=move || recherche.get()
+                    on:input=move |ev| { recherche.set(valeur_evt(&ev)); differe(); } />
+            </div>
+            {move || erreur.get().map(|m| view! { <p class="erreur-champ" role="alert">{m}</p> })}
+            {move || devis.get().map(|l| if l.is_empty() {
+                view! { <p class="doux">"Aucun devis envoyé ou accepté ne correspond."</p> }.into_any()
+            } else {
+                view! {
+                    <ul class="choix-devis">
+                        {l.into_iter().map(|d| {
+                            let id = d.id;
+                            let accepte = d.statut == Statut::Accepte;
+                            view! {
+                                <li>
+                                    <span>
+                                        <strong>{d.numero.clone().unwrap_or_default()}</strong>" · "
+                                        {d.client_nom.clone().unwrap_or_default()}" · "{date_fr(d.date_emission)}" · "{euros(d.total_ttc)}" TTC"
+                                        {(!accepte).then(|| view! { <span class="doux">" · pas encore accepté"</span> })}
+                                    </span>
+                                    {if accepte {
+                                        view! { <button class="btn petit principal" on:click=move |_| choisir.run(id)>"Facturer ce devis"</button> }.into_any()
+                                    } else {
+                                        view! { <button class="btn petit" title="Ouvrir le devis pour le marquer accepté" on:click=move |_| {
+                                            on_fermer.run(());
+                                            c.aller(Route::Editeur(Source::Id(id)));
+                                        }>"Ouvrir le devis"</button> }.into_any()
+                                    }}
+                                </li>
+                            }
+                        }).collect_view()}
+                    </ul>
+                }.into_any()
+            })}
+            <div class="dialogue-actions">
+                <button class="btn" on:click=move |_| on_fermer.run(())>"Annuler"</button>
+            </div>
+        </Modal>
+    }
+}
+
+/// Choix de facturation d'un devis accepté : totale, acompte, situation ou solde (FACTURE §7).
+#[component]
+fn DialogueFacturer(id: Uuid, on_fermer: Callback<()>) -> impl IntoView {
+    let c = ctx();
     let liees = RwSignal::new(None::<Vec<ristreo_domaine::FactureLiee>>);
     let choix = RwSignal::new("acompte".to_string());
     let valeur = RwSignal::new("30".to_string());
@@ -1152,12 +1245,9 @@ fn DialogueFacturer(
     });
     let confirmer = move |_| {
         let ch = choix.get_untracked();
-        if ch == "totale" {
-            derive.run("facturer_devis");
-            return;
-        }
         let nombre = decimal(&valeur.get_untracked());
         let demande = match (ch.as_str(), nombre) {
+            ("totale", _) => serde_json::Value::Null,
             ("solde", _) => serde_json::json!("solde"),
             ("acompte", Some(n)) if en_euros.get_untracked() => {
                 serde_json::json!({"acompte": {"montant": n}})
@@ -1171,12 +1261,16 @@ fn DialogueFacturer(
         };
         occupe.set(true);
         leptos::task::spawn_local(async move {
-            match appeler::<Document>(
-                "facturer",
-                serde_json::json!({"id": id, "demande": demande}),
-            )
-            .await
-            {
+            let r = if demande.is_null() {
+                appeler::<Document>("facturer_devis", serde_json::json!({"id": id})).await
+            } else {
+                appeler::<Document>(
+                    "facturer",
+                    serde_json::json!({"id": id, "demande": demande}),
+                )
+                .await
+            };
+            match r {
                 Ok(f) => {
                     on_fermer.run(());
                     c.toast("Facture créée (brouillon sans numéro).");

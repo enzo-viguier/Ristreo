@@ -350,3 +350,5 @@ tr.selection { background: var(--surface-2); box-shadow: inset 3px 0 0 var(--acc
 #plantage p { margin: 0; font-weight: 600; }
 #plantage pre { margin: 0; max-height: 6rem; overflow: auto; font-size: 0.75rem; color: var(--texte-doux); white-space: pre-wrap; }
 .ajout-lignes { display: flex; gap: 0.5rem; flex-wrap: wrap; margin: 0.5rem 0 0.25rem; }
+.choix-devis { list-style: none; margin: 0.5rem 0; padding: 0; max-height: 50vh; overflow: auto; }
+.choix-devis li { display: flex; gap: 1rem; align-items: center; justify-content: space-between; padding: 0.45rem 0; border-bottom: 1px solid var(--bordure); }
