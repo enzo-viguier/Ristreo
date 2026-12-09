@@ -1309,10 +1309,10 @@ fn Conditions(doc: RwSignal<Document>, locaux: Locaux, est_devis: Memo<bool>) ->
         {move || if est_devis.get() {
             view! {
                 <div class="rangee">
-                    <Champ label="Délai d'exécution" etat=doc
+                    <Champ label="Délai d'exécution" etat=doc aide="Quand la prestation aura lieu. Ex. : « Le 14/06/2027 », « Sous 15 jours »"
                         lire=|d: &Document| d.delai_execution.clone().unwrap_or_default()
                         ecrire=|d: &mut Document, v: String| d.delai_execution = vide_en_none(v) />
-                    <Champ label="Conditions de paiement" etat=doc
+                    <Champ label="Conditions de paiement" etat=doc aide="Quand et comment payer. Ex. : « Solde le jour de la prestation, par virement »"
                         lire=|d: &Document| d.conditions_paiement.clone().unwrap_or_default()
                         ecrire=|d: &mut Document, v: String| d.conditions_paiement = vide_en_none(v) />
                     <Champ label="Prix du devis (€, vide = gratuit)" etat=doc

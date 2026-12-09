@@ -3,8 +3,8 @@
 use chrono::NaiveDate;
 use leptos::prelude::*;
 use ristreo_domaine::{
-    Adresse, Anomalie, Assurance, ChampPersonnalise, Document, Entreprise, FormeJuridique,
-    Mediateur, PeriodeRegime, RegimeTva, Taille, TypeDocument,
+    Acompte, Adresse, Anomalie, Assurance, ChampPersonnalise, Document, Entreprise, FormeJuridique,
+    Mediateur, PeriodeRegime, QualificationAcompte, RegimeTva, Taille, TypeDocument,
 };
 use wasm_bindgen::JsCast;
 
@@ -456,6 +456,50 @@ fn SectionCoordonnees(ent: RwSignal<Entreprise>) -> impl IntoView {
     }
 }
 
+/// Conditions reprises sur chaque nouveau devis ; chaque devis peut ensuite les changer.
+#[component]
+fn SectionDevis(ent: RwSignal<Entreprise>) -> impl IntoView {
+    let avec_acompte = Memo::new(move |_| ent.with(|e| e.devis_defaut.acompte.is_some()));
+    view! {
+        <fieldset>
+            <legend>"Vos devis"</legend>
+            <p class="aide">"Repris sur chaque nouveau devis. Vous pouvez les changer sur un devis sans modifier ces valeurs."</p>
+            <div class="rangee">
+                {cho!(ent, "Délai d'exécution", e => e.devis_defaut.delai_execution; aide="Ex. : « Le jour de l'événement », « Sous 15 jours »")}
+                {cho!(ent, "Conditions de paiement", e => e.devis_defaut.conditions_paiement; aide="Ex. : « Solde le jour de la prestation, par virement »")}
+                <Champ label="Prix du devis (€, vide = gratuit)" etat=ent
+                    lire=|e: &Entreprise| saisie_opt(e.devis_defaut.prix_devis)
+                    ecrire=|e: &mut Entreprise, v: String| e.devis_defaut.prix_devis = decimal(&v) />
+            </div>
+            <div class="rangee">
+                <Choix label="Acompte ou arrhes" etat=ent
+                    options=vec![("".into(), "Aucun".into()), ("acompte".into(), "Acompte".into()), ("arrhes".into(), "Arrhes".into())]
+                    lire=|e: &Entreprise| match e.devis_defaut.acompte.as_ref().map(|a| a.qualification) {
+                        Some(QualificationAcompte::Acompte) => "acompte".into(),
+                        Some(QualificationAcompte::Arrhes) => "arrhes".into(),
+                        None => String::new(),
+                    }
+                    ecrire=|e: &mut Entreprise, v: String| {
+                        let qualification = match v.as_str() {
+                            "acompte" => QualificationAcompte::Acompte,
+                            "arrhes" => QualificationAcompte::Arrhes,
+                            _ => { e.devis_defaut.acompte = None; return; }
+                        };
+                        let pourcentage = e.devis_defaut.acompte.as_ref().map_or(rust_decimal::Decimal::from(30), |a| a.pourcentage);
+                        e.devis_defaut.acompte = Some(Acompte { pourcentage, qualification });
+                    }
+                    aide="Acompte : le client s'engage, vous aussi. Arrhes : chacun peut renoncer en perdant ou en rendant le double." />
+                {move || avec_acompte.get().then(|| view! {
+                    <Champ label="Pourcentage du total TTC" etat=ent
+                        lire=|e: &Entreprise| e.devis_defaut.acompte.as_ref().map(|a| crate::util::saisie(a.pourcentage)).unwrap_or_default()
+                        ecrire=|e: &mut Entreprise, v: String| if let (Some(a), Some(p)) = (e.devis_defaut.acompte.as_mut(), decimal(&v)) { a.pourcentage = p } />
+                })}
+            </div>
+            {cho!(ent, "Conditions", e => e.devis_defaut.conditions; multiligne=true)}
+        </fieldset>
+    }
+}
+
 #[component]
 fn SectionActivite(ent: RwSignal<Entreprise>) -> impl IntoView {
     let modif = use_context::<Modif>();
@@ -679,6 +723,7 @@ pub fn Profil() -> impl IntoView {
                 <SectionTva ent periode_libre=false />
                 <SectionCoordonnees ent />
                 <SectionActivite ent />
+                <SectionDevis ent />
                 <crate::ecrans::apparence::SectionApparence ent />
             }.into_any()
         }}

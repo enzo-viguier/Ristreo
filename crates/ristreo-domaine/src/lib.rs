@@ -30,8 +30,8 @@ pub use document::{
     TypeDocument,
 };
 pub use entreprise::{
-    Adresse, Assurance, ChampPersonnalise, Entreprise, FormeJuridique, Mediateur, PeriodeRegime,
-    RegimeTva, Taille,
+    Adresse, Assurance, ChampPersonnalise, DevisDefaut, Entreprise, FormeJuridique, Mediateur,
+    PeriodeRegime, RegimeTva, Taille,
 };
 pub use ereporting::{
     EReporting, Encaissement, Flux, GenreEReporting, LigneEReporting, MontantEncaisse, Periode,

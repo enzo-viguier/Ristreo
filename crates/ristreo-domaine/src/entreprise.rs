@@ -171,6 +171,32 @@ pub struct Entreprise {
     /// Thème des documents (ADR 0003), figé avec le vendeur à l'émission.
     #[serde(default)]
     pub theme: crate::ReglagesTheme,
+    /// Conditions reprises sur chaque nouveau devis, modifiables ensuite devis par devis.
+    #[serde(default)]
+    pub devis_defaut: DevisDefaut,
+}
+
+/// Conditions habituelles d'un devis, copiées à sa création : modifier le devis ne les change pas.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct DevisDefaut {
+    pub delai_execution: Option<String>,
+    pub conditions_paiement: Option<String>,
+    /// Prix du devis lui-même (D-05) ; `None` : devis gratuit.
+    pub prix_devis: Option<Decimal>,
+    pub acompte: Option<crate::Acompte>,
+    pub conditions: Option<String>,
+}
+
+impl DevisDefaut {
+    pub fn appliquer(&self, doc: &mut crate::Document) {
+        doc.delai_execution.clone_from(&self.delai_execution);
+        doc.conditions_paiement
+            .clone_from(&self.conditions_paiement);
+        doc.prix_devis = self.prix_devis;
+        doc.acompte.clone_from(&self.acompte);
+        doc.conditions.clone_from(&self.conditions);
+    }
 }
 
 impl Entreprise {

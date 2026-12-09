@@ -52,6 +52,9 @@ pub fn nouveau(base: &Base, type_document: TypeDocument, jour: NaiveDate) -> R<D
     let mut doc = Document::nouveau(type_document, jour, delai);
     if type_document == TypeDocument::Devis {
         doc.date_validite = jour.checked_add_days(Days::new(VALIDITE_DEVIS_JOURS));
+        if let Some(e) = base.entreprise().map_err(texte)? {
+            e.devis_defaut.appliquer(&mut doc);
+        }
     }
     Ok(doc)
 }
@@ -489,6 +492,33 @@ mod tests {
             }],
             ..Entreprise::default()
         }
+    }
+
+    #[test]
+    fn nouveau_devis_reprend_les_conditions_du_profil() {
+        let base = Base::en_memoire().unwrap();
+        let mut e = entreprise();
+        e.devis_defaut = DevisDefaut {
+            delai_execution: Some("Le jour de l'événement".into()),
+            conditions_paiement: Some("Solde le jour de la prestation".into()),
+            acompte: Some(Acompte {
+                pourcentage: dec!(30),
+                qualification: QualificationAcompte::Arrhes,
+            }),
+            ..DevisDefaut::default()
+        };
+        base.enregistrer_entreprise(&e).unwrap();
+        let jour = NaiveDate::from_ymd_opt(2026, 12, 9).unwrap();
+        let devis = nouveau(&base, TypeDocument::Devis, jour).unwrap();
+        assert_eq!(
+            devis.delai_execution.as_deref(),
+            Some("Le jour de l'événement")
+        );
+        assert_eq!(devis.acompte, e.devis_defaut.acompte);
+        assert_eq!(devis.prix_devis, None);
+        // Une facture ne reprend pas les conditions du devis.
+        let facture = nouveau(&base, TypeDocument::Facture, jour).unwrap();
+        assert_eq!(facture.conditions_paiement, None);
     }
 
     #[test]
