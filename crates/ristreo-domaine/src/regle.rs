@@ -48,6 +48,9 @@ pub const LOT_0007: &str = include_str!("../regles/0007-j3.tsv");
 pub const LOT_0009: &str = include_str!("../regles/0009-j4.tsv");
 pub const LOT_0011: &str = include_str!("../regles/0011-j4-decisions.tsv");
 
+/// Correction du taux d'intérêt légal des professionnels (2e semestre 2026) : migration 0012.
+pub const LOT_0012: &str = include_str!("../regles/0012-correction-interet-legal.tsv");
+
 /// Variables admises par gabarit ; toute autre clé n'en admet aucune.
 const VARIABLES: &[(&str, &[&str])] = &[
     ("mention.F-12.siret", &["numero"]),
@@ -145,6 +148,7 @@ impl Regles {
         lignes.extend(lire_lot(LOT_0007)?);
         lignes.extend(lire_lot(LOT_0009)?);
         lignes.extend(lire_lot(LOT_0011)?);
+        lignes.extend(lire_lot(LOT_0012)?);
         Ok(Regles::new(lignes))
     }
 
@@ -368,7 +372,7 @@ mod tests {
         let regles = Regles::initiales().unwrap();
         assert_eq!(lire_lot(LOT_INITIAL).unwrap().len(), 79);
         assert_eq!(lire_lot(LOT_0004).unwrap().len(), 7);
-        assert_eq!(regles.lignes().len(), 124);
+        assert_eq!(regles.lignes().len(), 125);
     }
 
     #[test]

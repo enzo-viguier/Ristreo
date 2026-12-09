@@ -93,3 +93,14 @@ fn f32_siren_client_eti_obligatoire_des_le_01_09_2026_pas_la_veille() {
     assert!(!f32(date(2026, 8, 31)));
     assert!(f32(date(2026, 9, 1)));
 }
+
+#[test]
+fn f52_taux_d_interet_legal_professionnels_corrige_par_le_lot_0012() {
+    // Le lot 0002 portait 8,25 % (plancher des pénalités) ; le lot 0012 le remplace sur la même période.
+    let r = regles();
+    assert_eq!(
+        r.valeur("taux.interet_legal.professionnels", date(2026, 7, 1))
+            .unwrap(),
+        "2.75"
+    );
+}

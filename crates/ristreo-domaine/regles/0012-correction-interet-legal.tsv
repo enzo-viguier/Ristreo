@@ -1,0 +1,4 @@
+# Lot 0012 (migration 12) : correction du taux d'intérêt légal des professionnels. Ne jamais modifier ce fichier : ajouter un nouveau lot.
+# Le lot 0002 portait 8,25 %, qui est le plancher des pénalités (3 × le taux légal), pas le taux légal. 2e semestre 2026 :
+# 2,75 % pour les créanciers professionnels (arrêté du 26 juin 2026, service-public.gouv.fr A15398). Même période : remplace la valeur du lot 0002.
+taux.interet_legal.professionnels	2026-07-01	2026-12-31	V	2.75
