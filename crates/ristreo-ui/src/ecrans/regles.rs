@@ -7,7 +7,8 @@ use ristreo_domaine::{Regle, Serie, Source};
 use crate::api::appeler;
 use crate::composants::{Bandeau, Modal, Squelette, TitreEcran};
 use crate::etat::{Route, ctx};
-use crate::util::{date_fr, libelle_cle, norm, valeur_evt};
+use crate::fiches::{fiche, theme};
+use crate::util::{date_fr, norm, valeur_evt};
 
 const AIDE_C: &str =
     "Valeur non vérifiée : à confirmer avec un professionnel ou la source officielle";
@@ -34,8 +35,27 @@ fn consequence(cle: &str) -> &'static str {
     }
 }
 
-/// Bandeau « règles à renouveler » : non masquable, une ligne par règle. Après la fin de validité,
-/// la facturation est bloquée (`role="alert"`) ; avant, simple avertissement sans rôle vivant.
+/// Ouvre une source officielle dans le navigateur (adresse vérifiée par l'application).
+fn ouvrir_source(url: &'static str) {
+    leptos::task::spawn_local(async move {
+        let _ = appeler::<()>("ouvrir_source", serde_json::json!({ "url": url })).await;
+    });
+}
+
+#[component]
+fn LienSource(url: Option<&'static str>) -> impl IntoView {
+    url.map(|u| {
+        view! {
+            <button class="lien" title=u on:click=move |_| ouvrir_source(u)>
+                "Source officielle"<span aria-hidden="true">" ↗"</span>
+            </button>
+        }
+    })
+}
+
+/// Bandeau « règles à renouveler » : non masquable, une ligne par règle. Ces valeurs arrivent avec
+/// les mises à jour de Ristréo ; la saisie manuelle reste possible si la mise à jour tarde.
+/// Après la fin de validité, la facturation est bloquée (`role="alert"`).
 #[component]
 pub fn BandeauRegles() -> impl IntoView {
     let c = ctx();
@@ -53,31 +73,34 @@ pub fn BandeauRegles() -> impl IntoView {
             .min()
             .unwrap_or(jour);
         let titre = if bloque {
-            "Facturation bloquée".to_string()
+            "Facturation bloquée : des valeurs légales manquent".to_string()
         } else {
-            format!("À mettre à jour avant le {}", date_fr(echeance))
+            format!("Des valeurs légales changent le {}", date_fr(echeance))
         };
         view! {
             <section class="bandeau-regles" class:bloque=bloque role=bloque.then_some("alert") aria-label="Règles à renouveler">
                 <h2>{titre}</h2>
+                <p>"Ces valeurs sont fixées par l'administration et changent régulièrement. "
+                    <strong>"Une mise à jour de Ristréo les apportera"</strong>
+                    " : installez-la dès qu'elle vous est proposée. Si elle tarde, vous pouvez saisir la valeur vous-même depuis la source officielle."</p>
                 <ul>
                     {liste.into_iter().map(|(cle, fin)| {
                         let l = lendemain(fin);
-                        let nom = libelle_cle(&cle);
-                        let corps = if fin < jour {
-                            format!("{nom} n'a plus de valeur depuis le {} : {}.", date_fr(l), consequence(&cle))
+                        let f = fiche(&cle);
+                        let detail = if fin < jour {
+                            format!("plus de valeur depuis le {} : {}.", date_fr(l), consequence(&cle))
                         } else {
-                            format!(
-                                "{nom} n'a pas de valeur après le {}. Sans nouvelle valeur, {} à partir du {}.",
-                                date_fr(fin), consequence(&cle), date_fr(l)
-                            )
+                            format!("sans nouvelle valeur au {}, {}.", date_fr(l), consequence(&cle))
                         };
                         view! {
                             <li>
-                                <span>{corps}</span>
-                                <button class="btn petit" on:click=move |_| c.aller(Route::Regles(Some((cle.clone(), l))))>
-                                    "Saisir la nouvelle valeur"
-                                </button>
+                                <span><strong>{f.nom}</strong>" — "{detail}</span>
+                                <span class="actions">
+                                    <LienSource url=f.source />
+                                    <button class="btn petit" on:click=move |_| c.aller(Route::Regles(Some((cle.clone(), l))))>
+                                        "Saisir moi-même"
+                                    </button>
+                                </span>
                             </li>
                         }
                     }).collect_view()}
@@ -85,6 +108,77 @@ pub fn BandeauRegles() -> impl IntoView {
             </section>
         }.into_any()
     }
+}
+
+/// Valeurs d'une clé : celle en vigueur (la plus récente commencée, à égalité la dernière
+/// ajoutée, comme le domaine) et les autres périodes.
+struct GroupeRegle {
+    cle: String,
+    actuelle: Option<Regle>,
+    autres: Vec<Regle>,
+}
+
+fn grouper(regles: Vec<Regle>, jour: NaiveDate) -> Vec<GroupeRegle> {
+    let mut groupes: Vec<GroupeRegle> = Vec::new();
+    for r in regles {
+        let i = match groupes.iter().position(|g| g.cle == r.cle) {
+            Some(i) => i,
+            None => {
+                groupes.push(GroupeRegle {
+                    cle: r.cle.clone(),
+                    actuelle: None,
+                    autres: vec![],
+                });
+                groupes.len() - 1
+            }
+        };
+        let g = &mut groupes[i];
+        let remplace = en_vigueur(&r, jour)
+            && g.actuelle
+                .as_ref()
+                .is_none_or(|a| r.valide_du >= a.valide_du);
+        if remplace {
+            if let Some(a) = g.actuelle.replace(r) {
+                g.autres.push(a);
+            }
+        } else {
+            g.autres.push(r);
+        }
+    }
+    for g in &mut groupes {
+        g.autres.sort_by_key(|r| std::cmp::Reverse(r.valide_du));
+    }
+    groupes.sort_by(|a, b| {
+        theme(&a.cle)
+            .0
+            .cmp(&theme(&b.cle).0)
+            .then(fiche(&a.cle).nom.cmp(&fiche(&b.cle).nom))
+    });
+    groupes
+}
+
+fn periode(r: &Regle) -> String {
+    match r.valide_au {
+        Some(f) => format!("du {} au {}", date_fr(r.valide_du), date_fr(f)),
+        None => format!("depuis le {}", date_fr(r.valide_du)),
+    }
+}
+
+fn badge_source(s: &Source) -> AnyView {
+    match s {
+        Source::V => ().into_any(),
+        Source::Utilisateur => {
+            view! { <span class="badge-doux">"Saisie par vous"</span> }.into_any()
+        }
+        Source::C => {
+            view! { <span class="badge-c" title=AIDE_C>"[C] À confirmer"</span> }.into_any()
+        }
+    }
+}
+
+/// Valeur telle qu'imprimée : `\n` des lots rendus en retours à la ligne.
+fn valeur_lisible(v: &str) -> String {
+    v.replace("\\n", "\n")
 }
 
 #[component]
@@ -96,6 +190,7 @@ pub fn Regles(ouvrir: Option<(String, NaiveDate)>) -> impl IntoView {
     let version = RwSignal::new(0u64);
     let recherche = RwSignal::new(String::new());
     let seulement_c = RwSignal::new(false);
+    let avance = RwSignal::new(ouvrir.is_some());
     let ajout = RwSignal::new(ouvrir);
     let reprise = RwSignal::new(None::<String>);
     let integrite = RwSignal::new(None::<Result<usize, String>>);
@@ -119,80 +214,100 @@ pub fn Regles(ouvrir: Option<(String, NaiveDate)>) -> impl IntoView {
         });
     });
 
-    let lignes = move || {
+    let groupes = move || {
         let q = norm(recherche.get().trim());
-        let mut l: Vec<Regle> = regles
-            .get()
-            .unwrap_or_default()
+        let jour = c.aujourdhui.get();
+        grouper(regles.get().unwrap_or_default(), jour)
             .into_iter()
-            .filter(|r| !seulement_c.get() || r.source == Source::C)
-            .filter(|r| {
-                q.is_empty()
-                    || norm(&r.cle).contains(&q)
-                    || norm(&libelle_cle(&r.cle)).contains(&q)
-                    || norm(&r.valeur).contains(&q)
+            .filter(|g| {
+                !seulement_c.get() || g.actuelle.as_ref().is_some_and(|r| r.source == Source::C)
             })
-            .collect();
-        l.sort_by(|a, b| a.cle.cmp(&b.cle).then(a.valide_du.cmp(&b.valide_du)));
-        l
+            .filter(|g| {
+                let f = fiche(&g.cle);
+                q.is_empty()
+                    || norm(&g.cle).contains(&q)
+                    || norm(&f.nom).contains(&q)
+                    || norm(f.explication).contains(&q)
+                    || g.actuelle
+                        .as_ref()
+                        .is_some_and(|r| norm(&r.valeur).contains(&q))
+            })
+            .collect::<Vec<_>>()
     };
 
     view! {
         <TitreEcran titre="Règles" />
         <BandeauRegles />
-        <p class="doux">"Les valeurs légales utilisées par Ristréo, avec leur période de validité. Une valeur n'est jamais modifiée : on en ajoute une nouvelle, datée."</p>
+        <p class="intro-regles">"Les valeurs légales que Ristréo applique à vos devis et factures : taux, seuils, mentions imprimées. "
+            <strong>"Elles sont fournies et mises à jour avec Ristréo : vous n'avez rien à remplir."</strong>
+            " Une valeur n'est jamais modifiée : une nouvelle valeur s'ajoute, avec sa date, et les documents déjà faits gardent l'ancienne."</p>
         <Bandeau erreur reessayer=Callback::new(move |()| version.update(|v| *v += 1)) />
         <div class="outils">
             <input type="search" data-recherche aria-label="Rechercher une règle" placeholder="Rechercher (/)"
                 prop:value=move || recherche.get() on:input=move |ev| recherche.set(valeur_evt(&ev)) />
             <label class="inline"><input type="checkbox" prop:checked=move || seulement_c.get()
-                on:change=move |ev| seulement_c.set(ev_coche(&ev)) />" Seulement à confirmer"</label>
+                on:change=move |ev| seulement_c.set(ev_coche(&ev)) />" Seulement à confirmer "
+                <span class="badge-c" title=AIDE_C>"[C]"</span></label>
+            <label class="inline"><input type="checkbox" prop:checked=move || avance.get()
+                on:change=move |ev| avance.set(ev_coche(&ev)) />" Saisie manuelle (avancé)"</label>
         </div>
-        <p class="aide"><span class="badge-c" title=AIDE_C>"[C] À confirmer"</span>" "{AIDE_C}"."</p>
         {move || if regles.get().is_none() {
             erreur.get().is_none().then(|| view! { <Squelette /> }).into_any()
         } else {
             let jour = c.aujourdhui.get();
-            let mut dernier = String::new();
+            let liste = groupes();
+            if liste.is_empty() {
+                return view! { <p class="doux">"Aucune règle ne correspond."</p> }.into_any();
+            }
             let mut blocs = vec![];
-            for r in lignes() {
-                let groupe = r.cle.split('.').next().unwrap_or("").to_string();
-                if groupe != dernier {
-                    blocs.push(view! { <tr class="groupe"><th scope="rowgroup" colspan="6" class="regles-groupe">{format!("{groupe}.")}</th></tr> }.into_any());
-                    dernier = groupe;
+            let mut dernier = usize::MAX;
+            for g in liste {
+                let (rang, nom_theme) = theme(&g.cle);
+                if rang != dernier {
+                    blocs.push(view! { <h2 class="regles-groupe">{nom_theme}</h2> }.into_any());
+                    dernier = rang;
                 }
-                let classe = if en_vigueur(&r, jour) { "en-vigueur" } else if r.valide_du > jour { "future" } else { "passee" };
-                let cle = r.cle.clone();
-                let cle2 = r.cle.clone();
-                let source = match r.source {
-                    Source::V => view! { <span>"Vérifiée"</span> }.into_any(),
-                    Source::Utilisateur => view! { <span>"Ajoutée par vous"</span> }.into_any(),
-                    Source::C => view! { <span class="badge-c" title=AIDE_C>"[C] À confirmer"</span> }.into_any(),
-                };
+                let f = fiche(&g.cle);
+                let cle = g.cle.clone();
+                let n_autres = g.autres.len();
                 blocs.push(view! {
-                    <tr class=classe tabindex="0"
-                        on:keydown=move |ev| if ev.key() == "Enter" { ajout.set(Some((cle.clone(), jour))) }>
-                        <td><div>{libelle_cle(&r.cle)}</div><div class="cle">{r.cle.clone()}</div></td>
-                        <td class="valeur">{r.valeur.clone()}</td>
-                        <td>{date_fr(r.valide_du)}</td>
-                        <td>{r.valide_au.map(date_fr).unwrap_or_else(|| "—".into())}</td>
-                        <td>{source}</td>
-                        <td><button class="btn petit" on:click=move |_| ajout.set(Some((cle2.clone(), jour)))>"Ajouter une valeur"</button></td>
-                    </tr>
+                    <article class="fiche-regle">
+                        <div class="fiche-tete">
+                            <h3>{f.nom}</h3>
+                            {g.actuelle.as_ref().map(|r| badge_source(&r.source))}
+                        </div>
+                        {(!f.explication.is_empty()).then(|| view! { <p class="doux">{f.explication}</p> })}
+                        {match &g.actuelle {
+                            Some(r) => view! {
+                                <div class="valeur-regle">{valeur_lisible(&r.valeur)}</div>
+                                <p class="periode">{format!("En vigueur {}", periode(r))}</p>
+                            }.into_any(),
+                            None => view! { <p class="erreur-champ">"Aucune valeur en vigueur aujourd'hui."</p> }.into_any(),
+                        }}
+                        <div class="fiche-actions">
+                            <LienSource url=f.source />
+                            {move || avance.get().then(|| {
+                                let cle = cle.clone();
+                                view! {
+                                    <span class="cle">{cle.clone()}</span>
+                                    <button class="btn petit" on:click=move |_| ajout.set(Some((cle.clone(), jour)))>"Ajouter une valeur"</button>
+                                }
+                            })}
+                        </div>
+                        {(n_autres > 0).then(|| view! {
+                            <details class="historique">
+                                <summary>{format!("Autres périodes ({n_autres})")}</summary>
+                                <ul>
+                                    {g.autres.iter().map(|r| view! {
+                                        <li><span class="periode">{periode(r)}</span>" : "{valeur_lisible(&r.valeur)}" "{badge_source(&r.source)}</li>
+                                    }).collect_view()}
+                                </ul>
+                            </details>
+                        })}
+                    </article>
                 }.into_any());
             }
-            if blocs.is_empty() {
-                view! { <p class="doux">"Aucune règle ne correspond."</p> }.into_any()
-            } else {
-                view! {
-                    <table class="liste regles">
-                        <caption class="sr-only">"Règles en vigueur et valeurs datées"</caption>
-                        <thead><tr><th scope="col">"Règle"</th><th scope="col">"Valeur"</th><th scope="col">"Valable du"</th>
-                            <th scope="col">"Valable au"</th><th scope="col">"Source"</th><th scope="col"><span class="sr-only">"Action"</span></th></tr></thead>
-                        <tbody>{blocs}</tbody>
-                    </table>
-                }.into_any()
-            }
+            view! { <div class="liste-regles">{blocs}</div> }.into_any()
         }}
         <section>
             <h2 class="regles-groupe">"Numérotation"</h2>
@@ -254,13 +369,13 @@ fn DialogueRegle(
 ) -> impl IntoView {
     let c = ctx();
     let jour = c.aujourdhui.get_untracked();
-    let actuelle = regles
-        .get_untracked()
-        .unwrap_or_default()
+    let actuelle = grouper(regles.get_untracked().unwrap_or_default(), jour)
         .into_iter()
-        .find(|r| r.cle == cle && en_vigueur(r, jour))
-        .map(|r| r.valeur)
+        .find(|g| g.cle == cle)
+        .and_then(|g| g.actuelle)
+        .map(|r| valeur_lisible(&r.valeur))
         .unwrap_or_else(|| "—".into());
+    let f = fiche(&cle);
     let valeur = RwSignal::new(String::new());
     let du = RwSignal::new(du.to_string());
     let au = RwSignal::new(String::new());
@@ -290,18 +405,20 @@ fn DialogueRegle(
         });
     };
     view! {
-        <Modal titre="Ajouter une valeur datée" on_fermer=fermer>
-            <div class="champ"><label for="rg-cle">"Règle"</label><input id="rg-cle" readonly prop:value=cle.clone() /></div>
-            <p class="aide">"Valeur actuelle : "<strong>{actuelle}</strong></p>
+        <Modal titre="Saisir une nouvelle valeur" on_fermer=fermer>
+            <p><strong>{f.nom}</strong>" "<span class="cle">{cle.clone()}</span></p>
+            {(!f.explication.is_empty()).then(|| view! { <p class="doux">{f.explication}</p> })}
+            <p class="aide">"Valeur actuelle : "<strong class="valeur-regle-inline">{actuelle}</strong>" "<LienSource url=f.source /></p>
             <div class="champ"><label for="rg-valeur">"Nouvelle valeur"<span class="requis" aria-hidden="true">" *"</span></label>
-                <input id="rg-valeur" data-autofocus aria-required="true" prop:value=move || valeur.get() on:input=move |ev| valeur.set(valeur_evt(&ev)) /></div>
+                <input id="rg-valeur" data-autofocus aria-required="true" aria-describedby="rg-valeur-aide" prop:value=move || valeur.get() on:input=move |ev| valeur.set(valeur_evt(&ev)) />
+                <div id="rg-valeur-aide" class="aide">"Recopiez la valeur publiée, au même format que la valeur actuelle (ex. : 12.40 pour 12,40 %)."</div></div>
             <div class="rangee">
                 <div class="champ"><label for="rg-du">"Valable à partir du"<span class="requis" aria-hidden="true">" *"</span></label>
                     <input id="rg-du" type="date" aria-required="true" prop:value=move || du.get() on:input=move |ev| du.set(valeur_evt(&ev)) /></div>
                 <div class="champ"><label for="rg-au">"Jusqu'au (facultatif)"</label>
                     <input id="rg-au" type="date" prop:value=move || au.get() on:input=move |ev| au.set(valeur_evt(&ev)) /></div>
             </div>
-            <p class="aide">"La valeur actuelle est conservée pour les documents antérieurs."</p>
+            <p class="aide">"La valeur actuelle est conservée pour les documents antérieurs. Une mise à jour de Ristréo pourra apporter la valeur officielle à la place."</p>
             {move || erreur.get().map(|m| view! { <p class="erreur-champ" role="alert">{m}</p> })}
             <div class="dialogue-actions">
                 <button class="btn" on:click=move |_| fermer.run(())>"Annuler"</button>

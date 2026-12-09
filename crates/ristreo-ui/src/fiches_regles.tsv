@@ -1,0 +1,145 @@
+# Fiches des règles affichées dans l'écran Règles : nom lisible, explication, source officielle.
+# Texte d'interface seulement : les valeurs légales restent dans les lots `crates/ristreo-domaine/regles/`.
+# Colonnes : clé (un « * » final couvre toutes les clés qui commencent ainsi) ; nom ; explication ; source (facultative).
+# Une clé exacte l'emporte sur un motif ; parmi les motifs, le premier qui correspond. Explication ou source
+# vide : reprise du premier motif qui correspond.
+taux.penalites_bce_plus_10	Taux des pénalités de retard (%)	Imprimé sur les factures aux professionnels. Taux de la BCE majoré de 10 points, fixé chaque semestre (1er janvier et 1er juillet).	https://entreprendre.service-public.gouv.fr/vosdroits/F23211
+taux.interet_legal.particuliers	Taux d'intérêt légal, créancier particulier (%)	Sert à chiffrer les intérêts de retard dans les relances aux particuliers. Fixé chaque semestre par arrêté.	https://www.service-public.gouv.fr/particuliers/vosdroits/F783
+taux.interet_legal.professionnels	Taux d'intérêt légal, créancier professionnel (%)	Taux légal des « autres cas ». Fixé chaque semestre par arrêté.	https://www.service-public.gouv.fr/particuliers/vosdroits/F783
+montant.indemnite_recouvrement	Indemnité forfaitaire de recouvrement (€)	Montant dû par un client professionnel qui paie en retard, imprimé sur les factures.	https://entreprendre.service-public.gouv.fr/vosdroits/F23211
+delai.paiement.defaut_jours	Délai de paiement proposé (jours)	Délai mis par défaut sur une nouvelle facture ; modifiable facture par facture.	https://entreprendre.service-public.gouv.fr/vosdroits/F23211
+delai.paiement.max_jours	Délai de paiement maximal entre professionnels (jours)	Au-delà, la facture à un professionnel est bloquée.	https://entreprendre.service-public.gouv.fr/vosdroits/F23211
+delai.paiement.max_fin_de_mois_jours	Délai maximal « fin de mois » entre professionnels (jours)	Même limite, quand le paiement est fixé en fin de mois.	https://entreprendre.service-public.gouv.fr/vosdroits/F23211
+tva.taux.metropole	Taux de TVA admis en métropole (%)	Les taux proposés sur les lignes ; un autre taux bloque la validation.	https://entreprendre.service-public.gouv.fr/vosdroits/F23567
+tva.taux.travaux_reduits	Taux réduits des travaux dans un logement (%)	Pas encore pris en charge par Ristréo : ces taux sont refusés sur les travaux pour un particulier.
+seuil.F-16.omission_ht	Montant sous lequel le n° de TVA peut être omis (€ HT)	En dessous, une facture peut ne pas porter le n° de TVA intracommunautaire.
+franchise.seuil_base.biens	Franchise : seuil de base, ventes (€)	Chiffre d'affaires annuel de ventes sous lequel on reste en franchise de TVA. Revu chaque année.	https://entreprendre.service-public.gouv.fr/vosdroits/F21746
+franchise.seuil_majore.biens	Franchise : seuil majoré, ventes (€)	Dès qu'il est dépassé, la TVA est due. Revu chaque année.	https://entreprendre.service-public.gouv.fr/vosdroits/F21746
+franchise.seuil_base.services	Franchise : seuil de base, services (€)	Chiffre d'affaires annuel de services sous lequel on reste en franchise de TVA. Revu chaque année.	https://entreprendre.service-public.gouv.fr/vosdroits/F21746
+franchise.seuil_majore.services	Franchise : seuil majoré, services (€)	Dès qu'il est dépassé, la TVA est due. Revu chaque année.	https://entreprendre.service-public.gouv.fr/vosdroits/F21746
+franchise.seuil_base.report_annees	Franchise : délai avant la TVA après le seuil de base (années)	Seuil de base dépassé sans le seuil majoré : la TVA est due à partir du 1er janvier suivant.	https://entreprendre.service-public.gouv.fr/vosdroits/F21746
+franchise.alerte_pourcentage	Franchise : alerte à partir de (% du seuil)	Ristréo vous prévient quand votre chiffre d'affaires atteint ce pourcentage du seuil.
+franchise.mixte.total_sur_seuil_biens	Franchise : activité mixte, total comparé au seuil des ventes	Ventes et services : le total est aussi comparé au seuil des ventes.	https://entreprendre.service-public.gouv.fr/vosdroits/F21746
+alerte.email.facturation_electronique	Alerte : envoi d'une facture par e-mail après l'échéance
+alerte.ereporting.particuliers	Alerte : encaissements des particuliers non enregistrés
+alerte.ereporting.periodicite_transactions	Alerte : rythme de l'e-reporting à vérifier
+alerte.pa.depot_conseille	Alerte : dépôt conseillé sur la plateforme agréée
+alerte.pa.simulee	Alerte : plateforme simulée
+ereporting.encaissement_b2b_en_statut	E-reporting : encaissement entre entreprises transmis comme statut
+ereporting.periodes_calendaires	E-reporting : périodes calées sur le calendrier
+libelle.options	Titre des lignes en option
+libelle.acompte	Libellé de la ligne d'acompte
+libelle.situation	Libellé de la ligne de situation
+libelle.deduction	Libellé de la déduction d'une facture précédente
+libelle.statut_pa.acceptee	Statut « acceptée »
+libelle.statut_pa.autre	Statut inconnu
+libelle.statut_pa.deposee	Statut « déposée »
+libelle.statut_pa.encaissee	Statut « encaissée »
+libelle.statut_pa.refusee	Statut « refusée »
+libelle.statut_pa.rejetee	Statut « rejetée »
+modele.email.devis.objet	Objet de l'e-mail d'un devis
+modele.email.devis.corps	Texte de l'e-mail d'un devis
+modele.email.facture.objet	Objet de l'e-mail d'une facture
+modele.email.facture.corps	Texte de l'e-mail d'une facture
+modele.relance.objet	Objet de la relance
+modele.relance.corps	Texte de la relance
+modele.relance.penalites	Phrase des pénalités dans la relance
+modele.relance.indemnite	Phrase de l'indemnité dans la relance
+mention.avoir	Mention : facture corrigée par l'avoir
+mention.avenant	Mention : devis modifié par l'avenant
+mention.garantie_conformite	Mention : garantie légale de conformité
+mention.batiment.taux_horaire	Mention : taux horaire de main-d'œuvre
+mention.batiment.deplacement	Mention : frais de déplacement
+mention.D-05.gratuit	Mention : devis gratuit
+mention.D-05.payant	Mention : prix du devis
+mention.D-23	Mention : profession réglementée
+mention.D-32	Mention : lieu d'exécution
+mention.D-50	Mention : délai d'exécution
+mention.D-51	Mention : conditions de paiement
+mention.D-52.acompte	Mention : acompte demandé
+mention.D-52.arrhes	Mention : arrhes demandées
+mention.D-54	Mention : conditions générales de vente
+mention.D-70	Mention : gestion des déchets
+mention.D-72	Mention : assurance décennale jointe
+mention.D-81	Mention : travaux urgents demandés par le client
+mention.D-82	Mention : aucun paiement avant 7 jours (vente hors des locaux)
+mention.F-03	Mention : date de la vente ou de la prestation
+mention.F-04	Mention : n° de bon de commande
+mention.F-11	Mention : entrepreneur individuel (EI)
+mention.F-12.siren	Mention : n° SIREN
+mention.F-12.siret	Mention : n° SIRET
+mention.F-12.en_cours	Mention : SIRET en cours d'attribution
+mention.F-13	Mention : immatriculation au RCS
+mention.F-14	Mention : forme juridique et capital
+mention.F-15	Mention : entreprise en liquidation
+mention.F-16	Mention : n° de TVA intracommunautaire
+mention.F-19	Mention : assurance professionnelle
+mention.F-33	Mention : adresse de livraison
+mention.F-48.biens	Mention : nature des opérations (ventes)
+mention.F-48.services	Mention : nature des opérations (services)
+mention.F-48.mixte	Mention : nature des opérations (ventes et services)
+mention.F-49	Mention : option pour la TVA sur les débits
+mention.F-51	Mention : escompte
+mention.F-51.conditions	Mention : conditions d'escompte
+mention.tva.autoliquidation	Mention : autoliquidation
+mention.tva.autoliquidation_btp	Mention : autoliquidation, sous-traitance du bâtiment
+mention.tva.export	Mention : exportation hors de l'UE
+mention.tva.livraison_ue	Mention : livraison dans l'UE
+mention.tva.service_ue	Mention : service à un professionnel de l'UE
+mention.tva.service_hors_ue	Mention : service hors de l'UE
+tva.franchise.categorie	Code de TVA : franchise
+tva.franchise.vatex	Code d'exonération : franchise
+tva.autoliquidation.categorie	Code de TVA : autoliquidation
+tva.autoliquidation.vatex	Code d'exonération : autoliquidation
+tva.autoliquidation_btp.categorie	Code de TVA : autoliquidation du bâtiment
+tva.autoliquidation_btp.vatex	Code d'exonération : autoliquidation du bâtiment
+tva.export.categorie	Code de TVA : export
+tva.export.vatex	Code d'exonération : export
+tva.livraison_ue.categorie	Code de TVA : livraison dans l'UE
+tva.livraison_ue.vatex	Code d'exonération : livraison dans l'UE
+tva.service_ue.categorie	Code de TVA : service dans l'UE
+tva.service_ue.vatex	Code d'exonération : service dans l'UE
+tva.service_hors_ue.categorie	Code de TVA : service hors UE
+tva.service_hors_ue.vatex	Code d'exonération : service hors UE
+date.nouvelles_mentions.pme_micro	Nouvelles mentions : date pour les PME et micro-entreprises
+date.nouvelles_mentions.eti_ge	Nouvelles mentions : date pour les ETI et grandes entreprises
+date.emission_electronique.pme_micro	Factures électroniques : date pour les PME et micro-entreprises
+date.emission_electronique.eti_ge	Factures électroniques : date pour les ETI et grandes entreprises
+date.ereporting.pme_micro	E-reporting : date pour les PME et micro-entreprises
+date.ereporting.eti_ge	E-reporting : date pour les ETI et grandes entreprises
+ereporting.paiements.periodicite_mois.franchise	E-reporting des encaissements : rythme en franchise (mois)
+ereporting.paiements.periodicite_mois.reel_normal	E-reporting des encaissements : rythme au réel normal (mois)
+ereporting.paiements.exclu.option_debits	E-reporting : encaissements non déclarés avec l'option sur les débits
+ereporting.paiements.exclu.autoliquidation	E-reporting : encaissements non déclarés en autoliquidation
+alerte.franchise.base_depassee	Alerte : seuil de base de la franchise dépassé
+alerte.franchise.majore_depasse	Alerte : seuil majoré de la franchise dépassé
+alerte.franchise.*	Message d'alerte de la franchise	Texte affiché quand un seuil de la franchise est dépassé.	https://entreprendre.service-public.gouv.fr/vosdroits/F21746
+conservation.duree_ans	Durée de conservation des pièces (ans)	Durée pendant laquelle devis et factures sont gardés et ne peuvent pas être supprimés.
+numerotation.serie_par_annee	Numérotation : une série par année	« oui » : la numérotation repart à 1 chaque année (F2027-0001…).
+devis.particulier.prix_ttc	Prix TTC sur les devis aux particuliers	« oui » : les devis à un particulier affichent aussi les prix TTC.
+date.nouvelles_mentions.*	Date des nouvelles mentions obligatoires	À partir de cette date, les factures portent les nouvelles mentions de la réforme (adresse de livraison, nature des opérations…).
+date.emission_electronique.*	Date d'obligation d'émettre des factures électroniques	À partir de cette date, les factures entre entreprises passent par une plateforme agréée.
+date.ereporting.*	Date d'obligation de l'e-reporting	À partir de cette date, les ventes aux particuliers et à l'étranger, et les encaissements, sont déclarés.
+ereporting.paiements.periodicite_mois.*	E-reporting : rythme de déclaration des encaissements (mois)	Tous les combien de mois les encaissements sont déclarés, selon votre régime de TVA.
+ereporting.paiements.exclu.*	E-reporting : encaissements non déclarés	« oui » : ces encaissements ne sont pas déclarés dans ce cas.
+ereporting.*	Réglage de l'e-reporting	Façon dont Ristréo prépare les déclarations d'e-reporting.
+flux.association_assujettie_si_tva	Association avec n° de TVA traitée comme une entreprise	« oui » : une facture à une association qui a un n° de TVA passe par la plateforme agréée.
+pa.statuts_finaux	Statuts finaux d'une facture sur la plateforme	Après l'un de ces statuts, Ristréo ne suit plus la facture.
+alerte.*	Message d'alerte	Texte affiché dans Ristréo dans une situation particulière.
+libelle.statut_pa.*	Nom d'un statut de la plateforme agréée	Nom affiché pour ce statut d'une facture transmise.
+libelle.D-60	Mention d'accord du client sur le devis	Texte au-dessus de la signature du client.
+libelle.*	Libellé imprimé	Texte imprimé sur une ligne ou un titre de document.
+formulaire.D-80	Formulaire de rétractation	Joint aux devis signés hors de vos locaux avec un particulier.
+modele.email.*	Modèle d'e-mail	Texte proposé quand vous envoyez un devis ou une facture par e-mail ; modifiable à chaque envoi.
+modele.relance.*	Modèle de relance	Texte proposé pour relancer une facture impayée ; modifiable à chaque envoi.
+tva.*.categorie	Code de TVA dans la facture électronique	Code technique écrit dans le fichier Factur-X pour ce cas sans TVA.
+tva.*.vatex	Code du motif d'exonération (facture électronique)	Code technique écrit dans le fichier Factur-X pour ce cas sans TVA.
+mention.tva.franchise	Mention : franchise de TVA	Imprimée sur les documents d'une entreprise en franchise.	https://entreprendre.service-public.gouv.fr/vosdroits/F21746
+mention.tva.*	Mention : document sans TVA	Imprimée quand un document est sans TVA pour ce motif.
+mention.F-52	Mention : pénalités de retard	Imprimée sur les factures aux professionnels, avec le taux en vigueur.	https://entreprendre.service-public.gouv.fr/vosdroits/F23211
+mention.F-53	Mention : indemnité de recouvrement	Imprimée sur les factures aux professionnels.	https://entreprendre.service-public.gouv.fr/vosdroits/F23211
+mention.F-51*	Mention : escompte	Conditions d'escompte, ou « néant ».
+mention.mediateur	Mention : médiateur de la consommation	Imprimée sur les documents aux particuliers.
+mention.D-53	Mention : garanties légales	Imprimée sur les devis aux particuliers.
+mention.D-80	Mention : droit de rétractation	Imprimée sur les devis signés hors de vos locaux avec un particulier.
+mention.*	Mention imprimée	Texte imprimé automatiquement sur les devis ou factures quand la situation l'exige.

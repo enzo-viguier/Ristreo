@@ -151,64 +151,6 @@ pub fn valeur_evt(e: &web_sys::Event) -> String {
     }
 }
 
-/// « Nom lisible » d'une clé de règle : « mention.F-12.siret » devient « Mention F-12 siret ».
-/// Libellé lisible d'une clé de règle datée ; clé humanisée si elle n'est pas connue.
-pub fn libelle_cle(cle: &str) -> String {
-    let connu = match cle {
-        "conservation.duree_ans" => "Durée de conservation des pièces (ans)",
-        "delai.paiement.defaut_jours" => "Délai de paiement par défaut (jours)",
-        "delai.paiement.max_jours" => "Délai de paiement maximal (jours)",
-        "delai.paiement.max_fin_de_mois_jours" => "Délai maximal « fin de mois » (jours)",
-        "devis.particulier.prix_ttc" => "Prix TTC sur les devis aux particuliers",
-        "franchise.alerte_pourcentage" => "Franchise : alerte à partir de (% du seuil)",
-        "franchise.mixte.total_sur_seuil_biens" => {
-            "Franchise mixte : total comparé au seuil des biens"
-        }
-        "franchise.seuil_base.biens" => "Franchise : seuil de base, ventes de biens (€)",
-        "franchise.seuil_base.services" => "Franchise : seuil de base, services (€)",
-        "franchise.seuil_majore.biens" => "Franchise : seuil majoré, ventes de biens (€)",
-        "franchise.seuil_majore.services" => "Franchise : seuil majoré, services (€)",
-        "franchise.seuil_base.report_annees" => {
-            "Franchise : TVA due après le seuil de base (années)"
-        }
-        "alerte.franchise.base_depassee" => "Alerte : seuil de base de la franchise dépassé",
-        "alerte.franchise.majore_depasse" => "Alerte : seuil majoré de la franchise dépassé",
-        "libelle.acompte" => "Libellé de la ligne d'acompte",
-        "libelle.situation" => "Libellé de la ligne de situation",
-        "libelle.deduction" => "Libellé de la déduction d'une facture précédente",
-        "mention.avoir" => "Mention : facture d'origine de l'avoir",
-        "mention.avenant" => "Mention : devis modifié par l'avenant",
-        "mention.mediateur" => "Mention : médiateur de la consommation",
-        "mention.garantie_conformite" => "Mention : garantie légale de conformité",
-        "montant.indemnite_recouvrement" => "Indemnité forfaitaire de recouvrement (€)",
-        "numerotation.serie_par_annee" => "Numérotation : une série par année",
-        "taux.interet_legal.particuliers" => "Taux d'intérêt légal, particuliers (%)",
-        "taux.interet_legal.professionnels" => "Taux d'intérêt légal, professionnels (%)",
-        "taux.penalites_bce_plus_10" => "Taux des pénalités de retard (%)",
-        "tva.taux.metropole" => "Taux de TVA en métropole (%)",
-        "tva.taux.travaux_reduits" => "Taux de TVA réduits des travaux (%)",
-        _ => "",
-    };
-    if !connu.is_empty() {
-        return connu.to_string();
-    }
-    let parties: Vec<&str> = cle.split('.').collect();
-    let humain = |t: &str| t.replace('_', " ");
-    match parties.as_slice() {
-        ["mention", "tva", cas] => format!("Mention TVA : {}", humain(cas)),
-        ["mention", reste @ ..] => format!("Mention {}", reste.join(" ").replace('_', " ")),
-        ["tva", cas, "categorie"] => format!("Catégorie de TVA (Factur-X) : {}", humain(cas)),
-        ["tva", cas, "vatex"] => format!("Motif d'exonération VATEX : {}", humain(cas)),
-        _ => {
-            let t = cle.replace(['.', '_'], " ");
-            let mut c = t.chars();
-            c.next()
-                .map(|p| p.to_uppercase().collect::<String>() + c.as_str())
-                .unwrap_or_default()
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -225,23 +167,6 @@ mod tests {
     fn saisie_garde_les_espaces_en_cours_de_frappe() {
         assert_eq!(vide_en_none("30 ".into()), Some("30 ".into()));
         assert_eq!(vide_en_none("  ".into()), None);
-    }
-
-    #[test]
-    fn libelles_de_regles_lisibles() {
-        assert_eq!(
-            libelle_cle("conservation.duree_ans"),
-            "Durée de conservation des pièces (ans)"
-        );
-        assert_eq!(libelle_cle("mention.F-33"), "Mention F-33");
-        assert_eq!(
-            libelle_cle("tva.export.vatex"),
-            "Motif d'exonération VATEX : export"
-        );
-        assert_eq!(
-            libelle_cle("seuil.F-16.omission_ht"),
-            "Seuil F-16 omission ht"
-        );
     }
 
     #[test]

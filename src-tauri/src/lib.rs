@@ -89,6 +89,7 @@ pub fn run() -> tauri::Result<()> {
             commandes::appliquer_melange,
             commandes::melange_depuis_document,
             commandes::nouveau_document,
+            commandes::ouvrir_source,
             commandes::lire_document,
             commandes::documents,
             commandes::enregistrer_brouillon,

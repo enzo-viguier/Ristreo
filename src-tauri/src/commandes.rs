@@ -468,6 +468,27 @@ pub async fn verifier_journal(etat: State<'_, Etat>) -> R<usize> {
     base(&etat)?.verifier_journal().map_err(texte)
 }
 
+/// Sites officiels qu'une fiche de règle peut ouvrir : l'interface ne choisit pas l'adresse librement.
+const SOURCES_OFFICIELLES: &[&str] = &[
+    "https://entreprendre.service-public.gouv.fr/",
+    "https://www.service-public.gouv.fr/",
+];
+
+fn source_admise(url: &str) -> bool {
+    SOURCES_OFFICIELLES.iter().any(|s| url.starts_with(s))
+}
+
+#[tauri::command]
+pub async fn ouvrir_source(app: tauri::AppHandle, url: String) -> R<()> {
+    use tauri_plugin_opener::OpenerExt;
+    if !source_admise(&url) {
+        return Err("Cette adresse n'est pas une source officielle connue de Ristréo.".into());
+    }
+    app.opener()
+        .open_url(url, None::<&str>)
+        .map_err(|_| "Aucun navigateur n'a pu être ouvert sur cet ordinateur.".into())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -492,6 +513,18 @@ mod tests {
             }],
             ..Entreprise::default()
         }
+    }
+
+    #[test]
+    fn seules_les_sources_officielles_s_ouvrent() {
+        assert!(source_admise(
+            "https://entreprendre.service-public.gouv.fr/vosdroits/F23211"
+        ));
+        assert!(!source_admise("https://exemple.fr/"));
+        assert!(!source_admise(
+            "https://www.service-public.gouv.fr.exemple.fr/"
+        ));
+        assert!(!source_admise("file:///etc/passwd"));
     }
 
     #[test]
