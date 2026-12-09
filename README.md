@@ -69,6 +69,7 @@ Un Mélange regroupe des lignes, sections, textes, conditions, acompte et durée
 | Devis accepté → facture totale | J1 | fait |
 | Devis → facture d'acompte, de situation ou de solde en un clic | J2 | fait (menu « Facturer… » d'un devis accepté) |
 | Avenant à un devis accepté | J2 | fait |
+| Conditions habituelles des devis (délai, paiement, acompte, conditions) réglées dans le profil, modifiables devis par devis | — | fait |
 | Options facultatives dans un devis | J3 | en cours (livré et testé, écrans à vérifier dans l'application) |
 
 ### Documents
@@ -96,6 +97,7 @@ Un Mélange regroupe des lignes, sections, textes, conditions, acompte et durée
 |---|---|---|
 | Local d'abord : tout fonctionne hors ligne, sans compte | J1 | fait |
 | Sauvegarde, restauration, export complet | J2 | fait (sauvegarde automatique quotidienne, restauration contrôlée, export en dossier) |
+| Mise à jour depuis l'application (« Mise à jour disponible », « Installer »), valeurs légales comprises, sans perte de configuration | — | prévu ([ADR 0007](docs/decisions/0007-mises-a-jour.md) : attend l'hébergement des versions ; les données survivent déjà à une réinstallation) |
 | Raccordement à une plateforme agréée (PA), derrière une interface abstraite | J4 | en cours (interface, file d'envoi et plateforme simulée faites et testées ; plateforme réelle à raccorder) |
 | Statuts du cycle de vie et encaissements par taux de TVA | J4 | fait (avec la plateforme simulée ; liste des statuts `[C]`) |
 | E-reporting des transactions et des paiements | J4 | fait (calcul et transmission simulée ; format DGFiP à fournir) |

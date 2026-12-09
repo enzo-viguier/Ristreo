@@ -125,3 +125,16 @@ Aucune nouvelle crate. `keyring`, `tauri-plugin-opener`, `sha2`, `lopdf` et `qui
    - messagerie SMTP réelle et trousseau sous Linux ;
    - validation des éléments `[C]` par un professionnel ;
    - macOS et Windows non testés.
+
+## Après le J4 : retours de test (09/12/2026)
+
+Corrections et ajouts faits à la demande de l'utilisateur pendant ses premiers essais.
+
+- **Règle légale corrigée** : `taux.interet_legal.professionnels` valait 8,25 % au 2e semestre 2026, ce qui est le plancher des pénalités (3 × le taux légal). Le lot `0012-correction-interet-legal.tsv` (migration 12, ajout seul) le remplace par 2,75 % sur la même période (arrêté du 26 juin 2026). Cette clé n'entrait dans aucun calcul.
+- **Saisie** : les espaces disparaissaient dans les champs texte facultatifs, et la virgule dans les montants (12,5 devenait 125). Corrigé dans `vide_en_none` et le composant `Champ`.
+- **Conditions habituelles des devis** dans le profil (`Entreprise.devis_defaut`, JSON du profil, sans migration) : délai d'exécution, conditions de paiement, prix du devis, acompte ou arrhes, conditions ; copiées sur chaque nouveau devis.
+- **Écran Règles** : une fiche par règle avec nom lisible, explication et source officielle (`crates/ristreo-ui/src/fiches_regles.tsv`, texte d'interface sans valeur légale). La saisie manuelle passe derrière « Saisie manuelle (avancé) ». Nouvelle commande `ouvrir_source`, limitée aux sites service-public.
+- **Mises à jour** : [ADR 0007](../decisions/0007-mises-a-jour.md) (proposé). Le bouton « Installer » attend l'hébergement des versions et une clé de signature.
+- **Aucune nouvelle dépendance.**
+
+À vérifier par l'utilisateur : le nouvel écran Règles et son bandeau en thème clair et sombre, la section « Vos devis » du profil, la saisie de « 12,5 » et de textes avec espaces.
