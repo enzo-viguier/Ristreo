@@ -218,14 +218,31 @@ pub fn GrilleVue(
             .rangees
             .with_untracked(|v| v.iter().position(|r| r.cle == cle))
     };
-    let inserer = move |apres: Option<usize>, genre: GenreLigne| {
+    let inserer_a = move |i: usize, genre: GenreLigne| {
         let r = neuve(genre);
-        grille.rangees.update(|v| {
-            let i = apres.map_or(v.len(), |p| p + 1);
-            v.insert(i.min(v.len()), r);
-        });
+        grille.rangees.update(|v| v.insert(i.min(v.len()), r));
         focus_id(id_cellule(prefixe, r.cle, "des"));
         modif.run(());
+    };
+    let inserer = move |apres: Option<usize>, genre: GenreLigne| {
+        let i = apres.map_or(usize::MAX, |p| p + 1);
+        inserer_a(i, genre);
+    };
+    // Boutons sous la grille : ajout à la fin, mais avant la dernière ligne d'article encore
+    // vide (celle qui attend la saisie) ; « + Ligne » va simplement sur cette ligne vide.
+    let ajouter = move |genre: GenreLigne| {
+        let (n, vide) = grille.rangees.with_untracked(|v| {
+            let vide = v.last().copied().filter(|r| {
+                r.base.get_untracked().genre == GenreLigne::Article
+                    && r.designation.get_untracked().trim().is_empty()
+            });
+            (v.len(), vide)
+        });
+        match (genre, vide) {
+            (GenreLigne::Article, Some(r)) => focus_id(id_cellule(prefixe, r.cle, "des")),
+            (_, Some(_)) => inserer_a(n - 1, genre),
+            (_, None) => inserer_a(n, genre),
+        }
     };
     let entree = move |cle: u64| {
         let Some(p) = position(cle) else { return };
@@ -619,6 +636,14 @@ pub fn GrilleVue(
         <datalist id=format!("{prefixe}-taux")>
             {move || taux.get().into_iter().map(|t| view! { <option value=t.replace('.', ",")></option> }).collect_view()}
         </datalist>
+        {move || (!lecture_seule.get()).then(|| view! {
+            <div class="ajout-lignes" role="group" aria-label="Ajouter une ligne">
+                <button class="btn petit" on:click=move |_| ajouter(GenreLigne::Article)>"+ Ligne"</button>
+                <button class="btn petit" title="Détail sans quantité ni prix, ex. le contenu d'une formule" on:click=move |_| ajouter(GenreLigne::Texte)>
+                    "+ Texte sans prix " <kbd>"Alt+T"</kbd></button>
+                <button class="btn petit" on:click=move |_| ajouter(GenreLigne::Section)>"+ Titre de section " <kbd>"Alt+S"</kbd></button>
+            </div>
+        })}
         <p class="aide">"Entrée : ligne suivante · Alt+↑/↓ : déplacer · Ctrl+Suppr : supprimer · Alt+S : section · Alt+T : texte"</p>
     }
 }
