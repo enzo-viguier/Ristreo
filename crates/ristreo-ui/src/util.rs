@@ -42,9 +42,10 @@ pub fn date_fr(d: NaiveDate) -> String {
     d.format("%d/%m/%Y").to_string()
 }
 
+/// Texte saisi, `None` s'il est vide. Le texte n'est pas rogné : appelé à chaque frappe, un
+/// `trim` effacerait l'espace qu'on vient de taper.
 pub fn vide_en_none(s: String) -> Option<String> {
-    let s = s.trim().to_string();
-    (!s.is_empty()).then_some(s)
+    (!s.trim().is_empty()).then_some(s)
 }
 
 pub fn fenetre() -> Option<web_sys::Window> {
@@ -218,6 +219,12 @@ mod tests {
         assert_eq!(decimal("3.5"), Some(Decimal::new(35, 1)));
         assert_eq!(decimal(""), None);
         assert_eq!(saisie(Decimal::new(1250, 2)), "12,5");
+    }
+
+    #[test]
+    fn saisie_garde_les_espaces_en_cours_de_frappe() {
+        assert_eq!(vide_en_none("30 ".into()), Some("30 ".into()));
+        assert_eq!(vide_en_none("  ".into()), None);
     }
 
     #[test]

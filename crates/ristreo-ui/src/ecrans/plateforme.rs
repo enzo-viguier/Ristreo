@@ -58,10 +58,10 @@ pub fn Plateforme() -> impl IntoView {
         };
         let config = ConfigPa {
             plateforme: choix.get_untracked(),
-            identifiant_compte: vide_en_none(compte.get_untracked()),
+            identifiant_compte: vide_en_none(compte.get_untracked().trim().to_string()),
             environnement: actuel.config.environnement,
         };
-        let s = vide_en_none(secret.get_untracked());
+        let s = vide_en_none(secret.get_untracked().trim().to_string());
         occupe.set(true);
         message.set(None);
         leptos::task::spawn_local(async move {

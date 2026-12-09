@@ -65,7 +65,7 @@ pub fn Messagerie() -> impl IntoView {
         let drapeau = if essai { occupe_essai } else { occupe };
         drapeau.set(true);
         leptos::task::spawn_local(async move {
-            let mdp = vide_en_none(mot_de_passe.get_untracked());
+            let mdp = vide_en_none(mot_de_passe.get_untracked().trim().to_string());
             let r = async {
                 appeler::<()>(
                     "enregistrer_smtp",
