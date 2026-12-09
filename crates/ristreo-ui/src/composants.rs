@@ -52,16 +52,21 @@ where
     let lecture = ro();
     let id_aide = format!("{id}-aide");
     let a_aide = aide.is_some() || erreur.is_some();
+    // Dernière frappe : (valeur relue après écriture, texte tapé). Tant que la valeur relue n'a pas
+    // changé ailleurs, on garde le texte tapé : relire « 12, » donnerait « 12 » et mangerait la virgule.
+    let frappe = StoredValue::new(None::<(String, String)>);
     let saisie = move |e: web_sys::Event| {
         let v = valeur_evt(&e);
-        etat.update(|t| ecrire(t, v));
+        etat.update(|t| ecrire(t, v.clone()));
+        frappe.set_value(Some((etat.with_untracked(lire), v)));
         notifier();
     };
+    let valeur = move || texte_affiche(etat.with(lire), frappe.get_value());
     let champ = if multiligne {
         view! {
             <textarea id=id.clone() rows="3" readonly=lecture aria-required=requis.then_some("true")
                 aria-describedby=a_aide.then(|| id_aide.clone())
-                prop:value=move || etat.with(lire) on:input=saisie></textarea>
+                prop:value=valeur on:input=saisie></textarea>
         }
         .into_any()
     } else {
@@ -69,7 +74,7 @@ where
             <input id=id.clone() readonly=lecture type=type_.unwrap_or("text") aria-required=requis.then_some("true")
                 aria-describedby=a_aide.then(|| id_aide.clone())
                 aria-invalid=move || erreur.is_some_and(|e| e.get().is_some()).then_some("true")
-                prop:value=move || etat.with(lire) on:input=saisie />
+                prop:value=valeur on:input=saisie />
         }
         .into_any()
     };
@@ -82,6 +87,14 @@ where
                 {move || erreur.and_then(|e| e.get()).map(|m| view! { <span class="erreur-champ">{m}</span> })}
             </div>
         </div>
+    }
+}
+
+/// Texte à afficher : la frappe en cours si la valeur relue est celle qu'elle a produite.
+fn texte_affiche(relu: String, frappe: Option<(String, String)>) -> String {
+    match frappe {
+        Some((apres, tape)) if apres == relu => tape,
+        _ => relu,
     }
 }
 
@@ -376,4 +389,24 @@ pub fn Pastille(#[prop(into)] texte: Signal<&'static str>) -> impl IntoView {
         _ => "pastille accent",
     };
     view! { <span class=classe>{move || texte.get()}</span> }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::texte_affiche;
+
+    #[test]
+    fn la_virgule_tapee_reste_affichee() {
+        // « 12, » est enregistré comme 12 : on garde le texte tapé.
+        assert_eq!(
+            texte_affiche("12".into(), Some(("12".into(), "12,".into()))),
+            "12,"
+        );
+        // Valeur changée ailleurs (chargement, Mélange) : on affiche la valeur enregistrée.
+        assert_eq!(
+            texte_affiche("30".into(), Some(("12".into(), "12,".into()))),
+            "30"
+        );
+        assert_eq!(texte_affiche("30".into(), None), "30");
+    }
 }
