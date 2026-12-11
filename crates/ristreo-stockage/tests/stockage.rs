@@ -602,3 +602,27 @@ fn base_anterieure_copiee_avant_migration() {
     Base::ouvrir_avec_copie(&chemin, |_| panic!("base à jour")).unwrap();
     Base::ouvrir_avec_copie(&neuve, |_| panic!("base neuve")).unwrap();
 }
+
+/// ADR 0007 §3 : sans copie possible, la base n'est pas migrée.
+#[test]
+fn copie_impossible_aucune_migration() {
+    let chemin = fichier_temporaire();
+    let actuelle: i64 = {
+        drop(Base::ouvrir(&chemin).unwrap());
+        let conn = rusqlite::Connection::open(&chemin).unwrap();
+        let v = conn
+            .pragma_query_value(None, "user_version", |r| r.get(0))
+            .unwrap();
+        conn.pragma_update(None, "user_version", v - 1).unwrap();
+        v
+    };
+    let introuvable = std::env::temp_dir()
+        .join(format!("ristreo-absent-{}", Uuid::now_v7()))
+        .join("copie.sqlite3");
+    assert!(Base::ouvrir_avec_copie(&chemin, |_| introuvable).is_err());
+    let version: i64 = rusqlite::Connection::open(&chemin)
+        .unwrap()
+        .pragma_query_value(None, "user_version", |r| r.get(0))
+        .unwrap();
+    assert_eq!(version, actuelle - 1, "base laissée dans sa version");
+}

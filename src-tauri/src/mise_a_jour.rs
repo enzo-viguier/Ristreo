@@ -112,7 +112,7 @@ pub async fn verifier_mise_a_jour(app: AppHandle) -> R<Option<MiseAJour>> {
 /// enregistré le brouillon ouvert ; la base sera copiée avant sa migration au relancement.
 /// Sous Windows, l'installeur ferme l'application lui-même.
 #[tauri::command]
-pub async fn installer_mise_a_jour(app: AppHandle) -> R<()> {
+pub async fn installer_mise_a_jour(app: AppHandle, version: String) -> R<()> {
     let maj = app
         .updater()
         .map_err(message)?
@@ -120,6 +120,13 @@ pub async fn installer_mise_a_jour(app: AppHandle) -> R<()> {
         .await
         .map_err(message)?
         .ok_or("Aucune mise à jour n'est disponible : Ristréo est déjà à jour.")?;
+    // N'installe que la version annoncée par le bandeau.
+    if maj.version != version {
+        return Err(format!(
+            "Une version plus récente ({}) vient de paraître : relancez la recherche dans Paramètres > Mises à jour, puis installez-la.",
+            maj.version
+        ));
+    }
     maj.download_and_install(|_, _| {}, || {})
         .await
         .map_err(message)?;

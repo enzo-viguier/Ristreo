@@ -75,7 +75,13 @@ fn attendre_enregistrement(
             ));
         }
         _ => leptos::task::spawn_local(async move {
-            if let Err(m) = appeler::<()>("installer_mise_a_jour", serde_json::json!({})).await {
+            let version = c.maj.get_untracked().map(|m| m.version).unwrap_or_default();
+            if let Err(m) = appeler::<()>(
+                "installer_mise_a_jour",
+                serde_json::json!({ "version": version }),
+            )
+            .await
+            {
                 let _ = erreur.try_set(Some(m));
                 let _ = occupe.try_set(false);
             }
