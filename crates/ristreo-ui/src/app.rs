@@ -34,6 +34,7 @@ fn charger(c: Ctx, pret: RwSignal<bool>, erreur: RwSignal<Option<String>>) {
                     c.regles.set(r);
                 }
                 pret.set(true);
+                crate::mise_a_jour::verifier_au_lancement(c);
             }
             Err(m) => erreur.set(Some(m)),
         }
@@ -166,6 +167,7 @@ fn Coque() -> impl IntoView {
                     </button>
                 </div>
                 <main id="contenu" class="contenu">
+                    <crate::mise_a_jour::BandeauMiseAJour />
                     {move || match c.route.get() {
                         Route::Assistant => view! { <ecrans::profil::Assistant /> }.into_any(),
                         Route::Documents => view! { <ecrans::documents::Documents /> }.into_any(),

@@ -40,6 +40,7 @@ pub enum Section {
     Messagerie,
     Plateforme,
     Sauvegarde,
+    MisesAJour,
 }
 
 /// Ordre des entrées de la barre latérale (Ctrl+1 à Ctrl+9) : ce qui est « à traiter », puis ce
@@ -148,6 +149,9 @@ pub struct Ctx {
     pub renouveler: RwSignal<Vec<(String, NaiveDate)>>,
     /// Incrémenté au focus de la fenêtre et après les actions : les écrans rechargent.
     pub tic: RwSignal<u64>,
+    /// Mise à jour disponible (ADR 0007) ; « Plus tard » masque le bandeau jusqu'au lancement suivant.
+    pub maj: RwSignal<Option<crate::mise_a_jour::MiseAJour>>,
+    pub maj_plus_tard: RwSignal<bool>,
 }
 
 impl Ctx {
@@ -180,6 +184,8 @@ impl Ctx {
             a_traiter: RwSignal::new(0),
             renouveler: RwSignal::new(vec![]),
             tic: RwSignal::new(0),
+            maj: RwSignal::new(None),
+            maj_plus_tard: RwSignal::new(false),
         }
     }
 

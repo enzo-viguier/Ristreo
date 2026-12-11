@@ -8,6 +8,7 @@ mod composants;
 mod ecrans;
 mod etat;
 mod fiches;
+mod mise_a_jour;
 mod pa;
 mod palette;
 mod util;

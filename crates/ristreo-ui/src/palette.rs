@@ -165,6 +165,7 @@ fn actions(editeur: Option<&crate::etat::InfoEditeur>) -> Vec<Entree> {
         ("Messagerie", Section::Messagerie, "messagerie-titre"),
         ("Plateforme agréée", Section::Plateforme, "plateforme-titre"),
         ("Sauvegarde", Section::Sauvegarde, "titre-section"),
+        ("Mises à jour", Section::MisesAJour, "maj-section-titre"),
     ] {
         v.push(e(&format!("Aller à : {nom}"), "", Cible::Section(s, id)));
     }

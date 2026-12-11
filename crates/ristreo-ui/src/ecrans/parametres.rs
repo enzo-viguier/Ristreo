@@ -72,12 +72,13 @@ fn Accent() -> impl IntoView {
 }
 
 /// Sommaire : (section, libellé).
-const SECTIONS: [(Section, &str); 5] = [
+const SECTIONS: [(Section, &str); 6] = [
     (Section::Interface, "Interface"),
     (Section::Entreprise, "Entreprise"),
     (Section::Messagerie, "Messagerie"),
     (Section::Plateforme, "Plateforme agréée"),
     (Section::Sauvegarde, "Sauvegarde"),
+    (Section::MisesAJour, "Mises à jour"),
 ];
 
 #[component]
@@ -124,6 +125,7 @@ pub fn Parametres(section: Section) -> impl IntoView {
                     Section::Messagerie => view! { <crate::ecrans::messagerie::Messagerie /> }.into_any(),
                     Section::Plateforme => view! { <crate::ecrans::plateforme::Plateforme /> }.into_any(),
                     Section::Sauvegarde => view! { <crate::ecrans::sauvegarde::Sauvegardes /> }.into_any(),
+                    Section::MisesAJour => view! { <crate::mise_a_jour::SectionMisesAJour /> }.into_any(),
                 }}
             </div>
         </div>

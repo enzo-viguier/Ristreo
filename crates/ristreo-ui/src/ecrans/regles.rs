@@ -80,9 +80,19 @@ pub fn BandeauRegles() -> impl IntoView {
         view! {
             <section class="bandeau-regles" class:bloque=bloque role=bloque.then_some("alert") aria-label="Règles à renouveler">
                 <h2>{titre}</h2>
-                <p>"Ces valeurs sont fixées par l'administration et changent régulièrement. "
-                    <strong>"Une mise à jour de Ristréo les apportera"</strong>
-                    " : installez-la dès qu'elle vous est proposée. Si elle tarde, vous pouvez saisir la valeur vous-même depuis la source officielle."</p>
+                {match c.maj.get() {
+                    Some(m) => view! {
+                        <p>"Ces valeurs sont fixées par l'administration et changent régulièrement. "
+                            <strong>{format!("La version {} de Ristréo est disponible", m.version)}</strong>
+                            " : ses notes indiquent les valeurs légales qu'elle apporte. "
+                            <button class="btn petit" on:click=move |_| crate::mise_a_jour::montrer(c)>"Voir la mise à jour"</button></p>
+                    }.into_any(),
+                    None => view! {
+                        <p>"Ces valeurs sont fixées par l'administration et changent régulièrement. "
+                            <strong>"Une mise à jour de Ristréo les apportera"</strong>
+                            " : installez-la dès qu'elle vous est proposée. Si elle tarde, vous pouvez saisir la valeur vous-même depuis la source officielle."</p>
+                    }.into_any(),
+                }}
                 <ul>
                     {liste.into_iter().map(|(cle, fin)| {
                         let l = lendemain(fin);
