@@ -84,7 +84,7 @@ pub fn BandeauRegles() -> impl IntoView {
                     Some(m) => view! {
                         <p>"Ces valeurs sont fixées par l'administration et changent régulièrement. "
                             <strong>{format!("La version {} de Ristréo est disponible", m.version)}</strong>
-                            " : ses notes indiquent les valeurs légales qu'elle apporte. "
+                            " : ses nouveautés indiquent si elle apporte ces valeurs. "
                             <button class="btn petit" on:click=move |_| crate::mise_a_jour::montrer(c)>"Voir la mise à jour"</button></p>
                     }.into_any(),
                     None => view! {

@@ -166,7 +166,7 @@ fn Coque() -> impl IntoView {
                         "Commandes " <kbd>"Ctrl+K"</kbd>
                     </button>
                 </div>
-                <main id="contenu" class="contenu">
+                <main id="contenu" class="contenu" tabindex="-1">
                     <crate::mise_a_jour::BandeauMiseAJour />
                     {move || match c.route.get() {
                         Route::Assistant => view! { <ecrans::profil::Assistant /> }.into_any(),

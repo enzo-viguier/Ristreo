@@ -354,5 +354,7 @@ tr.selection { background: var(--surface-2); box-shadow: inset 3px 0 0 var(--acc
 .choix-devis li { display: flex; gap: 1rem; align-items: center; justify-content: space-between; padding: 0.45rem 0; border-bottom: 1px solid var(--bordure); }
 .bandeau-maj { background: var(--surface); border: 2px solid var(--accent); border-radius: var(--rayon); padding: 0.6rem 0.9rem; margin-bottom: 1rem; }
 .bandeau-maj h2 { font-size: 1rem; margin-bottom: 0.3rem; }
-.bandeau-maj .maj-notes { white-space: pre-wrap; max-height: 12rem; overflow-y: auto; margin: 0 0 0.5rem; line-height: 1.5; max-width: 50rem; }
+.bandeau-maj p { margin: 0 0 0.5rem; max-width: 50rem; }
+.bandeau-maj .maj-notes { white-space: pre-wrap; border-radius: var(--rayon); padding: 0.2rem; max-height: 12rem; overflow-y: auto; margin: 0 0 0.5rem; line-height: 1.5; max-width: 50rem; }
 .bandeau-maj .actions { display: flex; gap: 0.5rem; flex-wrap: wrap; }
+.contenu:focus { outline: none; }

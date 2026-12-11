@@ -6,7 +6,7 @@ use serde::Deserialize;
 
 use crate::api::appeler;
 use crate::etat::{Ctx, Indicateur, ctx};
-use crate::util::{dans, focus_id};
+use crate::util::{dans, date_fr, focus_id};
 
 #[derive(Clone, Debug, PartialEq, Deserialize)]
 pub struct MiseAJour {
@@ -92,20 +92,32 @@ pub fn BandeauMiseAJour() -> impl IntoView {
     move || {
         let m = c.maj.get().filter(|_| !c.maj_plus_tard.get())?;
         let page = m.page.clone();
-        let titre = match &m.date {
-            Some(d) => format!("Mise à jour disponible : Ristréo {} ({d})", m.version),
+        // La date arrive au format AAAA-MM-JJ : affichée en JJ/MM/AAAA.
+        let date = m
+            .date
+            .as_deref()
+            .and_then(|d| d.parse::<chrono::NaiveDate>().ok());
+        let titre = match date {
+            Some(d) => format!(
+                "Mise à jour disponible : Ristréo {}, publiée le {}",
+                m.version,
+                date_fr(d)
+            ),
             None => format!("Mise à jour disponible : Ristréo {}", m.version),
         };
         Some(view! {
             <section class="bandeau-maj" aria-labelledby="maj-titre">
                 <h2 id="maj-titre" tabindex="-1">{titre}</h2>
                 // Texte brut : les notes viennent de latest.json, qui n'est pas signé.
-                {(!m.notes.trim().is_empty()).then(|| view! { <div class="maj-notes">{m.notes.clone()}</div> })}
+                {(!m.notes.trim().is_empty()).then(|| view! {
+                    // Focusable : la zone défile, elle doit pouvoir défiler au clavier.
+                    <div class="maj-notes" tabindex="0" role="region" aria-label="Nouveautés de cette version">{m.notes.clone()}</div>
+                })}
                 {m.administrateur.then(|| view! {
-                    <p class="aide">"Votre mot de passe administrateur sera demandé pour installer le paquet."</p>
+                    <p class="aide">"Le mot de passe de votre ordinateur (administrateur) vous sera demandé pendant l'installation."</p>
                 })}
                 {(!m.installable).then(|| view! {
-                    <p class="aide">"Cette installation ne se met pas à jour seule : téléchargez le paquet de la nouvelle version, puis installez-le. Vos données sont conservées."</p>
+                    <p class="aide">"Sur cet ordinateur, Ristréo ne peut pas s'installer seul : « Télécharger » ouvre la page de la nouvelle version, d'où vous l'installerez comme la première fois. Vos documents et réglages sont conservés."</p>
                 })}
                 {move || erreur.get().map(|e| view! { <p class="erreur-champ" role="alert">{e}</p> })}
                 <div class="actions">
@@ -119,11 +131,11 @@ pub fn BandeauMiseAJour() -> impl IntoView {
                     } else {
                         view! {
                             <button class="btn principal" on:click=move |_| ouvrir(page.clone())>
-                                "Télécharger"<span aria-hidden="true">" ↗"</span>
+                                "Télécharger"<span aria-hidden="true">" ↗"</span><span class="sr-only">" (ouvre le navigateur)"</span>
                             </button>
                         }.into_any()
                     }}
-                    <button class="btn" disabled=move || occupe.get() on:click=move |_| c.maj_plus_tard.set(true)>"Plus tard"</button>
+                    <button class="btn" disabled=move || occupe.get() on:click=move |_| { c.maj_plus_tard.set(true); dans(0, || focus_id("contenu".into())); }>"Plus tard"</button>
                 </div>
             </section>
         })
@@ -184,7 +196,7 @@ pub fn SectionMisesAJour() -> impl IntoView {
                     (
                         false,
                         format!(
-                            "La version {v} est disponible : voyez le bandeau en haut de l'écran."
+                            "La version {v} est disponible : le bandeau en haut de l'écran permet de l'installer."
                         ),
                     )
                 }
@@ -196,7 +208,7 @@ pub fn SectionMisesAJour() -> impl IntoView {
     view! {
         <section aria-labelledby="maj-section-titre">
             <h2 id="maj-section-titre" tabindex="-1">"Mises à jour"</h2>
-            <p>"Version installée : "<strong>{move || etat.get().map(|e| e.version).unwrap_or_default()}</strong></p>
+            <p>"Version installée : "<strong>{move || etat.get().map_or_else(|| "…".to_string(), |e| e.version)}</strong></p>
             <div class="champ case"><label>
                 <input type="checkbox" aria-describedby="maj-aide"
                     prop:checked=move || etat.get().is_some_and(|e| e.au_lancement)
@@ -205,7 +217,7 @@ pub fn SectionMisesAJour() -> impl IntoView {
                 "Rechercher les mises à jour au lancement"
             </label></div>
             <p id="maj-aide" class="aide">
-                "Ristréo lit seulement la liste des versions publiées sur GitHub : aucune donnée de votre entreprise ne quitte l'ordinateur. Une mise à jour n'est jamais installée sans votre accord ; elle apporte aussi les nouvelles valeurs légales (taux, seuils). Vos données et réglages sont conservés, et la base est copiée dans les sauvegardes avant d'être mise à niveau."
+                "Ristréo consulte seulement la liste des nouvelles versions (publiée sur GitHub) : aucune donnée de votre entreprise n'est envoyée. Rien n'est installé sans votre accord. Les mises à jour apportent aussi les nouveaux taux et seuils légaux. Vos documents et réglages sont conservés, et une sauvegarde est faite automatiquement avant la mise à niveau."
             </p>
             <button class="btn" disabled=move || occupe.get() aria-busy=move || occupe.get().then_some("true") on:click=rechercher>
                 {move || if occupe.get() { "Recherche…" } else { "Rechercher maintenant" }}
