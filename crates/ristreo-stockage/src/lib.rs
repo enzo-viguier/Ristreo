@@ -7,7 +7,7 @@ mod journal;
 mod pa;
 mod sauvegarde;
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use rusqlite::{Connection, OptionalExtension, params};
@@ -111,6 +111,22 @@ impl Base {
     pub fn ouvrir(chemin: &Path) -> Result<Base> {
         let conn = Connection::open(chemin)?;
         conn.pragma_update(None, "journal_mode", "WAL")?;
+        Base::preparer(conn)
+    }
+
+    /// Comme `ouvrir`, mais une base d'une version antérieure est d'abord copiée vers
+    /// `copie(version)` (ADR 0007 §3) : une migration qui échouerait laisse une copie intacte.
+    pub fn ouvrir_avec_copie(chemin: &Path, copie: impl FnOnce(i64) -> PathBuf) -> Result<Base> {
+        let conn = Connection::open(chemin)?;
+        conn.pragma_update(None, "journal_mode", "WAL")?;
+        let version: i64 = conn.pragma_query_value(None, "user_version", |r| r.get(0))?;
+        if version > 0 && version < MIGRATIONS {
+            conn.backup(
+                rusqlite::MAIN_DB,
+                copie(version),
+                None::<fn(rusqlite::backup::Progress)>,
+            )?;
+        }
         Base::preparer(conn)
     }
 

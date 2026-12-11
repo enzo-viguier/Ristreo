@@ -28,13 +28,24 @@ pub fn run() -> tauri::Result<()> {
         .setup(|app| {
             let dossier = app.path().app_data_dir()?;
             std::fs::create_dir_all(&dossier)?;
-            let base = Base::ouvrir(&dossier.join("ristreo.sqlite3"))
-                .map_err(|e| Box::new(e) as Box<dyn std::error::Error>)?;
+            // Copie avant migration (ADR 0007 §3) : hors de la rotation des copies `auto-*`.
+            let sauvegardes = sauvegarde::dossier(app.handle());
+            let base = Base::ouvrir_avec_copie(&dossier.join("ristreo.sqlite3"), |v| {
+                let nom = format!(
+                    "{}-avant-migration-v{v}.sqlite3",
+                    chrono::Local::now().format("%Y-%m-%d-%H%M%S")
+                );
+                match &sauvegardes {
+                    Ok(d) => d.join(nom),
+                    Err(_) => dossier.join(nom),
+                }
+            })
+            .map_err(|e| Box::new(e) as Box<dyn std::error::Error>)?;
             tracing::info!("base ouverte dans {}", dossier.display());
             // Une copie automatique par jour d'ouverture, hors du fil de lancement et sur une
             // seconde connexion (base en WAL) : la fenêtre n'attend pas, l'état n'est pas
             // verrouillé. Un échec n'empêche pas de travailler.
-            match sauvegarde::dossier(app.handle()) {
+            match sauvegardes {
                 Ok(d) => {
                     let chemin = dossier.join("ristreo.sqlite3");
                     tauri::async_runtime::spawn_blocking(move || {

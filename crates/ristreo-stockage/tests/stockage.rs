@@ -562,3 +562,43 @@ fn f02_f08_erreur_ou_date_anterieure_ne_laisse_aucune_trace_dans_le_journal() {
         "F2026-000002"
     );
 }
+
+/// ADR 0007 §3 : une base d'une version antérieure est copiée avant sa migration.
+#[test]
+fn base_anterieure_copiee_avant_migration() {
+    let chemin = fichier_temporaire();
+    let copie = fichier_temporaire();
+    let actuelle: i64 = {
+        let base = Base::ouvrir(&chemin).unwrap();
+        drop(base);
+        let conn = rusqlite::Connection::open(&chemin).unwrap();
+        let v = conn
+            .pragma_query_value(None, "user_version", |r| r.get(0))
+            .unwrap();
+        conn.pragma_update(None, "user_version", v - 1).unwrap();
+        v
+    };
+    let mut vue = None;
+    Base::ouvrir_avec_copie(&chemin, |v| {
+        vue = Some(v);
+        copie.clone()
+    })
+    .unwrap();
+    assert_eq!(vue, Some(actuelle - 1));
+    let version = |p: &PathBuf| -> i64 {
+        rusqlite::Connection::open(p)
+            .unwrap()
+            .pragma_query_value(None, "user_version", |r| r.get(0))
+            .unwrap()
+    };
+    assert_eq!(
+        version(&copie),
+        actuelle - 1,
+        "copie faite avant la migration"
+    );
+    assert_eq!(version(&chemin), actuelle, "base migrée ensuite");
+    // À jour ou neuve : aucune copie.
+    let neuve = fichier_temporaire();
+    Base::ouvrir_avec_copie(&chemin, |_| panic!("base à jour")).unwrap();
+    Base::ouvrir_avec_copie(&neuve, |_| panic!("base neuve")).unwrap();
+}
