@@ -166,3 +166,19 @@ Aucune nouvelle migration (`MIGRATIONS` reste à 12) : le lot 0013 attend la pub
 4. **Lien depuis le bandeau Règles** (« Voir la mise à jour ») quand une mise à jour est disponible.
 5. **Windows et macOS** : installation et mise à jour non testées (alertes SmartScreen et Gatekeeper attendues).
 6. **Points restés en attente du J1 au J4** : voir les comptes rendus précédents, sections « À vérifier par l'utilisateur ».
+
+## Après le J5
+
+- **Première publication** : la v0.2.0 est publiée le 11/12/2026. Son `latest.json` contient 9 entrées de plateformes, toutes signées, et le point d'accès public répond. Dans l'AppImage 0.2.0, « Rechercher maintenant » répond « Ristréo est à jour ».
+- **Mise à jour testée en local le 11/12/2026**, sans rien publier.
+  - Montage :
+    - deux AppImage 0.2.0 et 0.2.1, construites avec `--config` : clé minisign jetable et point d'accès `http://127.0.0.1:8765/latest.json` (`dangerousInsecureTransportProtocol`) ;
+    - `latest.json` signé, servi par `python3 -m http.server` ;
+    - copie des données de démonstration.
+  - Résultat :
+    - au lancement, le bandeau « Mise à jour disponible : Ristréo 0.2.1 » apparaît ;
+    - « Installer et redémarrer » télécharge la mise à jour, vérifie la signature et remplace l'AppImage (empreinte identique à celle de la 0.2.1) ;
+    - l'application redémarre seule en 0.2.1 (*Paramètres > Mises à jour*), sans bandeau ;
+    - les données sont intactes : entreprise, client, 20 articles, Mélange, 7 documents.
+  - Reste à faire avec la vraie clé et GitHub : publier la v0.2.1 (commit `chore: version 0.2.1` prêt, ni poussé ni tagué), puis refaire le test depuis l'AppImage 0.2.0 téléchargée.
+- **Revue des écrans de la 0.2.0** : `docs/ameliorations.md`. Deux bugs trouvés pendant la revue sont corrigés en 0.2.1 : le panic des écouteurs de fenêtre et la ponctuation espacée dans les montants.
