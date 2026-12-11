@@ -473,7 +473,8 @@ pub async fn verifier_journal(etat: State<'_, Etat>) -> R<usize> {
     base(&etat)?.verifier_journal().map_err(texte)
 }
 
-/// Sites officiels qu'une fiche de règle peut ouvrir : l'interface ne choisit pas l'adresse librement.
+/// Sites officiels qu'une fiche de règle peut ouvrir, et les Releases de Ristréo (bandeau de
+/// mise à jour) : l'interface ne choisit pas l'adresse librement.
 const SOURCES_OFFICIELLES: &[&str] = &[
     "https://entreprendre.service-public.gouv.fr/",
     "https://www.service-public.gouv.fr/",
@@ -481,6 +482,9 @@ const SOURCES_OFFICIELLES: &[&str] = &[
 
 fn source_admise(url: &str) -> bool {
     SOURCES_OFFICIELLES.iter().any(|s| url.starts_with(s))
+        || url
+            .strip_prefix(crate::mise_a_jour::DEPOT)
+            .is_some_and(|reste| reste.starts_with("/releases/"))
 }
 
 #[tauri::command]
@@ -530,6 +534,15 @@ mod tests {
             "https://www.service-public.gouv.fr.exemple.fr/"
         ));
         assert!(!source_admise("file:///etc/passwd"));
+        assert!(source_admise(
+            "https://github.com/enzo-viguier/Ristreo/releases/tag/v0.2.1"
+        ));
+        assert!(!source_admise(
+            "https://github.com/enzo-viguier/Ristreo/issues"
+        ));
+        assert!(!source_admise(
+            "https://github.com/enzo-viguier/Ristreo.exemple.fr/releases/"
+        ));
     }
 
     #[test]

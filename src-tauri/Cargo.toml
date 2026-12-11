@@ -28,6 +28,7 @@ lettre = { version = "0.11.25", default-features = false, features = ["smtp-tran
 keyring = "4.2.0"
 tauri-plugin-opener = "2.7.3"
 sha2 = "0.11"
+tauri-plugin-updater = "2.14"
 
 [dev-dependencies]
 rust_decimal_macros.workspace = true

@@ -1,7 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "Ristréo",
-  "version": "0.1.0",
   "identifier": "fr.ristreo.desktop",
   "build": {
     "beforeDevCommand": "trunk serve --config crates/ristreo-ui/Trunk.toml --poll --poll-interval 1s",
@@ -28,5 +27,12 @@
       "icons/icon.icns",
       "icons/icon.ico"
     ]
+  },
+  "plugins": {
+    "updater": {
+      "endpoints": ["https://github.com/enzo-viguier/Ristreo/releases/latest/download/latest.json"],
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDlGOTk5NTA2RUI0NkE5MEYKUldRUHFVYnJCcFdabjhiaVYvL09qME9pS2t0LzN3Y0RVUmJTS2FiRWZqZFJ5WFQxUFhJQXBtRUgK",
+      "windows": { "installMode": "passive" }
+    }
   }
 }

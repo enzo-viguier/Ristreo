@@ -4,6 +4,7 @@ mod commandes;
 mod email;
 mod envoi;
 mod facturation;
+mod mise_a_jour;
 mod pa;
 mod plateforme;
 mod recherche;
@@ -25,6 +26,7 @@ pub struct Etat {
 pub fn run() -> tauri::Result<()> {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .setup(|app| {
             let dossier = app.path().app_data_dir()?;
             std::fs::create_dir_all(&dossier)?;
@@ -159,6 +161,10 @@ pub fn run() -> tauri::Result<()> {
             plateforme::transmettre_ereporting,
             plateforme::ereportings,
             plateforme::regles_a_renouveler_bientot,
+            mise_a_jour::etat_mises_a_jour,
+            mise_a_jour::regler_mises_a_jour,
+            mise_a_jour::verifier_mise_a_jour,
+            mise_a_jour::installer_mise_a_jour,
         ])
         .run(tauri::generate_context!())
 }
