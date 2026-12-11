@@ -4,7 +4,7 @@
 - Ristréo : application de bureau (Windows, macOS, Linux) de devis et factures pour entreprises et micro-entreprises françaises.
 - Rust : Tauri 2 + Leptos (WebAssembly), SQLite (`rusqlite`), Typst pour le PDF, Factur-X (PDF/A-3 + XML CII, EN 16931).
 - Local d'abord : hors ligne, sans compte. Interface, documentation et messages en français.
-- État : J5 terminé, dernier jalon de la feuille de route (mises à jour depuis les Releases GitHub, copie de la base avant migration, chaîne de publication ; compte rendu `docs/jalons/J5-compte-rendu.md`). Ouverts : taux du 1er semestre 2027 (non publiés au 11/12/2026, à livrer en 0.2.1 selon `docs/publier-une-version.md`), raccordement à une PA réelle quand l'utilisateur en choisit une. Feuille de route : `README.md`.
+- État : J5 terminé, dernier jalon de la feuille de route (mises à jour depuis les Releases GitHub, copie de la base avant migration, chaîne de publication ; compte rendu `docs/jalons/J5-compte-rendu.md`). Ouverts : taux du 1er semestre 2027 (non publiés au 11/12/2026, à livrer par la prochaine version corrective selon `docs/publier-une-version.md`), raccordement à une PA réelle quand l'utilisateur en choisit une. Améliorations relevées sur la 0.2.0 et découpage proposé en jalons : `docs/ameliorations.md`. Feuille de route et statuts : `DEVELOPPEMENT.md` (anglais : `DEVELOPMENT.md`). `README.md` / `README.en.md` : pour les utilisateurs, sans détail technique.
 - Ristréo n'est pas une plateforme agréée (PA) : il s'y raccorde derrière une interface abstraite.
 
 Priorités, dans l'ordre, en cas de conflit :
@@ -16,7 +16,7 @@ Priorités, dans l'ordre, en cas de conflit :
 ## Chemins de référence
 - `docs/rules/DEVIS.md`, `docs/rules/FACTURE.md` : règles métier, identifiants `D-xx` / `F-xx`. Les lire avant toute tâche métier ; ne pas les recopier dans le code ou ailleurs.
 - `docs/jalons/JN.md` : périmètre, tâches et critères de fin du jalon N. Pour « fais le jalon N », lire ce fichier en entier et suivre ses tâches dans l'ordre ; s'il n'existe pas, le signaler au lieu d'improviser.
-- Chaque jalon N ≥ 1 se termine par la rédaction de `docs/jalons/J(N+1).md` (même structure que `J1.md`, fondé sur le README, les ADR et ce que le jalon N a réellement livré), qui contient à son tour la tâche de rédiger le suivant. Le dernier jalon de la feuille de route n'en rédige pas. Ne jamais enchaîner sur le jalon suivant sans accord de l'utilisateur.
+- Chaque jalon N ≥ 1 se termine par la rédaction de `docs/jalons/J(N+1).md` (même structure que `J1.md`, fondé sur `DEVELOPPEMENT.md`, les ADR et ce que le jalon N a réellement livré), qui contient à son tour la tâche de rédiger le suivant. Le dernier jalon de la feuille de route n'en rédige pas. Ne jamais enchaîner sur le jalon suivant sans accord de l'utilisateur.
 - `docs/decisions/` : décisions d'architecture (ADR), à lire avant de remettre un choix en cause.
 - `assets/ristreo-logos/` : logos officiels (voir `LISEZMOI.txt`). Ne jamais les redessiner ni les modifier.
   - Icône : `4-icone-application/ristreo-icone-arrondie.svg` (+ `png/`), `ristreo-icone-carree.svg`.
@@ -58,7 +58,7 @@ cargo test --workspace
 cargo fmt --all -- --check
 cargo clippy --workspace --all-targets -- -D warnings
 cargo tauri dev                                               # lance Trunk (port 1430, sondage sans inotify) puis l'application
-cargo tauri build --bundles deb                               # paquet .deb (autres formats : voir README)
+cargo tauri build --bundles deb                               # paquet .deb (autres formats : voir DEVELOPPEMENT.md)
 cargo run -p ristreo-documents --example facturx_demo         # écrit target/facturx/{a,b,c}.pdf
 cargo run -p ristreo-documents --example demo                 # écrit target/demo/*.pdf (factures et avoir Factur-X, devis PDF/A-3b)
 cargo run -p ristreo-stockage --example base_demo -- <base>   # base de démonstration (profil, client, Carte, Mélange)
@@ -71,7 +71,7 @@ outils/actionlint/actionlint .github/workflows/*.yml          # validation des w
 ```
 Publier une version, routine des taux semestriels, perte de clé : `docs/publier-une-version.md`. Ne jamais pousser ni créer de tag sans accord explicite de l'utilisateur.
 `trunk` doit être dans le `PATH` (`cargo install trunk --locked`) ; sinon `PATH=$PWD/outils/trunk/bin:$PATH` s'il a été installé dans `outils/`.
-Si une commande change, mettre à jour ce fichier et `README.md` dans le même commit.
+Si une commande change, mettre à jour ce fichier, `DEVELOPPEMENT.md` et `DEVELOPMENT.md` dans le même commit.
 
 ## Invariants métier non négociables
 - **Montants** : `rust_decimal::Decimal` partout (calcul, stockage en TEXT, XML). Jamais `f32`/`f64`. TVA calculée par taux sur la base HT totale, arrondie à 2 décimales (FACTURE §16).
@@ -114,7 +114,7 @@ Les éléments marqués `[C]` dans `docs/rules/` ne sont pas vérifiés.
 - `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets -- -D warnings` et `cargo test --workspace` passent.
 - Les règles touchées ont leurs tests avec identifiant.
 - Aucun texte légal, taux ou seuil en dur hors des règles datées.
-- Statuts de `README.md` mis à jour (prévu / en cours / fait) ; rien n'est marqué « fait » sans test.
+- Statuts de `DEVELOPPEMENT.md` mis à jour (prévu / en cours / fait) ; rien n'est marqué « fait » sans test.
 - Compte rendu écrit (voir ci-dessous).
 
 ## Exécuter un jalon (mode autonome)

@@ -2,13 +2,13 @@
   <img src="assets/ristreo-logos/1-horizontal/ristreo-horizontal-principal-avec-slogan-transparent.svg" alt="Ristréo — Devis et factures, serrés et prêts" width="420">
 </p>
 
-# Ristréo
+# Ristréo — documentation pour les développeurs
 
-**Devis et factures, serrés et prêts.**
+> Vous voulez seulement utiliser Ristréo ? Lisez plutôt le [README](README.md). English: [DEVELOPMENT.md](DEVELOPMENT.md).
 
 Ristréo est une application de bureau (Windows, macOS, Linux) pour établir des devis et des factures conformes au droit français. Elle s'adresse aux entreprises et micro-entreprises. Elle fonctionne hors ligne, sans compte, et garde les données sur votre ordinateur.
 
-> **État du projet : J5 livré (mises à jour depuis l'application), dernier jalon de la feuille de route.** Versions publiées dans les [Releases GitHub](https://github.com/enzo-viguier/Ristreo/releases) ([publier une version](docs/publier-une-version.md), [compte rendu J5](docs/jalons/J5-compte-rendu.md)). Taux du 1er semestre 2027 pas encore publiés au 11/12/2026 : ils viendront par la version corrective 0.2.1. J4 : Interface abstraite vers une plateforme agréée, avec une plateforme **simulée** seulement (aucune plateforme réelle raccordée) : dépôt des factures B2B, statuts du cycle de vie, encaissements, e-reporting, annuaire, factures fournisseurs reçues ([compte rendu J4](docs/jalons/J4-compte-rendu.md), [J3](docs/jalons/J3-compte-rendu.md), [J2](docs/jalons/J2-compte-rendu.md), [J1](docs/jalons/J1-compte-rendu.md)). Les règles ne sont pas validées par un professionnel : voir l'avertissement juridique.
+> **État du projet : J5 livré (mises à jour depuis l'application), dernier jalon de la feuille de route.** Versions publiées dans les [Releases GitHub](https://github.com/enzo-viguier/Ristreo/releases) ([publier une version](docs/publier-une-version.md), [compte rendu J5](docs/jalons/J5-compte-rendu.md)). Taux du 1er semestre 2027 pas encore publiés au 11/12/2026 : ils viendront par une prochaine version corrective. Améliorations relevées sur la 0.2.0 : [`docs/ameliorations.md`](docs/ameliorations.md). J4 : Interface abstraite vers une plateforme agréée, avec une plateforme **simulée** seulement (aucune plateforme réelle raccordée) : dépôt des factures B2B, statuts du cycle de vie, encaissements, e-reporting, annuaire, factures fournisseurs reçues ([compte rendu J4](docs/jalons/J4-compte-rendu.md), [J3](docs/jalons/J3-compte-rendu.md), [J2](docs/jalons/J2-compte-rendu.md), [J1](docs/jalons/J1-compte-rendu.md)). Les règles ne sont pas validées par un professionnel : voir l'avertissement juridique.
 
 ## Priorités
 
