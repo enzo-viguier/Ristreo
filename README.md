@@ -8,7 +8,7 @@
 
 Ristréo est une application de bureau (Windows, macOS, Linux) pour établir des devis et des factures conformes au droit français. Elle s'adresse aux entreprises et micro-entreprises. Elle fonctionne hors ligne, sans compte, et garde les données sur votre ordinateur.
 
-> **État du projet : J4 livré (plateforme agréée), dernier jalon de la feuille de route.** Interface abstraite vers une plateforme agréée, avec une plateforme **simulée** seulement (aucune plateforme réelle raccordée) : dépôt des factures B2B, statuts du cycle de vie, encaissements, e-reporting, annuaire, factures fournisseurs reçues ([compte rendu J4](docs/jalons/J4-compte-rendu.md), [J3](docs/jalons/J3-compte-rendu.md), [J2](docs/jalons/J2-compte-rendu.md), [J1](docs/jalons/J1-compte-rendu.md)). Les règles ne sont pas validées par un professionnel : voir l'avertissement juridique.
+> **État du projet : J5 livré (mises à jour depuis l'application), dernier jalon de la feuille de route.** Versions publiées dans les [Releases GitHub](https://github.com/enzo-viguier/Ristreo/releases) ([publier une version](docs/publier-une-version.md), [compte rendu J5](docs/jalons/J5-compte-rendu.md)). Taux du 1er semestre 2027 pas encore publiés au 11/12/2026 : ils viendront par la version corrective 0.2.1. J4 : Interface abstraite vers une plateforme agréée, avec une plateforme **simulée** seulement (aucune plateforme réelle raccordée) : dépôt des factures B2B, statuts du cycle de vie, encaissements, e-reporting, annuaire, factures fournisseurs reçues ([compte rendu J4](docs/jalons/J4-compte-rendu.md), [J3](docs/jalons/J3-compte-rendu.md), [J2](docs/jalons/J2-compte-rendu.md), [J1](docs/jalons/J1-compte-rendu.md)). Les règles ne sont pas validées par un professionnel : voir l'avertissement juridique.
 
 ## Priorités
 
@@ -97,7 +97,7 @@ Un Mélange regroupe des lignes, sections, textes, conditions, acompte et durée
 |---|---|---|
 | Local d'abord : tout fonctionne hors ligne, sans compte | J1 | fait |
 | Sauvegarde, restauration, export complet | J2 | fait (sauvegarde automatique quotidienne, restauration contrôlée, export en dossier) |
-| Mise à jour depuis l'application (« Mise à jour disponible », « Installer »), valeurs légales comprises, sans perte de configuration | — | prévu ([ADR 0007](docs/decisions/0007-mises-a-jour.md) : attend l'hébergement des versions ; les données survivent déjà à une réinstallation) |
+| Mise à jour depuis l'application (« Mise à jour disponible », « Installer »), valeurs légales comprises, sans perte de configuration | J5 | en cours (livré et testé : commandes, réglage, copie de la base avant migration, chaîne de publication ; bandeau et mise à jour réelle 0.2.0 → 0.2.1 à vérifier après la première Release, [ADR 0007](docs/decisions/0007-mises-a-jour.md)) |
 | Raccordement à une plateforme agréée (PA), derrière une interface abstraite | J4 | en cours (interface, file d'envoi et plateforme simulée faites et testées ; plateforme réelle à raccorder) |
 | Statuts du cycle de vie et encaissements par taux de TVA | J4 | fait (avec la plateforme simulée ; liste des statuts `[C]`) |
 | E-reporting des transactions et des paiements | J4 | fait (calcul et transmission simulée ; format DGFiP à fournir) |
@@ -157,12 +157,16 @@ cargo test --workspace                                  # tests
 cargo fmt --all -- --check                              # format
 cargo clippy --workspace --all-targets -- -D warnings   # lint
 cargo tauri build --bundles deb                         # paquet .deb (sans --bundles : tous les formats de l'OS, AppImage compris)
+scripts/version.sh X.Y.Z                                # nouvelle version (Cargo.toml du workspace, seule source)
+scripts/notes-de-version.sh [vX.Y.Z]                    # notes : nouveautés et nouvelles valeurs légales depuis le tag précédent
 cargo run -p ristreo-documents --example facturx_demo   # trois factures Factur-X de démonstration dans target/facturx/
 cargo run -p ristreo-documents --example demo           # factures, acompte, solde, avoir (Factur-X) et devis (PDF/A-3b) dans target/demo/
 cargo run -p ristreo-stockage --example base_demo -- <base.sqlite3>   # profil, client, Carte de 20 articles, un Mélange
 scripts/valider-facturx.sh                              # validation PDF/A-3 (veraPDF) et Factur-X (Mustang)
 scripts/valider-facturx.sh --pdfa-seul                  # validation PDF/A-3 seule
 ```
+
+Publier une version (tag, Release en brouillon, taux semestriels, clés de signature) : [`docs/publier-une-version.md`](docs/publier-une-version.md).
 
 ## Arborescence
 
@@ -175,7 +179,8 @@ scripts/valider-facturx.sh --pdfa-seul                  # validation PDF/A-3 seu
 │   ├── ristreo-documents/        XML CII, Typst → PDF/A-3, assemblage Factur-X, thèmes
 │   └── ristreo-ui/               interface Leptos (WebAssembly), servie par Trunk
 ├── src-tauri/                    application Tauri : commandes, câblage, icônes
-├── scripts/                      valider-facturx.sh
+├── scripts/                      valider-facturx.sh, version.sh, notes-de-version.sh
+├── .github/workflows/            verifier.yml (chaque envoi), publier.yml (tag vX.Y.Z → Release en brouillon)
 ├── assets/
 │   ├── ristreo-logos/            logos officiels (ne pas redessiner)
 │   └── polices/                  Fraunces, DM Sans (OFL, TTF statiques)
@@ -199,7 +204,7 @@ Icônes de l'application : générées depuis [`assets/ristreo-logos/4-icone-app
 
 ## Feuille de route
 
-Chaque jalon est livrable et testable. Détail : [`docs/jalons/J0.md`](docs/jalons/J0.md), [`docs/jalons/J1.md`](docs/jalons/J1.md), [`docs/jalons/J2.md`](docs/jalons/J2.md), [`docs/jalons/J3.md`](docs/jalons/J3.md), [`docs/jalons/J4.md`](docs/jalons/J4.md), [`docs/jalons/J5.md`](docs/jalons/J5.md) ; chaque jalon, à partir de J1, se termine par la rédaction du suivant (J1 rédige J2, J2 rédige J3, J3 rédige J4).
+Chaque jalon est livrable et testable. Détail : [`docs/jalons/J0.md`](docs/jalons/J0.md), [`docs/jalons/J1.md`](docs/jalons/J1.md), [`docs/jalons/J2.md`](docs/jalons/J2.md), [`docs/jalons/J3.md`](docs/jalons/J3.md), [`docs/jalons/J4.md`](docs/jalons/J4.md), [`docs/jalons/J5.md`](docs/jalons/J5.md) ; chaque jalon, à partir de J1, se termine par la rédaction du suivant (J1 rédige J2, J2 rédige J3, J3 rédige J4, J4 rédige J5 ; J5, dernier jalon, n'en rédige pas).
 
 | Jalon | Contenu | Critère de fin |
 |---|---|---|
@@ -208,7 +213,7 @@ Chaque jalon est livrable et testable. Détail : [`docs/jalons/J0.md`](docs/jalo
 | **J2 — Facturation électronique** (fait) | Factur-X en production, acompte / situation / solde, avoirs, avenants, statuts, seuils de franchise, sauvegarde et export | Fait : factures de démonstration en Factur-X validées par veraPDF et Mustang ; parcours acompte → solde → avoir à chronométrer par l'utilisateur ([compte rendu](docs/jalons/J2-compte-rendu.md)) |
 | **J3 — Confort** | 8 thèmes de document, Mélanges à variables, options de devis, CSV, e-mail, relances, personnalisation de l'interface | Thèmes vérifiés : aucune mention obligatoire masquée |
 | **J4 — Plateforme agréée** | Raccordement à une PA derrière une interface abstraite, statuts du cycle de vie, e-reporting | Avant l'échéance du 01/09/2027 pour les PME et micro-entreprises |
-| **J5 — Mises à jour** | Mise à jour depuis l'application (Releases GitHub, ADR 0007), copie de la base avant migration, chaîne de publication, taux semestriels du 01/01/2027 | Mise à jour 0.2.0 → 0.2.1 installée depuis l'application sans perte de configuration |
+| **J5 — Mises à jour** (livré ; taux 2027 et mise à jour réelle en attente, [compte rendu](docs/jalons/J5-compte-rendu.md)) | Mise à jour depuis l'application (Releases GitHub, ADR 0007), copie de la base avant migration, chaîne de publication, taux semestriels du 01/01/2027 | Mise à jour 0.2.0 → 0.2.1 installée depuis l'application sans perte de configuration (à vérifier par l'utilisateur après la première Release) |
 
 ## Avertissement juridique
 

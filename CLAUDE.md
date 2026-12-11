@@ -4,7 +4,7 @@
 - Ristréo : application de bureau (Windows, macOS, Linux) de devis et factures pour entreprises et micro-entreprises françaises.
 - Rust : Tauri 2 + Leptos (WebAssembly), SQLite (`rusqlite`), Typst pour le PDF, Factur-X (PDF/A-3 + XML CII, EN 16931).
 - Local d'abord : hors ligne, sans compte. Interface, documentation et messages en français.
-- État : J4 terminé (plateforme agréée simulée, file d'envoi, statuts, encaissements, e-reporting, factures reçues ; compte rendu `docs/jalons/J4-compte-rendu.md`). Raccordement à une PA réelle : à faire quand l'utilisateur en choisit une. J5 (mises à jour depuis l'application, taux 2027) : prévu, dernier jalon (`docs/jalons/J5.md`). Feuille de route : `README.md`.
+- État : J5 terminé, dernier jalon de la feuille de route (mises à jour depuis les Releases GitHub, copie de la base avant migration, chaîne de publication ; compte rendu `docs/jalons/J5-compte-rendu.md`). Ouverts : taux du 1er semestre 2027 (non publiés au 11/12/2026, à livrer en 0.2.1 selon `docs/publier-une-version.md`), raccordement à une PA réelle quand l'utilisateur en choisit une. Feuille de route : `README.md`.
 - Ristréo n'est pas une plateforme agréée (PA) : il s'y raccorde derrière une interface abstraite.
 
 Priorités, dans l'ordre, en cas de conflit :
@@ -30,9 +30,11 @@ Priorités, dans l'ordre, en cas de conflit :
 | `crates/ristreo-stockage` | SQLite : migrations (`migrations/`, lots de règles du domaine), dépôts, numérotation transactionnelle (`Base::emettre`), journal d'audit chaîné, sauvegarde, restauration et export (`sauvegarde.rs`), CSV des clients (`csv_clients.rs`), envois journalisés et réglages, file d'envoi vers la PA, statuts, encaissements, e-reporting et factures reçues (`pa.rs`, tables en ajout seul). Exemple `base_demo`. |
 | `crates/ristreo-documents` | XML CII (`quick-xml`), rendu Typst → PDF/A-3b et aperçu SVG (`modeles/commun.typ` : mise en page et bloc légal ; un fichier de style par thème), assemblage Factur-X (XMP par `lopdf`, ADR 0001), thèmes, lecture des factures reçues (`recue.rs`). Exemples `facturx_demo`, `demo` (données communes dans `examples/commun/`). |
 | `crates/ristreo-ui` | Interface Leptos (binaire, cible `wasm32-unknown-unknown`), servie par Trunk (`Trunk.toml`, port 1430). |
-| `src-tauri` | Application Tauri (crate `ristreo`, bibliothèque `ristreo_lib`) : commandes (`commandes.rs`, `facturation.rs`, `sauvegarde.rs` : copies dans `<données>/sauvegardes/`, une automatique par jour, 30 gardées), e-mail SMTP et trousseau (`email.rs`, `envoi.rs`), plateforme agréée (`pa/` : PA simulée, pompe d'envoi, secret au trousseau ; commandes dans `plateforme.rs`), câblage, fichiers, réseau (API Recherche d'entreprises, e-mail, PA). |
+| `src-tauri` | Application Tauri (crate `ristreo`, bibliothèque `ristreo_lib`) : commandes (`commandes.rs`, `facturation.rs`, `sauvegarde.rs` : copies dans `<données>/sauvegardes/`, une automatique par jour, 30 gardées, plus une copie `…-avant-migration-vN` hors rotation), mise à jour de l'application (`mise_a_jour.rs`, `tauri-plugin-updater` appelé depuis Rust seulement ; `tauri.publication.conf.json` active les artefacts signés en CI), e-mail SMTP et trousseau (`email.rs`, `envoi.rs`), plateforme agréée (`pa/` : PA simulée, pompe d'envoi, secret au trousseau ; commandes dans `plateforme.rs`), câblage, fichiers, réseau (API Recherche d'entreprises, e-mail, PA). |
 | `assets/polices` | Fraunces et DM Sans (TTF statiques, OFL), embarquées dans l'interface et les PDF. |
 | `scripts/valider-facturx.sh` | Validation PDF/A-3 (veraPDF) et Factur-X (Mustang) de `target/facturx/*.pdf`. |
+| `scripts/version.sh`, `scripts/notes-de-version.sh` | Numéro de version (Cargo.toml du workspace, seule source) et notes de version (nouveautés, nouvelles valeurs légales). |
+| `.github/workflows/` | `verifier.yml` (fmt, clippy, tests à chaque envoi), `publier.yml` (tag `vX.Y.Z` → Release GitHub en brouillon, paquets signés, `latest.json`). Procédure : `docs/publier-une-version.md`. |
 | `outils/` | Validateurs et outils téléchargés (ignoré par Git), installation décrite dans le script ci-dessus. |
 | `docs/decisions/` | ADR. |
 
@@ -63,7 +65,11 @@ cargo run -p ristreo-stockage --example base_demo -- <base>   # base de démonst
 scripts/valider-facturx.sh                                    # veraPDF + Mustang sur target/demo/*.pdf et target/facturx/*.pdf (devis : veraPDF seul)
 scripts/valider-facturx.sh --pdfa-seul                        # veraPDF seul
 cargo build -p ristreo-ui --target wasm32-unknown-unknown     # compilation de l'interface
+scripts/version.sh X.Y.Z                                      # nouvelle version (vérifié au J5)
+scripts/notes-de-version.sh [vX.Y.Z]                          # notes de version depuis le tag précédent
+outils/actionlint/actionlint .github/workflows/*.yml          # validation des workflows (actionlint téléchargé dans outils/)
 ```
+Publier une version, routine des taux semestriels, perte de clé : `docs/publier-une-version.md`. Ne jamais pousser ni créer de tag sans accord explicite de l'utilisateur.
 `trunk` doit être dans le `PATH` (`cargo install trunk --locked`) ; sinon `PATH=$PWD/outils/trunk/bin:$PATH` s'il a été installé dans `outils/`.
 Si une commande change, mettre à jour ce fichier et `README.md` dans le même commit.
 
