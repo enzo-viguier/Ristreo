@@ -4,7 +4,7 @@
 - Ristréo : application de bureau (Windows, macOS, Linux) de devis et factures pour entreprises et micro-entreprises françaises.
 - Rust : Tauri 2 + Leptos (WebAssembly), SQLite (`rusqlite`), Typst pour le PDF, Factur-X (PDF/A-3 + XML CII, EN 16931).
 - Local d'abord : hors ligne, sans compte. Interface, documentation et messages en français.
-- État : J4 terminé, dernier jalon de la feuille de route (plateforme agréée simulée, file d'envoi, statuts, encaissements, e-reporting, factures reçues ; compte rendu `docs/jalons/J4-compte-rendu.md`). Raccordement à une PA réelle : à faire quand l'utilisateur en choisit une. Feuille de route : `README.md`.
+- État : J4 terminé (plateforme agréée simulée, file d'envoi, statuts, encaissements, e-reporting, factures reçues ; compte rendu `docs/jalons/J4-compte-rendu.md`). Raccordement à une PA réelle : à faire quand l'utilisateur en choisit une. J5 (mises à jour depuis l'application, taux 2027) : prévu, dernier jalon (`docs/jalons/J5.md`). Feuille de route : `README.md`.
 - Ristréo n'est pas une plateforme agréée (PA) : il s'y raccorde derrière une interface abstraite.
 
 Priorités, dans l'ordre, en cas de conflit :
