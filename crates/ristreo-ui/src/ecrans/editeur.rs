@@ -429,7 +429,7 @@ pub fn Editeur(source: Source) -> impl IntoView {
             _ => {}
         }
     };
-    let _ = window_event_listener(leptos::ev::keydown, move |ev| {
+    crate::util::ecouter_fenetre(leptos::ev::keydown, move |ev| {
         if ev.alt_key() && ev.code() == "KeyN" && brouillon.get_untracked() {
             ev.prevent_default();
             creer_client(String::new());
@@ -714,7 +714,7 @@ pub fn Editeur(source: Source) -> impl IntoView {
     // Disposition : séparateur déplaçable.
     let part = RwSignal::new(60.0f64);
     let glisse = RwSignal::new(false);
-    let _ = window_event_listener(leptos::ev::mousemove, move |ev| {
+    crate::util::ecouter_fenetre(leptos::ev::mousemove, move |ev| {
         if glisse.get_untracked()
             && let Some(w) = crate::util::fenetre()
                 .and_then(|w| w.inner_width().ok())
@@ -725,7 +725,7 @@ pub fn Editeur(source: Source) -> impl IntoView {
             part.set(p.clamp(35.0, 75.0));
         }
     });
-    let _ = window_event_listener(leptos::ev::mouseup, move |_| glisse.set(false));
+    crate::util::ecouter_fenetre(leptos::ev::mouseup, move |_| glisse.set(false));
 
     let aller_anomalie = move |id: String| match cible_anomalie(&id) {
         CibleAnomalie::Client => focus_id("ed-client".into()),

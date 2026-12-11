@@ -251,7 +251,7 @@ fn DetailRecue(r: ResumeRecue, version: RwSignal<u64>) -> impl IntoView {
         });
     };
     // Alt+O, Alt+A, Alt+R : pas de lettre seule, pas de Ctrl+R (recharge la WebView).
-    let _ = window_event_listener(leptos::ev::keydown, move |ev| {
+    crate::util::ecouter_fenetre(leptos::ev::keydown, move |ev| {
         if !ev.alt_key()
             || ev.ctrl_key()
             || ev.meta_key()

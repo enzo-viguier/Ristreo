@@ -105,6 +105,17 @@ pub fn dans(ms: u64, f: impl FnOnce() + 'static) {
     set_timeout(f, Duration::from_millis(ms));
 }
 
+/// Écouteur sur la fenêtre, retiré quand l'écran qui l'a posé disparaît. Un écouteur jamais
+/// retiré lit ensuite des signaux détruits : panic au premier mouvement de souris ou à la première touche.
+pub fn ecouter_fenetre<E>(evenement: E, f: impl Fn(E::EventType) + 'static)
+where
+    E: leptos::ev::EventDescriptor + 'static,
+    E::EventType: wasm_bindgen::JsCast,
+{
+    let poignee = window_event_listener(evenement, f);
+    on_cleanup(move || poignee.remove());
+}
+
 /// Fonction « anti-rebond » : seul le dernier appel d'une série s'exécute, `ms` plus tard.
 pub fn anti_rebond(ms: u64, f: impl Fn() + Clone + 'static) -> impl Fn() + Clone + 'static {
     let generation = StoredValue::new(0u64);

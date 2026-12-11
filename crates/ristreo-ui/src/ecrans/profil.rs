@@ -698,7 +698,7 @@ pub fn Profil() -> impl IntoView {
     charger();
     let c = ctx();
     let aller = Callback::new(move |id: String| focus_id(cible_anomalie(&id).1.to_string()));
-    let _ = window_event_listener(leptos::ev::keydown, move |ev| {
+    crate::util::ecouter_fenetre(leptos::ev::keydown, move |ev| {
         if ev.alt_key() && ev.key().eq_ignore_ascii_case("p") {
             ev.prevent_default();
             if let Some(b) = crate::util::document_html()
@@ -757,7 +757,7 @@ pub fn Assistant() -> impl IntoView {
         etape.set(e);
         focus_id(champ.to_string());
     });
-    let _ = window_event_listener(leptos::ev::keydown, move |ev| {
+    crate::util::ecouter_fenetre(leptos::ev::keydown, move |ev| {
         if ev.alt_key() && ev.key().eq_ignore_ascii_case("p") && etape.get_untracked() == 1 {
             ev.prevent_default();
             if let Some(b) = crate::util::document_html()
