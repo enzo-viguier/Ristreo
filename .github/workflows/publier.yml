@@ -1,0 +1,98 @@
+# Publication d'une version (docs/publier-une-version.md), déclenchée par un tag vX.Y.Z.
+# Construit Linux (AppImage, .deb), Windows (NSIS) et macOS (universel), signe les paquets de
+# mise à jour avec la clé privée des secrets, et crée une Release en BROUILLON avec latest.json.
+# La Release n'est proposée aux installations qu'une fois publiée à la main.
+name: Publier
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  controler:
+    runs-on: ubuntu-22.04
+    outputs:
+      notes: ${{ steps.notes.outputs.texte }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # tags nécessaires aux notes de version
+      - name: Le tag correspond à la version du workspace
+        run: |
+          version=$(sed -n '/^\[workspace.package\]/,/^\[/s/^version = "\(.*\)"/\1/p' Cargo.toml)
+          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME, mais le Cargo.toml est en version $version (scripts/version.sh)."
+            exit 1
+          fi
+      - name: Clé publique de mise à jour présente
+        run: |
+          cle=$(sed -n 's/.*"pubkey": "\([^"]*\)".*/\1/p' src-tauri/tauri.conf.json)
+          if ! echo "$cle" | base64 -d 2>/dev/null | grep -q "minisign public key"; then
+            echo "::error::Clé publique absente ou invalide dans src-tauri/tauri.conf.json (plugins.updater.pubkey)."
+            exit 1
+          fi
+      - name: Secrets de signature présents
+        env:
+          CLE: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+        run: |
+          if [ -z "$CLE" ]; then
+            echo "::error::Secret TAURI_SIGNING_PRIVATE_KEY absent (Settings > Secrets and variables > Actions)."
+            exit 1
+          fi
+      - name: Notes de version
+        id: notes
+        run: |
+          {
+            echo 'texte<<FIN_DES_NOTES'
+            scripts/notes-de-version.sh "$GITHUB_REF_NAME"
+            echo 'FIN_DES_NOTES'
+          } >> "$GITHUB_OUTPUT"
+
+  construire:
+    needs: controler
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - systeme: ubuntu-22.04
+            args: --bundles appimage,deb
+            cibles: wasm32-unknown-unknown
+          - systeme: windows-latest
+            args: --bundles nsis
+            cibles: wasm32-unknown-unknown
+          - systeme: macos-latest
+            args: --target universal-apple-darwin --bundles app,dmg
+            cibles: wasm32-unknown-unknown,aarch64-apple-darwin,x86_64-apple-darwin
+    runs-on: ${{ matrix.systeme }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Bibliothèques système (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libdbus-1-dev pkg-config patchelf
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.cibles }}
+      - uses: Swatinem/rust-cache@v2
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: trunk,tauri-cli@2
+      - uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        with:
+          tauriScript: cargo tauri
+          # createUpdaterArtifacts n'est activé que pour la publication (paquets + .sig).
+          args: --config src-tauri/tauri.publication.conf.json ${{ matrix.args }}
+          tagName: ${{ github.ref_name }}
+          releaseName: Ristréo ${{ github.ref_name }}
+          releaseBody: ${{ needs.controler.outputs.notes }}
+          releaseDraft: true
+          prerelease: false
+          includeUpdaterJson: true
