@@ -97,7 +97,7 @@ Un Mélange regroupe des lignes, sections, textes, conditions, acompte et durée
 |---|---|---|
 | Local d'abord : tout fonctionne hors ligne, sans compte | J1 | fait |
 | Sauvegarde, restauration, export complet | J2 | fait (sauvegarde automatique quotidienne, restauration contrôlée, export en dossier) |
-| Mise à jour depuis l'application (« Mise à jour disponible », « Installer »), valeurs légales comprises, sans perte de configuration | J5 | en cours (livré et testé : commandes, réglage, copie de la base avant migration, chaîne de publication ; bandeau et mise à jour réelle 0.2.0 → 0.2.1 à vérifier après la première Release, [ADR 0007](docs/decisions/0007-mises-a-jour.md)) |
+| Mise à jour depuis l'application (« Mise à jour disponible », « Installer »), valeurs légales comprises, sans perte de configuration | J5 | fait sous Linux (mise à jour réelle 0.2.0 → 0.2.1 depuis la Release GitHub, données conservées ; Windows et macOS à vérifier, [ADR 0007](docs/decisions/0007-mises-a-jour.md)) |
 | Raccordement à une plateforme agréée (PA), derrière une interface abstraite | J4 | en cours (interface, file d'envoi et plateforme simulée faites et testées ; plateforme réelle à raccorder) |
 | Statuts du cycle de vie et encaissements par taux de TVA | J4 | fait (avec la plateforme simulée ; liste des statuts `[C]`) |
 | E-reporting des transactions et des paiements | J4 | fait (calcul et transmission simulée ; format DGFiP à fournir) |
@@ -213,7 +213,7 @@ Chaque jalon est livrable et testable. Détail : [`docs/jalons/J0.md`](docs/jalo
 | **J2 — Facturation électronique** (fait) | Factur-X en production, acompte / situation / solde, avoirs, avenants, statuts, seuils de franchise, sauvegarde et export | Fait : factures de démonstration en Factur-X validées par veraPDF et Mustang ; parcours acompte → solde → avoir à chronométrer par l'utilisateur ([compte rendu](docs/jalons/J2-compte-rendu.md)) |
 | **J3 — Confort** | 8 thèmes de document, Mélanges à variables, options de devis, CSV, e-mail, relances, personnalisation de l'interface | Thèmes vérifiés : aucune mention obligatoire masquée |
 | **J4 — Plateforme agréée** | Raccordement à une PA derrière une interface abstraite, statuts du cycle de vie, e-reporting | Avant l'échéance du 01/09/2027 pour les PME et micro-entreprises |
-| **J5 — Mises à jour** (livré ; taux 2027 et mise à jour réelle en attente, [compte rendu](docs/jalons/J5-compte-rendu.md)) | Mise à jour depuis l'application (Releases GitHub, ADR 0007), copie de la base avant migration, chaîne de publication, taux semestriels du 01/01/2027 | Mise à jour 0.2.0 → 0.2.1 installée depuis l'application sans perte de configuration (à vérifier par l'utilisateur après la première Release) |
+| **J5 — Mises à jour** (livré ; taux 2027 et mise à jour réelle en attente, [compte rendu](docs/jalons/J5-compte-rendu.md)) | Mise à jour depuis l'application (Releases GitHub, ADR 0007), copie de la base avant migration, chaîne de publication, taux semestriels du 01/01/2027 | Mise à jour 0.2.0 → 0.2.1 installée depuis l'application sans perte de configuration (vérifié sous Linux le 11/12/2026) |
 
 ## Avertissement juridique
 

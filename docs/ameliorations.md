@@ -139,7 +139,7 @@ Principes proposés pour les prochains jalons :
 
 - « Paramètres > Mises à jour » affiche la version installée (0.2.0). « Rechercher maintenant » interroge la vraie Release GitHub et répond « Ristréo est à jour. ».
 - Au lancement, sans nouvelle version : aucun message, l'ouverture n'est pas retardée.
-- Mise à jour réelle 0.2.0 → 0.2.1 : voir le compte rendu de la publication (`docs/jalons/J5-compte-rendu.md`, section « Après le J5 »).
+- Mise à jour réelle 0.2.0 → 0.2.1 depuis GitHub : réussie sous Linux (AppImage), données conservées. Détails : `docs/jalons/J5-compte-rendu.md`, section « Après le J5 ». Windows et macOS restent à tester.
 
 ## Proposition de découpage en jalons
 

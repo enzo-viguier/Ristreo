@@ -180,5 +180,14 @@ Aucune nouvelle migration (`MIGRATIONS` reste à 12) : le lot 0013 attend la pub
     - « Installer et redémarrer » télécharge la mise à jour, vérifie la signature et remplace l'AppImage (empreinte identique à celle de la 0.2.1) ;
     - l'application redémarre seule en 0.2.1 (*Paramètres > Mises à jour*), sans bandeau ;
     - les données sont intactes : entreprise, client, 20 articles, Mélange, 7 documents.
-  - Reste à faire avec la vraie clé et GitHub : publier la v0.2.1 (commit `chore: version 0.2.1` prêt, ni poussé ni tagué), puis refaire le test depuis l'AppImage 0.2.0 téléchargée.
+- **Mise à jour réelle vérifiée le 11/12/2026**, avec l'accord de l'utilisateur.
+  - Publication :
+    - tag v0.2.1 poussé ; workflow « Publier » au vert (vérification, contrôle, 3 constructions) ;
+    - brouillon vérifié : 10 fichiers, `latest.json` 0.2.1 avec 9 plateformes signées, puis Release publiée ; le point d'accès public annonce 0.2.1.
+  - Test depuis l'AppImage 0.2.0 officielle, sur des données de démonstration :
+    - bandeau avec les notes de version ;
+    - « Installer et redémarrer » : AppImage remplacée par celle de la Release (empreinte identique), redémarrage en 0.2.1 ;
+    - « Rechercher maintenant » répond « Ristréo est à jour » ;
+    - données intactes.
+  - Restent à tester à la main : Windows (NSIS) et macOS.
 - **Revue des écrans de la 0.2.0** : `docs/ameliorations.md`. Deux bugs trouvés pendant la revue sont corrigés en 0.2.1 : le panic des écouteurs de fenêtre et la ponctuation espacée dans les montants.
