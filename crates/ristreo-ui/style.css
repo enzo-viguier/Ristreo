@@ -45,7 +45,8 @@ a, .lien { color: var(--accent-texte); }
 .lien-evitement { position: absolute; left: -999px; top: 0; background: var(--surface); padding: 0.5rem; z-index: 100; }
 .lien-evitement:focus { left: 0.5rem; top: 0.5rem; }
 kbd { font: 500 0.75rem var(--police-texte); background: var(--surface-2); border: 1px solid var(--bordure); border-radius: 4px; padding: 0 0.3rem; color: var(--texte-doux); white-space: nowrap; }
-.num, td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+/* Pas de tabular-nums : avec DM Sans, la virgule et le point y prennent la largeur d'un chiffre (« 18 , 5 »). */
+.num, td.num, th.num { text-align: right; }
 .doux { color: var(--texte-doux); }
 
 /* Structure */
@@ -152,7 +153,7 @@ legend { font: 600 1rem var(--police-titre); padding: 0 0.4rem; }
 .onglets { display: inline-flex; border: 1px solid var(--bordure); border-radius: var(--rayon); overflow: hidden; }
 .onglets button { border: 0; background: var(--surface); color: var(--texte); padding: 0.3rem 0.9rem; min-height: 2rem; font: 500 0.875rem var(--police-texte); cursor: pointer; }
 .onglets button[aria-pressed="true"] { background: var(--bouton-fond); color: var(--bouton-texte); }
-table.liste { width: 100%; border-collapse: collapse; background: var(--surface); border: 1px solid var(--bordure); border-radius: var(--rayon); font-variant-numeric: tabular-nums; }
+table.liste { width: 100%; border-collapse: collapse; background: var(--surface); border: 1px solid var(--bordure); border-radius: var(--rayon); }
 table.liste th { text-align: left; font-size: 0.8125rem; color: var(--texte-doux); padding: 0.4rem 0.75rem; border-bottom: 1px solid var(--bordure); font-weight: 500; }
 table.liste td { padding: 0 0.75rem; height: var(--ligne-h); border-bottom: 1px solid var(--bordure); }
 table.liste tbody tr { cursor: pointer; }
@@ -191,7 +192,7 @@ table.liste tbody tr:focus-visible { box-shadow: inset 0 0 0 2px var(--accent); 
 .defile { overflow-x: auto; }
 table.grille td, table.grille th, table.grille-carte td { padding: 0 0.25rem; }
 table.grille td.cel-des { position: relative; min-width: 14rem; }
-table.grille input, table.grille-carte input:not([type="checkbox"]), table.grille-carte select { border-color: transparent; background: transparent; min-height: calc(var(--ligne-h) - 4px); font-size: 0.875rem; font-variant-numeric: tabular-nums; }
+table.grille input, table.grille-carte input:not([type="checkbox"]), table.grille-carte select { border-color: transparent; background: transparent; min-height: calc(var(--ligne-h) - 4px); font-size: 0.875rem; }
 table.grille input:hover, table.grille-carte input:hover, table.grille-carte select:hover { border-color: var(--bordure); }
 table.grille input:focus, table.grille-carte input:focus, table.grille-carte select:focus { background: var(--surface); border-color: var(--accent); }
 table.grille input.num, table.grille-carte input.num { text-align: right; }
@@ -225,7 +226,7 @@ img.page { width: 100%; height: auto; background: #fff; box-shadow: 0 1px 6px rg
 .remise { min-width: 12rem; }
 .remise .outils { margin-bottom: 0; }
 .remise input { max-width: 7rem; } .remise select { width: auto; }
-.totaux { margin: 0; min-width: 16rem; font-variant-numeric: tabular-nums; }
+.totaux { margin: 0; min-width: 16rem; }
 .totaux > div { display: flex; justify-content: space-between; gap: 2rem; padding: 0.15rem 0; }
 .totaux dt { color: var(--texte-doux); } .totaux dd { margin: 0; }
 .totaux > div:last-child { border-top: 1px solid var(--bordure); margin-top: 0.25rem; padding-top: 0.35rem; font-weight: 700; }
@@ -255,7 +256,7 @@ button.repli::before { content: "▸ "; } button.repli[aria-expanded="true"]::be
 
 .inline { display: inline-flex; align-items: center; gap: 0.4rem; min-height: 1.5rem; }
 .pied { margin-top: 1.5rem; padding-top: 1rem; border-top: 1px solid var(--bordure); }
-td.valeur { font-variant-numeric: tabular-nums; word-break: break-word; max-width: 28rem; }
+td.valeur { word-break: break-word; max-width: 28rem; }
 tr.groupe th { background: none; border: 0; padding: 0.75rem 0 0.25rem; font-size: 1.05rem; color: var(--texte); }
 
 /* Suivi de la franchise (J2) */
@@ -325,7 +326,7 @@ input[type="color"] { width: 3rem; height: 2rem; padding: 0.1rem; border: 1px so
 sup.simulee { font-size: 0.65rem; font-weight: 500; margin-left: 0.25rem; }
 .frise { list-style: none; margin: 0.5rem 0; padding: 0 0 0 1rem; border-left: 2px solid var(--bordure); }
 .frise li { padding: 0.25rem 0 0.25rem 0.5rem; }
-.frise-date { color: var(--texte-doux); font-size: 0.8125rem; margin-right: 0.5rem; font-variant-numeric: tabular-nums; }
+.frise-date { color: var(--texte-doux); font-size: 0.8125rem; margin-right: 0.5rem; }
 .frise-motif { margin-top: 0.15rem; }
 .frise-tete { font-weight: 700; }
 details.bloc-pa { border: 1px solid var(--bordure); border-radius: var(--rayon); padding: 0.4rem 0.75rem; margin-bottom: 1rem; background: var(--surface); }
