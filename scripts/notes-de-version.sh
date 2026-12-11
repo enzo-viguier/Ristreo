@@ -26,11 +26,33 @@ if [ -z "$lots" ]; then
   echo "- Aucune."
   exit 0
 fi
+fiches=$(git show "$fin:crates/ristreo-ui/src/fiches_regles.tsv")
 for lot in $lots; do
-  git show "$fin:$lot" | awk -F '\t' '
-    /^#/ { sub(/^# ?/, ""); print "  " $0; next }
+  # Libellé lisible de l'écran Règles (clé exacte, sinon premier motif « préfixe* ») ; dates
+  # en JJ/MM/AAAA, virgule décimale ; des commentaires du lot, seules les phrases de source.
+  git show "$fin:$lot" | awk -F '\t' -v fiches="$fiches" '
+    function jma(d) { return substr(d, 9, 2) "/" substr(d, 6, 2) "/" substr(d, 1, 4) }
+    function nom(cle,   i) {
+      if (cle in exact) return exact[cle]
+      for (i = 1; i <= nmotifs; i++) if (index(cle, motif[i]) == 1) return libelle[i]
+      return cle
+    }
+    BEGIN {
+      n = split(fiches, lignes, "\n")
+      for (i = 1; i <= n; i++) {
+        if (lignes[i] ~ /^#/ || split(lignes[i], c, "\t") < 2) continue
+        if (c[1] ~ /\*$/) { motif[++nmotifs] = substr(c[1], 1, length(c[1]) - 1); libelle[nmotifs] = c[2] }
+        else exact[c[1]] = c[2]
+      }
+    }
+    /^#/ {
+      sub(/^# ?/, ""); gsub(/ ?Ne jamais modifier ce fichier : ajouter un nouveau lot\./, "")
+      if ($0 ~ /[Ss]ource|https?:|arrêté|Journal officiel/) print "  " $0
+      next
+    }
     NF >= 5 && $1 ~ /taux|seuil|montant|indemnite/ {
-      au = ($3 == "" ? "sans date de fin" : "au " $3)
-      print "- " $1 " : " $5 " (du " $2 " " au ")"
+      v = $5; if (v ~ /^[0-9.]+$/) gsub(/\./, ",", v)
+      au = ($3 == "" ? "" : " au " jma($3))
+      print "- " nom($1) " : " v " (du " jma($2) au ")"
     }'
 done

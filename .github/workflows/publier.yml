@@ -2,6 +2,7 @@
 # Construit Linux (AppImage, .deb), Windows (NSIS) et macOS (universel), signe les paquets de
 # mise à jour avec la clé privée des secrets, et crée une Release en BROUILLON avec latest.json.
 # La Release n'est proposée aux installations qu'une fois publiée à la main.
+# Actions tierces épinglées par SHA : elles voient la clé de signature.
 name: Publier
 
 on:
@@ -12,12 +13,15 @@ permissions:
   contents: write
 
 jobs:
+  verifier:
+    uses: ./.github/workflows/verifier.yml
+
   controler:
     runs-on: ubuntu-22.04
     outputs:
       notes: ${{ steps.notes.outputs.texte }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           fetch-depth: 0 # tags nécessaires aux notes de version
       - name: Le tag correspond à la version du workspace
@@ -45,14 +49,15 @@ jobs:
       - name: Notes de version
         id: notes
         run: |
+          fin="FIN_$(openssl rand -hex 8)"
           {
-            echo 'texte<<FIN_DES_NOTES'
+            echo "texte<<$fin"
             scripts/notes-de-version.sh "$GITHUB_REF_NAME"
-            echo 'FIN_DES_NOTES'
+            echo "$fin"
           } >> "$GITHUB_OUTPUT"
 
   construire:
-    needs: controler
+    needs: [verifier, controler]
     strategy:
       fail-fast: false
       matrix:
@@ -68,20 +73,21 @@ jobs:
             cibles: wasm32-unknown-unknown,aarch64-apple-darwin,x86_64-apple-darwin
     runs-on: ${{ matrix.systeme }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: Bibliothèques système (Linux)
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libdbus-1-dev pkg-config patchelf
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
         with:
+          toolchain: stable
           targets: ${{ matrix.cibles }}
-      - uses: Swatinem/rust-cache@v2
-      - uses: taiki-e/install-action@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+      - uses: taiki-e/install-action@b1bff72f9b577aab3eca17ec2d85fb5926c2c457 # v2
         with:
           tool: trunk,tauri-cli@2
-      - uses: tauri-apps/tauri-action@v0
+      - uses: tauri-apps/tauri-action@84b9d35b5fc46c1e45415bdb6144030364f7ebc5 # v0.6.2
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
