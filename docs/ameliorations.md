@@ -44,7 +44,8 @@ Principes proposés pour les prochains jalons :
   - le détail seulement dans Règles ;
   - rouge seulement quand la facturation est bloquée ;
   - masquable jusqu'au lendemain tant qu'il reste plus de 7 jours.
-- Les seuils de franchise ne concernent que les entreprises **en franchise**. La démo est une SAS au réel : ils ne devraient pas apparaître. Filtrer selon le profil (régime de TVA, clients particuliers ou non).
+  - **Traité au J7** : une ligne, ton neutre / orange (7 jours ou moins, nombre de jours dans le texte) / rouge (bloqué), masquable un jour en ton neutre.
+- Les seuils de franchise ne concernent que les entreprises **en franchise**. La démo est une SAS au réel : ils ne devraient pas apparaître. Filtrer selon le profil (régime de TVA, clients particuliers ou non). **Traité au J7** (`regle_concerne`) : franchise, bâtiment et taille ; les taux de pénalités restent signalés, le profil ne dit pas si l'entreprise facture des professionnels.
 - Liste vide : « Aucun document. Créez votre premier devis : Ctrl+N » et un bouton, c'est bien. Ajouter un **parcours de démarrage** en 3 étapes cochables : profil complet, premier client, premier devis.
 
 ### Navigation
@@ -56,6 +57,7 @@ Principes proposés pour les prochains jalons :
   - **E-reporting** : masqué tant que l'obligation n'a pas commencé pour l'entreprise (01/09/2027 pour les PME et micro-entreprises, FACTURE §0), avec une ligne dans Paramètres pour l'activer en avance ;
   - **Factures reçues** : reste visible. La réception électronique est obligatoire pour toutes les entreprises depuis le 01/09/2026 (FACTURE §0) : c'est aujourd'hui le seul sujet « plateforme » qui concerne tout le monde.
 - Le badge « ! » de Règles dit seulement « problème », sans dire lequel. Le remplacer par une date (« 1er janv. ») ou le retirer quand l'alerte est déjà visible ailleurs.
+- **Traité au J7** : groupes Essentiel / « Plus… » (mémorisé), Relances et E-reporting conditionnels (en bas du bloc), badge de date porté par « Plus… » quand le groupe est fermé, raccourcis inchangés.
 
 ### Éditeur de devis et de facture
 
@@ -98,6 +100,7 @@ Principes proposés pour les prochains jalons :
 
 - La première section est « Interface » (thème, densité, animations), la moins utile. Commencer par **Entreprise**.
 - Les boutons radio sont bleus (couleur native) au lieu de la couleur d'accent : ajouter `accent-color: var(--accent)`.
+- **Traité au J7** : ordre Entreprise, Messagerie, Sauvegarde, Mises à jour, Plateforme agréée, Interface ; `accent-color` ; Plateforme (calendrier tiré des règles, file masquée sans plateforme ni envoi en attente) ; Sauvegarde (libellés, « Ouvrir le dossier », « Vérifier que l'historique n'a pas été modifié »). Préréglages de messagerie : J9.
 - **Messagerie** : SMTP, port et TLS sont incompréhensibles pour la cible. Proposer des préréglages (Gmail, Outlook, Orange, Free, OVH, iCloud), avec le lien vers la page du fournisseur pour créer un mot de passe d'application.
 - **Plateforme agréée** : choix « Aucune / Simulée » seulement. Expliquer en une phrase ce que ça change et quand (« Obligatoire depuis le 01/09/2026 pour recevoir vos factures fournisseurs ; pour émettre, à partir du 01/09/2027 pour les PME », dates tirées des règles datées), et masquer « Transmissions en attente » tant qu'aucune plateforme n'est choisie.
 - **Sauvegarde** :
@@ -107,12 +110,12 @@ Principes proposés pour les prochains jalons :
 
 ### E-reporting
 
-- Écran entier facultatif jusqu'au 01/09/2027 (voir Navigation).
+- Écran entier facultatif jusqu'au 01/09/2027 (voir Navigation). **Traité au J7.**
 - « Périodicité des transactions non renseignée par les règles : vérifiez la période choisie » : l'utilisateur ne peut rien en faire. Le reformuler, ou proposer directement la bonne période.
 
 ### Factures reçues
 
-- Écran vide avec « Choisir une plateforme » : expliquer pourquoi il en faut une. La réception électronique est obligatoire depuis le 01/09/2026, et seule une plateforme d'essai existe dans Ristréo pour l'instant. Un lien doit mener au choix dans Paramètres.
+- Écran vide avec « Choisir une plateforme » : expliquer pourquoi il en faut une. La réception électronique est obligatoire depuis le 01/09/2026, et seule une plateforme d'essai existe dans Ristréo pour l'instant. Un lien doit mener au choix dans Paramètres. **Traité au J7** (date tirée de la règle `date.reception_electronique`, lot 0013).
 
 ### Assistant de premier lancement
 

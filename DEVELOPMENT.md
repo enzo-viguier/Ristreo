@@ -15,7 +15,7 @@ In this order, when they conflict:
 
 ## Status
 
-Milestones J0 to J6 are delivered (version **0.2.1** published, **0.3.0** prepared locally, December 2026):
+Milestones J0 to J7 are delivered (version **0.3.0** published, **0.4.0** prepared locally, December 2026):
 
 | Milestone | Content |
 |---|---|
@@ -25,7 +25,8 @@ Milestones J0 to J6 are delivered (version **0.2.1** published, **0.3.0** prepar
 | J3 | 8 document themes, templates with variables, optional quote lines, CSV import/export, e-mail sending, reminders, UI customisation |
 | J4 | Abstract interface to an approved e-invoicing platform (*plateforme agréée*, PA) with a **simulated** platform only, lifecycle statuses, payments, e-reporting, received invoices |
 | J5 | In-app updates from GitHub Releases (signed), database copy before migrations, GitHub Actions release pipeline |
-| J6 | "Sent" status only after an actual send (or "Mark as sent"), reliable legal form pre-fill from the INSEE nomenclature, honest sending without SMTP, dialog focus and Escape, user-facing release notes (`NOUVEAUTES.md`); version 0.3.0 prepared locally, not published |
+| J6 | "Sent" status only after an actual send (or "Mark as sent"), reliable legal form pre-fill from the INSEE nomenclature, honest sending without SMTP, dialog focus and Escape, user-facing release notes (`NOUVEAUTES.md`); published as 0.3.0 |
+| J7 | Rules to renew on one line, filtered by the company profile; slimmer sidebar ("More…" group, Reminders and E-reporting shown only when relevant); settings reordered, plain-language backups; version 0.4.0 prepared locally, not published |
 
 Open items:
 - the first-half-2027 legal rates (not published yet on 11/12/2026);
@@ -36,7 +37,6 @@ Planned milestones, written from the 0.2.0 review (in French):
 
 | Milestone | Content |
 |---|---|
-| [J7](docs/jalons/J7.md) — Less information | One-line rules banner filtered by profile, slimmer navigation, e-reporting hidden before the mandate, reordered settings |
 | [J8](docs/jalons/J8.md) — Simpler entry | Editor (columns, collapsible preview, primary action and menu, inline errors), catalogue as list + side panel, lighter templates and forms, free-form dates |
 | [J9](docs/jalons/J9.md) — First steps | Sample data in a separate database, onboarding checklist, e-mail provider presets, per-screen help |
 
