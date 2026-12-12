@@ -360,3 +360,10 @@ tr.selection { background: var(--surface-2); box-shadow: inset 3px 0 0 var(--acc
 .bandeau-maj .maj-notes { white-space: pre-wrap; border-radius: var(--rayon); padding: 0.2rem; max-height: 12rem; overflow-y: auto; margin: 0 0 0.5rem; line-height: 1.5; max-width: 50rem; }
 .bandeau-maj .actions { display: flex; gap: 0.5rem; flex-wrap: wrap; }
 .contenu:focus { outline: none; }
+/* J7 : ligne des règles à renouveler (écran Documents) */
+.ligne-regles { display: flex; gap: 1rem; align-items: center; justify-content: space-between; flex-wrap: wrap; margin: 0 0 1rem; padding: 0.45rem 0.9rem; border: 1px solid var(--bordure); border-radius: var(--rayon); background: var(--surface); }
+.ligne-regles .actions { display: flex; gap: 0.5rem; align-items: center; }
+.ligne-regles.orange { background: var(--avertissement-fond); color: var(--avertissement-texte); border-color: var(--accent); }
+.ligne-regles.orange .lien { color: var(--avertissement-texte); }
+.ligne-regles.bloque { background: var(--avertissement-fond); color: var(--avertissement-texte); border: 2px solid var(--erreur); font-weight: 600; }
+.ligne-regles .btn { color: var(--texte); }

@@ -158,6 +158,8 @@ pub struct Ctx {
     /// Mise à jour disponible (ADR 0007) ; « Plus tard » masque le bandeau jusqu'au lancement suivant.
     pub maj: RwSignal<Option<crate::mise_a_jour::MiseAJour>>,
     pub maj_plus_tard: RwSignal<bool>,
+    /// Jour (`AAAA-MM-JJ`) où la ligne des règles à renouveler a été masquée ; vide sinon.
+    pub regles_masquees: RwSignal<String>,
 }
 
 impl Ctx {
@@ -192,6 +194,7 @@ impl Ctx {
             tic: RwSignal::new(0),
             maj: RwSignal::new(None),
             maj_plus_tard: RwSignal::new(false),
+            regles_masquees: RwSignal::new(pref("ristreo.bandeau_regles", "")),
         }
     }
 

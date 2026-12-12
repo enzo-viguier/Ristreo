@@ -53,11 +53,189 @@ fn LienSource(url: Option<&'static str>) -> impl IntoView {
     })
 }
 
-/// Bandeau « règles à renouveler » : non masquable, une ligne par règle. Ces valeurs arrivent avec
+/// Ton de la ligne des règles à renouveler (écran Documents).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Ton {
+    /// Plus de 7 jours avant le changement : masquable jusqu'au lendemain.
+    Neutre,
+    /// 7 jours ou moins.
+    Orange,
+    /// Une valeur manque déjà : la facturation est bloquée.
+    Rouge,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct EtatLigne {
+    pub ton: Ton,
+    pub nombre: usize,
+    /// Premier jour sans valeur (lendemain de la fin de validité la plus proche).
+    pub date: NaiveDate,
+    /// Jours restants avant `date` (négatif ou nul : déjà passée).
+    pub jours: i64,
+}
+
+/// État de la ligne : aucune règle à renouveler, rien à afficher.
+pub fn etat_ligne(liste: &[(String, NaiveDate)], jour: NaiveDate) -> Option<EtatLigne> {
+    let lendemain = |fin: NaiveDate| fin.succ_opt().unwrap_or(fin);
+    let bloquees: Vec<NaiveDate> = liste
+        .iter()
+        .filter(|(_, fin)| *fin < jour)
+        .map(|(_, f)| lendemain(*f))
+        .collect();
+    let (nombre, date) = if bloquees.is_empty() {
+        (liste.len(), liste.iter().map(|(_, f)| lendemain(*f)).min()?)
+    } else {
+        (bloquees.len(), *bloquees.iter().min()?)
+    };
+    let jours = (date - jour).num_days();
+    let ton = if !bloquees.is_empty() {
+        Ton::Rouge
+    } else if jours <= 7 {
+        Ton::Orange
+    } else {
+        Ton::Neutre
+    };
+    Some(EtatLigne {
+        ton,
+        nombre,
+        date,
+        jours,
+    })
+}
+
+const MOIS: [&str; 12] = [
+    "janvier",
+    "février",
+    "mars",
+    "avril",
+    "mai",
+    "juin",
+    "juillet",
+    "août",
+    "septembre",
+    "octobre",
+    "novembre",
+    "décembre",
+];
+
+/// « 1er janvier 2027 », « 15 mars 2027 ».
+pub fn date_longue(d: NaiveDate) -> String {
+    use chrono::Datelike;
+    let jour = if d.day() == 1 {
+        "1er".to_string()
+    } else {
+        d.day().to_string()
+    };
+    format!("{jour} {} {}", MOIS[d.month0() as usize], d.year())
+}
+
+/// « 1er janv. », « 15 mars » : badge de la barre latérale.
+#[allow(dead_code)] // branchée par la barre latérale (tâche suivante du J7)
+pub fn date_courte(d: NaiveDate) -> String {
+    use chrono::Datelike;
+    let mois = MOIS[d.month0() as usize];
+    let mois = if mois.chars().count() > 5 {
+        format!("{}.", mois.chars().take(4).collect::<String>())
+    } else {
+        mois.to_string()
+    };
+    let jour = if d.day() == 1 {
+        "1er".to_string()
+    } else {
+        d.day().to_string()
+    };
+    format!("{jour} {mois}")
+}
+
+/// Phrase de la ligne. L'urgence est dans le texte, pas seulement dans la couleur.
+pub fn texte_ligne(e: &EtatLigne) -> String {
+    let (valeur, legale) = if e.nombre > 1 {
+        ("valeurs", "légales")
+    } else {
+        ("valeur", "légale")
+    };
+    let date = date_longue(e.date);
+    match e.ton {
+        Ton::Rouge => {
+            let verbe = if e.nombre > 1 { "manquent" } else { "manque" };
+            format!(
+                "Facturation bloquée : {} {valeur} {legale} {verbe} depuis le {date}.",
+                e.nombre
+            )
+        }
+        Ton::Orange | Ton::Neutre => {
+            let verbe = if e.nombre > 1 { "changent" } else { "change" };
+            let quand = match (e.ton, e.jours) {
+                (Ton::Orange, 1) => format!("demain, le {date}"),
+                (Ton::Orange, j) if j <= 0 => format!("aujourd'hui, le {date}"),
+                (Ton::Orange, j) => format!("dans {j} jours, le {date}"),
+                _ => format!("le {date}"),
+            };
+            format!("{} {valeur} {legale} {verbe} {quand}.", e.nombre)
+        }
+    }
+}
+
+/// Ligne masquée jusqu'au lendemain : seulement en ton neutre.
+pub fn ligne_masquee(e: &EtatLigne, masquee_le: &str, jour: NaiveDate) -> bool {
+    e.ton == Ton::Neutre && masquee_le == jour.to_string()
+}
+
+/// Ligne des règles à renouveler (écran Documents) : une phrase, le détail est dans Règles.
+#[component]
+pub fn BandeauRegles() -> impl IntoView {
+    let c = ctx();
+    move || {
+        let jour = c.aujourdhui.get();
+        let Some(e) = c.renouveler.with(|l| etat_ligne(l, jour)) else {
+            return ().into_any();
+        };
+        if ligne_masquee(&e, &c.regles_masquees.get(), jour) {
+            return ().into_any();
+        }
+        let classe = match e.ton {
+            Ton::Neutre => "ligne-regles",
+            Ton::Orange => "ligne-regles orange",
+            Ton::Rouge => "ligne-regles bloque",
+        };
+        let maj = c.maj.get();
+        let suite = match &maj {
+            Some(m) if e.ton == Ton::Rouge => format!(
+                " La version {} de Ristréo les apporte peut-être : voyez ses nouveautés.",
+                m.version
+            ),
+            Some(m) => format!(" La version {} de Ristréo est disponible.", m.version),
+            None => " Une mise à jour de Ristréo les apportera.".to_string(),
+        };
+        let masquer = move |_| {
+            let j = c.aujourdhui.get_untracked().to_string();
+            crate::util::pref_ecrire("ristreo.bandeau_regles", &j);
+            c.regles_masquees.set(j);
+            // La ligne disparaît avec le bouton : le focus va au titre de l'écran.
+            crate::util::focus_id("titre-ecran".into());
+        };
+        view! {
+            <p class=classe role=if e.ton == Ton::Rouge { "alert" } else { "status" }>
+                <span>{texte_ligne(&e)}{suite}</span>
+                <span class="actions">
+                    {maj.is_some().then(|| view! {
+                        <button class="btn petit" on:click=move |_| crate::mise_a_jour::montrer(c)>"Voir la mise à jour"</button>
+                    })}
+                    <button class="btn petit" on:click=move |_| c.aller(Route::Regles(None))>"Voir"</button>
+                    {(e.ton == Ton::Neutre && maj.is_none()).then(|| view! {
+                        <button class="lien" on:click=masquer>"Masquer jusqu'à demain"</button>
+                    })}
+                </span>
+            </p>
+        }.into_any()
+    }
+}
+
+/// Détail des règles à renouveler (écran Règles) : une ligne par règle. Ces valeurs arrivent avec
 /// les mises à jour de Ristréo ; la saisie manuelle reste possible si la mise à jour tarde.
 /// Après la fin de validité, la facturation est bloquée (`role="alert"`).
 #[component]
-pub fn BandeauRegles() -> impl IntoView {
+pub fn DetailRegles() -> impl IntoView {
     let c = ctx();
     move || {
         let liste = c.renouveler.get();
@@ -247,7 +425,7 @@ pub fn Regles(ouvrir: Option<(String, NaiveDate)>) -> impl IntoView {
 
     view! {
         <TitreEcran titre="Règles" />
-        <BandeauRegles />
+        <DetailRegles />
         <p class="intro-regles">"Les valeurs légales que Ristréo applique à vos devis et factures : taux, seuils, mentions imprimées. "
             <strong>"Elles sont fournies et mises à jour avec Ristréo : vous n'avez rien à remplir."</strong>
             " Une valeur n'est jamais modifiée : une nouvelle valeur s'ajoute, avec sa date, et les documents déjà faits gardent l'ancienne."</p>
@@ -476,5 +654,80 @@ fn DialogueReprise(code: String, fermer: Callback<()>, fait: Callback<()>) -> im
                 <button class="btn principal confirmer" on:click=valider>"Fixer ce premier numéro"</button>
             </div>
         </Modal>
+    }
+}
+
+#[cfg(test)]
+mod tests_ligne {
+    use super::*;
+
+    fn d(a: i32, m: u32, j: u32) -> NaiveDate {
+        NaiveDate::from_ymd_opt(a, m, j).unwrap()
+    }
+
+    fn liste(n: usize, fin: NaiveDate) -> Vec<(String, NaiveDate)> {
+        (0..n).map(|i| (format!("cle{i}"), fin)).collect()
+    }
+
+    #[test]
+    fn tons_selon_l_echeance() {
+        let fin = d(2026, 12, 31);
+        let e = etat_ligne(&liste(3, fin), d(2026, 12, 12)).unwrap();
+        assert_eq!(
+            (e.ton, e.nombre, e.date, e.jours),
+            (Ton::Neutre, 3, d(2027, 1, 1), 20)
+        );
+        assert_eq!(
+            texte_ligne(&e),
+            "3 valeurs légales changent le 1er janvier 2027."
+        );
+        let e = etat_ligne(&liste(3, fin), d(2026, 12, 25)).unwrap();
+        assert_eq!(e.ton, Ton::Orange);
+        assert_eq!(
+            texte_ligne(&e),
+            "3 valeurs légales changent dans 7 jours, le 1er janvier 2027."
+        );
+        let e = etat_ligne(&liste(1, fin), d(2026, 12, 31)).unwrap();
+        assert_eq!(
+            texte_ligne(&e),
+            "1 valeur légale change demain, le 1er janvier 2027."
+        );
+        let e = etat_ligne(&liste(2, fin), d(2027, 1, 1)).unwrap();
+        assert_eq!(e.ton, Ton::Rouge);
+        assert_eq!(
+            texte_ligne(&e),
+            "Facturation bloquée : 2 valeurs légales manquent depuis le 1er janvier 2027."
+        );
+        assert!(etat_ligne(&[], d(2026, 12, 12)).is_none());
+    }
+
+    #[test]
+    fn rouge_compte_seulement_les_valeurs_qui_manquent() {
+        let mut l = liste(1, d(2026, 12, 31));
+        l.push(("autre".into(), d(2027, 6, 30)));
+        let e = etat_ligne(&l, d(2027, 1, 2)).unwrap();
+        assert_eq!((e.ton, e.nombre), (Ton::Rouge, 1));
+    }
+
+    #[test]
+    fn masquage_d_un_jour_en_ton_neutre_seulement() {
+        let l = liste(3, d(2026, 12, 31));
+        let jour = d(2026, 12, 12);
+        let e = etat_ligne(&l, jour).unwrap();
+        assert!(ligne_masquee(&e, "2026-12-12", jour));
+        assert!(!ligne_masquee(&e, "2026-12-11", jour));
+        assert!(!ligne_masquee(&e, "", jour));
+        let orange = etat_ligne(&l, d(2026, 12, 26)).unwrap();
+        assert!(!ligne_masquee(&orange, "2026-12-26", d(2026, 12, 26)));
+    }
+
+    #[test]
+    fn dates_en_toutes_lettres() {
+        assert_eq!(date_longue(d(2027, 1, 1)), "1er janvier 2027");
+        assert_eq!(date_longue(d(2027, 3, 15)), "15 mars 2027");
+        assert_eq!(date_courte(d(2027, 1, 1)), "1er janv.");
+        assert_eq!(date_courte(d(2027, 7, 1)), "1er juil.");
+        assert_eq!(date_courte(d(2027, 5, 8)), "8 mai");
+        assert_eq!(date_courte(d(2027, 2, 1)), "1er févr.");
     }
 }
