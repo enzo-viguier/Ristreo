@@ -29,7 +29,16 @@ Roadmap milestones J0 to J5 are delivered (version **0.2.0**, December 2026):
 Open items:
 - the first-half-2027 legal rates (not published yet on 11/12/2026);
 - connecting to a real PA;
-- the UX improvements listed in [`docs/ameliorations.md`](docs/ameliorations.md) (in French), which propose the next milestones.
+- the UX improvements listed in [`docs/ameliorations.md`](docs/ameliorations.md) (in French).
+
+Planned milestones, written from the 0.2.0 review (in French):
+
+| Milestone | Content |
+|---|---|
+| [J6](docs/jalons/J6.md) — Stability and truthfulness | "Sent" status only after an actual send, reliable legal form pre-fill, honest sending without SMTP, keyboard dialogs, user-facing release notes |
+| [J7](docs/jalons/J7.md) — Less information | One-line rules banner filtered by profile, slimmer navigation, e-reporting hidden before the mandate, reordered settings |
+| [J8](docs/jalons/J8.md) — Simpler entry | Editor (columns, collapsible preview, primary action and menu, inline errors), catalogue as list + side panel, lighter templates and forms, free-form dates |
+| [J9](docs/jalons/J9.md) — First steps | Sample data in a separate database, onboarding checklist, e-mail provider presets, per-screen help |
 
 The milestone reports are in [`docs/jalons/`](docs/jalons/) (in French).
 

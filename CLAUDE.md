@@ -4,7 +4,7 @@
 - Ristréo : application de bureau (Windows, macOS, Linux) de devis et factures pour entreprises et micro-entreprises françaises.
 - Rust : Tauri 2 + Leptos (WebAssembly), SQLite (`rusqlite`), Typst pour le PDF, Factur-X (PDF/A-3 + XML CII, EN 16931).
 - Local d'abord : hors ligne, sans compte. Interface, documentation et messages en français.
-- État : J5 terminé, dernier jalon de la feuille de route (mises à jour depuis les Releases GitHub, copie de la base avant migration, chaîne de publication ; compte rendu `docs/jalons/J5-compte-rendu.md`). Ouverts : taux du 1er semestre 2027 (non publiés au 11/12/2026, à livrer par la prochaine version corrective selon `docs/publier-une-version.md`), raccordement à une PA réelle quand l'utilisateur en choisit une. Améliorations relevées sur la 0.2.0 et découpage proposé en jalons : `docs/ameliorations.md`. Feuille de route et statuts : `DEVELOPPEMENT.md` (anglais : `DEVELOPMENT.md`). `README.md` / `README.en.md` : pour les utilisateurs, sans détail technique.
+- État : J5 terminé, dernier jalon de la feuille de route (mises à jour depuis les Releases GitHub, copie de la base avant migration, chaîne de publication ; compte rendu `docs/jalons/J5-compte-rendu.md`). Ouverts : taux du 1er semestre 2027 (non publiés au 11/12/2026, à livrer par la prochaine version corrective selon `docs/publier-une-version.md`), raccordement à une PA réelle quand l'utilisateur en choisit une. Améliorations relevées sur la 0.2.0 : `docs/ameliorations.md`. Jalons suivants rédigés d'avance, non commencés : `docs/jalons/J6.md` à `J9.md` (chacun relit et ajuste le suivant à la fin ; J9 n'en rédige pas). Feuille de route et statuts : `DEVELOPPEMENT.md` (anglais : `DEVELOPMENT.md`). `README.md` / `README.en.md` : pour les utilisateurs, sans détail technique.
 - Ristréo n'est pas une plateforme agréée (PA) : il s'y raccorde derrière une interface abstraite.
 
 Priorités, dans l'ordre, en cas de conflit :
@@ -16,7 +16,7 @@ Priorités, dans l'ordre, en cas de conflit :
 ## Chemins de référence
 - `docs/rules/DEVIS.md`, `docs/rules/FACTURE.md` : règles métier, identifiants `D-xx` / `F-xx`. Les lire avant toute tâche métier ; ne pas les recopier dans le code ou ailleurs.
 - `docs/jalons/JN.md` : périmètre, tâches et critères de fin du jalon N. Pour « fais le jalon N », lire ce fichier en entier et suivre ses tâches dans l'ordre ; s'il n'existe pas, le signaler au lieu d'improviser.
-- Chaque jalon N ≥ 1 se termine par la rédaction de `docs/jalons/J(N+1).md` (même structure que `J1.md`, fondé sur `DEVELOPPEMENT.md`, les ADR et ce que le jalon N a réellement livré), qui contient à son tour la tâche de rédiger le suivant. Le dernier jalon de la feuille de route n'en rédige pas. Ne jamais enchaîner sur le jalon suivant sans accord de l'utilisateur.
+- Chaque jalon N ≥ 1 se termine par la rédaction de `docs/jalons/J(N+1).md` (même structure que `J1.md`, fondé sur `DEVELOPPEMENT.md`, les ADR et ce que le jalon N a réellement livré), qui contient à son tour la tâche de rédiger le suivant. Si `J(N+1).md` existe déjà (J6 à J9, rédigés d'avance), le relire et l'ajuster au lieu de le réécrire. Le dernier jalon de la feuille de route n'en rédige pas. Ne jamais enchaîner sur le jalon suivant sans accord de l'utilisateur.
 - `docs/decisions/` : décisions d'architecture (ADR), à lire avant de remettre un choix en cause.
 - `assets/ristreo-logos/` : logos officiels (voir `LISEZMOI.txt`). Ne jamais les redessiner ni les modifier.
   - Icône : `4-icone-application/ristreo-icone-arrondie.svg` (+ `png/`), `ristreo-icone-carree.svg`.

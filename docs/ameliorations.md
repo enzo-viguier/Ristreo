@@ -15,7 +15,7 @@
 
 Ristréo sait beaucoup de choses justes : règles, mentions, plateforme, e-reporting. Il les montre **toutes, tout le temps, à tout le monde**. Un artisan qui veut faire un devis voit d'abord :
 - un bandeau de **7 règles légales** qui occupe tout l'écran Documents ;
-- une barre latérale de **9 entrées**, dont 3 qui ne le concernent pas avant septembre 2027 (Factures reçues, E-reporting, Règles) ;
+- une barre latérale de **9 entrées**, dont plusieurs qui servent rarement (E-reporting, obligatoire pour les PME le 01/09/2027 seulement ; Règles) ;
 - des explications légales sous presque chaque champ.
 
 Principes proposés pour les prochains jalons :
@@ -31,7 +31,7 @@ Principes proposés pour les prochains jalons :
 | 0.1 | Éditeur et autres écrans | **Panic de l'interface** : « Tried to access a reactive value that has already been disposed ». La fenêtre affiche « Ristréo a rencontré un problème d'affichage », puis plus aucun clic ne fonctionne jusqu'à « Recharger la fenêtre ». Il se déclenche au premier mouvement de souris après avoir quitté l'éditeur, par exemple Ctrl+N depuis un devis ouvert, ou Ctrl+4 après une validation. | **Corrigé en 0.2.1.** Cause : les écouteurs `mousemove`, `mouseup` et `keydown` posés sur la fenêtre par l'éditeur, le profil et les factures reçues n'étaient jamais retirés. Ils lisaient ensuite des signaux détruits. Le helper `util::ecouter_fenetre` les retire quand l'écran disparaît. Trouvé grâce au message du build de débogage (`editeur.rs:718`). |
 | 0.2 | Éditeur | Juste après la validation, le devis est marqué **« Envoyé »** (« Envoyé le 11/12/2026 — non modifiable »). Le dialogue précédent dit pourtant « Rien n'est envoyé au client à cette étape ». | Statut « Validé » (ou « Prêt à envoyer ») tant qu'aucun envoi ni téléchargement n'a eu lieu ; « Envoyé » seulement après un e-mail ou un « Marquer envoyé ». |
 | 0.3 | Partout | **Ponctuation espacée** : « 18 , 5 », « 0 , 00 € », « Rem . % », « auto-2026-12-11 . sqlite3 ». Cause : `font-variant-numeric: tabular-nums` avec DM Sans donne à la virgule et au point la largeur d'un chiffre. | **Corrigé en 0.2.1** : chiffres tabulaires retirés (les montants restent alignés à droite). |
-| 0.4 | Assistant | Le pré-remplissage par SIREN remplit nom et adresse, mais **laisse la forme juridique sur « Micro-entrepreneur »** (essai avec une SE). Une SAS pré-remplie risque d'émettre des factures sans capital ni RCS. | Déduire la forme de la catégorie juridique renvoyée par l'API Recherche d'entreprises, ou au moins la signaler comme « à vérifier ». |
+| 0.4 | Assistant | Le pré-remplissage par SIREN remplit nom et adresse, mais **laisse la forme juridique sur « Micro-entrepreneur »** (essai avec une SE). Une SAS pré-remplie risque d'émettre des factures sans capital ni RCS. | La déduction existe déjà (`src-tauri/src/recherche.rs`, fonction `forme`), mais pour 6 codes INSEE seulement : pour les autres, la valeur par défaut (micro) reste affichée sans rien dire. Couvrir plus de codes ; si le code est inconnu, ne pas laisser « Micro-entrepreneur » : vider le choix et demander « Forme juridique à choisir ». |
 | 0.5 | Dialogue d'envoi | « Le PDF du document est joint automatiquement » s'affiche aussi sans messagerie configurée. Or « Ouvrir dans ma messagerie » (lien `mailto:`) ne peut rien joindre. | Sans SMTP : « Le PDF sera téléchargé : joignez-le à votre message ». Télécharger le PDF au même moment. |
 | 0.6 | Dialogue d'envoi | Échap n'a pas fermé le dialogue lors de l'essai (pilotage automatique ; à confirmer à la main). | Vérifier que le focus est bien dans le dialogue à l'ouverture. |
 
@@ -53,7 +53,8 @@ Principes proposés pour les prochains jalons :
   - **Essentiel** (toujours visible) : Documents, Clients, Carte ;
   - **Suivi** : Relances, n'apparaît que s'il y a une facture échue ;
   - **Plus…** (repliable) : Mélanges, Règles, Paramètres ;
-  - **Factures reçues et E-reporting** : masqués tant qu'aucune plateforme n'est choisie et que l'obligation n'a pas commencé (01/09/2027 pour les PME et micro-entreprises), avec une ligne dans Paramètres pour les activer en avance.
+  - **E-reporting** : masqué tant que l'obligation n'a pas commencé pour l'entreprise (01/09/2027 pour les PME et micro-entreprises, FACTURE §0), avec une ligne dans Paramètres pour l'activer en avance ;
+  - **Factures reçues** : reste visible. La réception électronique est obligatoire pour toutes les entreprises depuis le 01/09/2026 (FACTURE §0) : c'est aujourd'hui le seul sujet « plateforme » qui concerne tout le monde.
 - Le badge « ! » de Règles dit seulement « problème », sans dire lequel. Le remplacer par une date (« 1er janv. ») ou le retirer quand l'alerte est déjà visible ailleurs.
 
 ### Éditeur de devis et de facture
@@ -98,7 +99,7 @@ Principes proposés pour les prochains jalons :
 - La première section est « Interface » (thème, densité, animations), la moins utile. Commencer par **Entreprise**.
 - Les boutons radio sont bleus (couleur native) au lieu de la couleur d'accent : ajouter `accent-color: var(--accent)`.
 - **Messagerie** : SMTP, port et TLS sont incompréhensibles pour la cible. Proposer des préréglages (Gmail, Outlook, Orange, Free, OVH, iCloud), avec le lien vers la page du fournisseur pour créer un mot de passe d'application.
-- **Plateforme agréée** : choix « Aucune / Simulée » seulement. Expliquer en une phrase ce que ça change et quand (« Obligatoire à partir du 01/09/2027 pour recevoir vos factures fournisseurs »), et masquer « Transmissions en attente » tant qu'aucune plateforme n'est choisie.
+- **Plateforme agréée** : choix « Aucune / Simulée » seulement. Expliquer en une phrase ce que ça change et quand (« Obligatoire depuis le 01/09/2026 pour recevoir vos factures fournisseurs ; pour émettre, à partir du 01/09/2027 pour les PME », dates tirées des règles datées), et masquer « Transmissions en attente » tant qu'aucune plateforme n'est choisie.
 - **Sauvegarde** :
   - « Vérifier le journal » est du jargon : écrire « Vérifier que l'historique n'a pas été modifié » ;
   - noms de fichiers techniques (`auto-2026-12-11.sqlite3`) : afficher « Automatique — 11 décembre 2026 » ;
@@ -111,7 +112,7 @@ Principes proposés pour les prochains jalons :
 
 ### Factures reçues
 
-- Écran vide avec « Choisir une plateforme » : sans objet avant d'avoir une plateforme (voir Navigation).
+- Écran vide avec « Choisir une plateforme » : expliquer pourquoi il en faut une. La réception électronique est obligatoire depuis le 01/09/2026, et seule une plateforme d'essai existe dans Ristréo pour l'instant. Un lien doit mener au choix dans Paramètres.
 
 ### Assistant de premier lancement
 
@@ -141,11 +142,13 @@ Principes proposés pour les prochains jalons :
 - Au lancement, sans nouvelle version : aucun message, l'ouverture n'est pas retardée.
 - Mise à jour réelle 0.2.0 → 0.2.1 depuis GitHub : réussie sous Linux (AppImage), données conservées. Détails : `docs/jalons/J5-compte-rendu.md`, section « Après le J5 ». Windows et macOS restent à tester.
 
-## Proposition de découpage en jalons
+## Découpage en jalons
+
+Rédigés : [J6](jalons/J6.md), [J7](jalons/J7.md), [J8](jalons/J8.md), [J9](jalons/J9.md).
 
 | Jalon | Contenu | Points |
 |---|---|---|
 | **J6 — Stabilité et vérité** | Statut « Envoyé » trompeur, forme juridique pré-remplie, PDF joint sans SMTP, Échap dans les dialogues ; test de non-régression des écouteurs de fenêtre (0.1, corrigé en 0.2.1) | 0.2, 0.4, 0.5, 0.6 |
-| **J7 — Moins d'informations** | Bandeau des règles en une ligne et filtré selon le profil, navigation réduite, Factures reçues et E-reporting masqués avant l'obligation, Paramètres commençant par Entreprise | P1 Documents, Navigation, Paramètres |
+| **J7 — Moins d'informations** | Bandeau des règles en une ligne et filtré selon le profil, navigation réduite, E-reporting masqué avant l'obligation, Factures reçues expliqué, Paramètres commençant par Entreprise | P1 Documents, Navigation, Paramètres |
 | **J8 — Saisie plus simple** | Éditeur (colonnes, aperçu repliable, boutons regroupés, erreurs sous les champs), Carte en liste + panneau, Mélanges sans formules par défaut, focus des fiches | P1 Éditeur, Carte, Clients, Mélanges |
 | **J9 — Premiers pas** | Préréglages de messagerie, parcours de démarrage, données d'exemple, pré-remplissage automatique, aide contextuelle | P1 Assistant, Messagerie, P2 |

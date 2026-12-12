@@ -204,7 +204,7 @@ Icônes de l'application : générées depuis [`assets/ristreo-logos/4-icone-app
 
 ## Feuille de route
 
-Chaque jalon est livrable et testable. Détail : [`docs/jalons/J0.md`](docs/jalons/J0.md), [`docs/jalons/J1.md`](docs/jalons/J1.md), [`docs/jalons/J2.md`](docs/jalons/J2.md), [`docs/jalons/J3.md`](docs/jalons/J3.md), [`docs/jalons/J4.md`](docs/jalons/J4.md), [`docs/jalons/J5.md`](docs/jalons/J5.md) ; chaque jalon, à partir de J1, se termine par la rédaction du suivant (J1 rédige J2, J2 rédige J3, J3 rédige J4, J4 rédige J5 ; J5, dernier jalon, n'en rédige pas).
+Chaque jalon est livrable et testable. Détail : [`docs/jalons/J0.md`](docs/jalons/J0.md), [`docs/jalons/J1.md`](docs/jalons/J1.md), [`docs/jalons/J2.md`](docs/jalons/J2.md), [`docs/jalons/J3.md`](docs/jalons/J3.md), [`docs/jalons/J4.md`](docs/jalons/J4.md), [`docs/jalons/J5.md`](docs/jalons/J5.md). De J1 à J5, chaque jalon a rédigé le suivant. J6 à J9 viennent de la revue de la 0.2.0 ([`docs/ameliorations.md`](docs/ameliorations.md)) et sont rédigés d'avance ([J6](docs/jalons/J6.md), [J7](docs/jalons/J7.md), [J8](docs/jalons/J8.md), [J9](docs/jalons/J9.md)) : chacun se termine en relisant et ajustant le suivant ; J9 n'en rédige pas.
 
 | Jalon | Contenu | Critère de fin |
 |---|---|---|
@@ -214,6 +214,10 @@ Chaque jalon est livrable et testable. Détail : [`docs/jalons/J0.md`](docs/jalo
 | **J3 — Confort** | 8 thèmes de document, Mélanges à variables, options de devis, CSV, e-mail, relances, personnalisation de l'interface | Thèmes vérifiés : aucune mention obligatoire masquée |
 | **J4 — Plateforme agréée** | Raccordement à une PA derrière une interface abstraite, statuts du cycle de vie, e-reporting | Avant l'échéance du 01/09/2027 pour les PME et micro-entreprises |
 | **J5 — Mises à jour** (livré ; taux 2027 et mise à jour réelle en attente, [compte rendu](docs/jalons/J5-compte-rendu.md)) | Mise à jour depuis l'application (Releases GitHub, ADR 0007), copie de la base avant migration, chaîne de publication, taux semestriels du 01/01/2027 | Mise à jour 0.2.0 → 0.2.1 installée depuis l'application sans perte de configuration (vérifié sous Linux le 11/12/2026) |
+| **J6 — Stabilité et vérité** (prévu) | Statut « Envoyé » seulement après un envoi, forme juridique pré-remplie fiable, envoi sans messagerie honnête, dialogues au clavier, notes de version lisibles | Aucun devis affiché « Envoyé » sans envoi au journal ; forme inconnue jamais remplacée par une valeur par défaut |
+| **J7 — Moins d'informations** (prévu) | Bandeau des règles en une ligne et filtré selon le profil, navigation réduite, e-reporting masqué avant l'obligation, Paramètres réordonnés | Seuils de franchise masqués pour une entreprise au réel ; tous les écrans accessibles par la palette |
+| **J8 — Saisie plus simple** (prévu) | Éditeur (colonnes, aperçu repliable, bouton principal et menu, erreurs sous les champs), Carte en liste avec panneau, Mélanges et fiches allégés, dates en saisie libre | Devis courant au clavier pas plus long qu'avant le jalon |
+| **J9 — Premiers pas** (prévu) | Données d'exemple dans une base séparée, parcours de démarrage, préréglages de messagerie, aide par écran | Vraie base intacte après une session d'exemple ; chaque préréglage cite sa source officielle |
 
 ## Avertissement juridique
 
