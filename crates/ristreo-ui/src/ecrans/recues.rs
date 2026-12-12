@@ -9,6 +9,7 @@ use wasm_bindgen::JsCast;
 
 use crate::api::appeler;
 use crate::composants::{Bandeau, Modal, Squelette, TitreEcran, Vide};
+use crate::ecrans::regles::{date_longue, date_regle};
 use crate::etat::{Route, Section, ctx};
 use crate::pa::{Frise, ResumeRecue, StatutHistorise, jour, libelle};
 use crate::util::{norm, valeur_evt};
@@ -102,6 +103,25 @@ pub fn Recues() -> impl IntoView {
         })
     });
     let sans_pa = move || c.pa.get().is_some_and(|p| !p.config.configuree());
+    // Date de la règle `date.reception_electronique` (FACTURE §0), verbe selon le jour.
+    let texte_sans_pa = move || {
+        let jour = c.aujourdhui.get();
+        let obligation = c
+            .regles
+            .with(|r| date_regle(r, "date.reception_electronique", jour))
+            .map(|d| {
+                let date = date_longue(d);
+                if d <= jour {
+                    format!("Depuis le {date}, toutes les entreprises doivent pouvoir recevoir leurs factures fournisseurs par une plateforme agréée. ")
+                } else {
+                    format!("À partir du {date}, toutes les entreprises devront pouvoir recevoir leurs factures fournisseurs par une plateforme agréée. ")
+                }
+            })
+            .unwrap_or_default();
+        format!(
+            "{obligation}Ristréo propose pour l'instant une plateforme d'essai, qui ne transmet rien. Le raccordement à une plateforme réelle arrive dans une prochaine version."
+        )
+    };
     view! {
         <TitreEcran titre="Factures reçues">
             <button class="btn" on:click=actualiser>"Actualiser"</button>
@@ -111,8 +131,8 @@ pub fn Recues() -> impl IntoView {
             None if erreur.get().is_none() => view! { <Squelette /> }.into_any(),
             None => ().into_any(),
             Some(l) if l.is_empty() && sans_pa() => view! {
-                <Vide texte="Aucune facture reçue. Les factures de vos fournisseurs arrivent ici par la plateforme agréée."
-                    action="Choisir une plateforme"
+                <Vide texte=texte_sans_pa()
+                    action="Voir les plateformes"
                     sur_action=Callback::new(move |()| c.aller(Route::Parametres(Section::Plateforme))) />
             }.into_any(),
             Some(l) if l.is_empty() => view! {

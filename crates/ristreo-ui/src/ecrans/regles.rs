@@ -146,6 +146,23 @@ pub fn date_courte(d: NaiveDate) -> String {
     format!("{jour} {mois}")
 }
 
+/// Date d'une règle `date.*` à `jour`, lue dans les règles chargées (aucune date en dur).
+pub fn date_regle(regles: &[Regle], cle: &str, jour: NaiveDate) -> Option<NaiveDate> {
+    ristreo_domaine::Regles::new(regles.to_vec())
+        .date(cle, jour)
+        .ok()
+}
+
+/// « depuis le 1er septembre 2026 » ou « à partir du 1er septembre 2027 », selon le jour.
+#[allow(dead_code)] // utilisée par Paramètres > Plateforme (tâche suivante)
+pub fn depuis_ou_a_partir(date: NaiveDate, jour: NaiveDate) -> String {
+    if date <= jour {
+        format!("depuis le {}", date_longue(date))
+    } else {
+        format!("à partir du {}", date_longue(date))
+    }
+}
+
 /// Phrase de la ligne. L'urgence est dans le texte, pas seulement dans la couleur.
 pub fn texte_ligne(e: &EtatLigne) -> String {
     let (valeur, legale) = if e.nombre > 1 {
@@ -718,6 +735,19 @@ mod tests_ligne {
         assert!(!ligne_masquee(&e, "", jour));
         let orange = etat_ligne(&l, d(2026, 12, 26)).unwrap();
         assert!(!ligne_masquee(&orange, "2026-12-26", d(2026, 12, 26)));
+    }
+
+    #[test]
+    fn verbe_selon_la_date_du_jour() {
+        let d1 = d(2026, 9, 1);
+        assert_eq!(
+            depuis_ou_a_partir(d1, d(2026, 9, 1)),
+            "depuis le 1er septembre 2026"
+        );
+        assert_eq!(
+            depuis_ou_a_partir(d1, d(2026, 8, 31)),
+            "à partir du 1er septembre 2026"
+        );
     }
 
     #[test]
