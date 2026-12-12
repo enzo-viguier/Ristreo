@@ -98,7 +98,7 @@ cargo run -p ristreo-documents --example demo           # demo invoices, credit 
 cargo run -p ristreo-stockage --example base_demo -- <base.sqlite3>   # demo database (company, client, catalogue, template)
 scripts/valider-facturx.sh                              # PDF/A-3 (veraPDF) and Factur-X (Mustang) validation
 scripts/version.sh X.Y.Z                                # bump the version (workspace Cargo.toml is the single source)
-scripts/notes-de-version.sh [vX.Y.Z]                    # release notes since the previous tag
+scripts/notes-de-version.sh [--exiger] [vX.Y.Z]         # release notes: NOUVEAUTES.md section (--exiger: fail without it)
 ```
 
 ## Releasing

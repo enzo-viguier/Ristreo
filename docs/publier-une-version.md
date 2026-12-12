@@ -6,10 +6,10 @@ Les versions sont publiées dans les Releases GitHub de `enzo-viguier/Ristreo` (
 
 1. **Code vert** sur `master` : `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`. Le workflow `Vérifier` fait de même à chaque envoi.
 2. **Numéro** : `scripts/version.sh X.Y.Z`. Il modifie `[workspace.package]` dans `Cargo.toml`, qui est la seule source : `tauri.conf.json` n'a pas de champ `version`. Le test `version_unique_celle_du_workspace` le vérifie. Correctif (taux, correction) : `Z + 1`. Nouveautés : `Y + 1`.
-3. **Notes** : `scripts/notes-de-version.sh` affiche ce que contiendra la Release :
-   - les nouveautés, tirées des commits `feat` et `fix` depuis le tag précédent ;
+3. **Notes** : écrire la section `## X.Y.Z` de `NOUVEAUTES.md`, pour l'utilisateur et non pour un développeur (« L'application ne se bloque plus après avoir quitté un devis », pas « retirer les écouteurs de fenêtre »). Puis `scripts/notes-de-version.sh vX.Y.Z` (le tag n'a pas besoin d'exister) affiche ce que contiendra la Release :
+   - les nouveautés : la section de `NOUVEAUTES.md` ;
    - les nouvelles valeurs légales, tirées des lots `crates/ristreo-domaine/regles/*.tsv` ajoutés, avec la source écrite dans leur commentaire.
-   Le bandeau de mise à jour affiche ce texte tel quel. Pour le corriger, il faut changer les messages de commit ou les commentaires du lot **avant** le tag : `latest.json` est produit à la construction, et modifier la Release brouillon ensuite ne le change pas.
+   Sans section, le script revient aux sujets des commits `feat` et `fix`, mais le workflow `Publier` **échoue** (`--exiger`) : mieux vaut une erreur visible que des notes illisibles. Le bandeau de mise à jour affiche ce texte tel quel. Pour le corriger, il faut changer `NOUVEAUTES.md` ou les commentaires du lot **avant** le tag : `latest.json` est produit à la construction, et modifier la Release brouillon ensuite ne le change pas.
 4. **Commit et tag** :
    ```sh
    git commit -am "chore: version X.Y.Z"
@@ -18,7 +18,8 @@ Les versions sont publiées dans les Releases GitHub de `enzo-viguier/Ristreo` (
    ```
 5. **Construction** : le tag déclenche le workflow `Publier` (`.github/workflows/publier.yml`). Il contrôle d'abord :
    - que le tag correspond à la version du `Cargo.toml` ;
-   - que la clé publique et le secret de signature sont présents.
+   - que la clé publique et le secret de signature sont présents ;
+   - que `NOUVEAUTES.md` a une section pour la version.
    Il construit ensuite Linux (AppImage, `.deb`), Windows (NSIS) et macOS (universel), signe les paquets de mise à jour (`.sig`), puis crée la Release **en brouillon** avec `latest.json`.
 6. **Vérification** du brouillon (GitHub, onglet Releases) :
    - chaque paquet est présent avec son `.sig` ;
@@ -51,7 +52,7 @@ Pour chaque valeur :
    - une facture à un professionnel datée du jour du changement n'est plus bloquée.
    Mettre à jour le décompte des règles livrées s'il est testé. Vérifier que `crates/ristreo-ui/src/fiches_regles.tsv` couvre la clé (test existant).
 4. **Commit** `feat(regles): taux du Ns AAAA` ; le corps cite les sources.
-5. **Version corrective** (`Z + 1`), selon les étapes ci-dessus. Les notes listent automatiquement les nouvelles valeurs.
+5. **Version corrective** (`Z + 1`), selon les étapes ci-dessus. Les notes listent automatiquement les nouvelles valeurs ; la section de `NOUVEAUTES.md` reste obligatoire (une ligne suffit : « Taux légaux du 1er semestre AAAA »).
 
 ## Clés de signature
 

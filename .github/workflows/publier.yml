@@ -52,7 +52,8 @@ jobs:
           fin="FIN_$(openssl rand -hex 8)"
           {
             echo "texte<<$fin"
-            scripts/notes-de-version.sh "$GITHUB_REF_NAME"
+            # Échoue si NOUVEAUTES.md n'a pas de section pour la version.
+            scripts/notes-de-version.sh --exiger "$GITHUB_REF_NAME"
             echo "$fin"
           } >> "$GITHUB_OUTPUT"
 

@@ -33,7 +33,7 @@ Priorités, dans l'ordre, en cas de conflit :
 | `src-tauri` | Application Tauri (crate `ristreo`, bibliothèque `ristreo_lib`) : commandes (`commandes.rs`, `facturation.rs`, `sauvegarde.rs` : copies dans `<données>/sauvegardes/`, une automatique par jour, 30 gardées, plus une copie `…-avant-migration-vN` hors rotation), mise à jour de l'application (`mise_a_jour.rs`, `tauri-plugin-updater` appelé depuis Rust seulement ; `tauri.publication.conf.json` active les artefacts signés en CI), e-mail SMTP et trousseau (`email.rs`, `envoi.rs`), plateforme agréée (`pa/` : PA simulée, pompe d'envoi, secret au trousseau ; commandes dans `plateforme.rs`), câblage, fichiers, réseau (API Recherche d'entreprises, e-mail, PA). |
 | `assets/polices` | Fraunces et DM Sans (TTF statiques, OFL), embarquées dans l'interface et les PDF. |
 | `scripts/valider-facturx.sh` | Validation PDF/A-3 (veraPDF) et Factur-X (Mustang) de `target/facturx/*.pdf`. |
-| `scripts/version.sh`, `scripts/notes-de-version.sh` | Numéro de version (Cargo.toml du workspace, seule source) et notes de version (nouveautés, nouvelles valeurs légales). |
+| `scripts/version.sh`, `scripts/notes-de-version.sh` | Numéro de version (Cargo.toml du workspace, seule source) et notes de version (section de `NOUVEAUTES.md`, nouvelles valeurs légales). |
 | `.github/workflows/` | `verifier.yml` (fmt, clippy, tests à chaque envoi), `publier.yml` (tag `vX.Y.Z` → Release GitHub en brouillon, paquets signés, `latest.json`). Procédure : `docs/publier-une-version.md`. |
 | `outils/` | Validateurs et outils téléchargés (ignoré par Git), installation décrite dans le script ci-dessus. |
 | `docs/decisions/` | ADR. |
@@ -66,7 +66,7 @@ scripts/valider-facturx.sh                                    # veraPDF + Mustan
 scripts/valider-facturx.sh --pdfa-seul                        # veraPDF seul
 cargo build -p ristreo-ui --target wasm32-unknown-unknown     # compilation de l'interface
 scripts/version.sh X.Y.Z                                      # nouvelle version (vérifié au J5)
-scripts/notes-de-version.sh [vX.Y.Z]                          # notes de version depuis le tag précédent
+scripts/notes-de-version.sh [--exiger] [vX.Y.Z]               # notes de version : section de NOUVEAUTES.md (--exiger : échoue sans elle)
 outils/actionlint/actionlint .github/workflows/*.yml          # validation des workflows (actionlint téléchargé dans outils/)
 ```
 Publier une version, routine des taux semestriels, perte de clé : `docs/publier-une-version.md`. Ne jamais pousser ni créer de tag sans accord explicite de l'utilisateur.

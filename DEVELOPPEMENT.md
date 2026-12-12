@@ -158,7 +158,7 @@ cargo fmt --all -- --check                              # format
 cargo clippy --workspace --all-targets -- -D warnings   # lint
 cargo tauri build --bundles deb                         # paquet .deb (sans --bundles : tous les formats de l'OS, AppImage compris)
 scripts/version.sh X.Y.Z                                # nouvelle version (Cargo.toml du workspace, seule source)
-scripts/notes-de-version.sh [vX.Y.Z]                    # notes : nouveautés et nouvelles valeurs légales depuis le tag précédent
+scripts/notes-de-version.sh [--exiger] [vX.Y.Z]         # notes : section de NOUVEAUTES.md et nouvelles valeurs légales (--exiger : échoue sans section)
 cargo run -p ristreo-documents --example facturx_demo   # trois factures Factur-X de démonstration dans target/facturx/
 cargo run -p ristreo-documents --example demo           # factures, acompte, solde, avoir (Factur-X) et devis (PDF/A-3b) dans target/demo/
 cargo run -p ristreo-stockage --example base_demo -- <base.sqlite3>   # profil, client, Carte de 20 articles, un Mélange
