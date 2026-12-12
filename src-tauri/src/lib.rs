@@ -111,6 +111,8 @@ pub fn run() -> tauri::Result<()> {
             commandes::apercu,
             commandes::emettre,
             commandes::changer_statut,
+            commandes::envoye_le,
+            commandes::marquer_envoye,
             commandes::dupliquer,
             commandes::nouvelle_version,
             commandes::facturer_devis,

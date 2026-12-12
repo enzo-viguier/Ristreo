@@ -14,6 +14,12 @@ use ristreo_domaine::{
 use crate::journal::{self, sha256_hex};
 use crate::{Base, Error, Result, code, date, depuis_code, lire_regles};
 
+/// Date (JJ locale, `AAAA-MM-JJ`) du premier envoi d'un document `d` noté au journal. Un devis
+/// validé reste au statut `envoye` (verrouillé, DEVIS §9) : seul ce calcul dit s'il est parti.
+const ENVOYE_LE: &str = "(SELECT MIN(substr(j.horodatage, 1, 10)) FROM journal j
+    WHERE j.document_id = d.id AND j.evenement = 'envoi'
+      AND json_extract(j.donnees, '$.genre') = 'document')";
+
 /// Ce que reçoit la production du document figé, lu dans la transaction d'émission.
 pub struct Emission<'a> {
     pub document: &'a Document,
@@ -311,12 +317,13 @@ impl Base {
             Some(TypeDocument::Avoir) => (Some("facture"), Some(true)),
         };
         let mut requete = self.conn.prepare(
-            "SELECT id, type, numero, statut, client_id, client_nom, date_emission, date_validite, total_ttc, genre
-             FROM document
+            &format!("SELECT id, type, numero, statut, client_id, client_nom, date_emission, date_validite, total_ttc, genre,
+             {ENVOYE_LE}
+             FROM document d
              WHERE (?1 IS NULL OR type = ?1) AND (?2 IS NULL OR client_id = ?2)
                AND (IFNULL(numero, '') LIKE ?3 OR IFNULL(client_nom, '') LIKE ?3)
                AND (?4 IS NULL OR (IFNULL(genre, '') = 'avoir') = ?4)
-             ORDER BY date_emission DESC, modifie_le DESC LIMIT ?5",
+             ORDER BY date_emission DESC, modifie_le DESC LIMIT ?5"),
         )?;
         let lignes = requete
             .query_map(
@@ -339,6 +346,7 @@ impl Base {
                         r.get::<_, Option<String>>(7)?,
                         r.get::<_, String>(8)?,
                         r.get::<_, Option<String>>(9)?,
+                        r.get::<_, Option<String>>(10)?,
                     ))
                 },
             )?
@@ -347,7 +355,19 @@ impl Base {
         lignes
             .into_iter()
             .map(
-                |(id, t, numero, statut, client_id, client_nom, emission, validite, ttc, genre)| {
+                |(
+                    id,
+                    t,
+                    numero,
+                    statut,
+                    client_id,
+                    client_nom,
+                    emission,
+                    validite,
+                    ttc,
+                    genre,
+                    envoye,
+                )| {
                     let (type_document, nature_facture) = depuis_genre(&t, genre.as_deref());
                     Ok(ResumeDocument {
                         avoirs_ttc: avoirs.get(&id).copied().unwrap_or_default(),
@@ -362,10 +382,25 @@ impl Base {
                         total_ttc: decimal(&ttc)?,
                         nature_facture,
                         pa: None,
+                        envoye_le: envoye.as_deref().map(date).transpose()?,
                     })
                 },
             )
             .collect()
+    }
+
+    /// Date du premier envoi du document (voir [`ResumeDocument::envoye_le`]).
+    pub fn envoye_le(&self, id: Uuid) -> Result<Option<NaiveDate>> {
+        let envoye: Option<String> = self
+            .conn
+            .query_row(
+                &format!("SELECT {ENVOYE_LE} FROM document d WHERE d.id = ?1"),
+                [id.to_string()],
+                |r| r.get(0),
+            )
+            .optional()?
+            .flatten();
+        envoye.as_deref().map(date).transpose()
     }
 
     /// Factures validées émises sur un devis (acompte, situations, factures totales), chacune

@@ -157,7 +157,8 @@ pub enum GenreEnvoi {
 #[derive(Debug, Clone, PartialEq, Serialize, serde::Deserialize)]
 pub struct Envoi {
     pub genre: GenreEnvoi,
-    /// `smtp` (envoyé par Ristréo) ou `messagerie` (préparé dans la messagerie de l'utilisateur).
+    /// `smtp` (envoyé par Ristréo), `messagerie` (lien `mailto:`, préparé dans la messagerie de
+    /// l'utilisateur) ou `manuel` (« Marquer comme envoyé », J6).
     pub mode: String,
     pub destinataires: Vec<String>,
     pub objet: String,
@@ -203,6 +204,35 @@ impl Base {
         )?;
         tx.commit()?;
         Ok(())
+    }
+
+    /// « Marquer comme envoyé » : devis remis en main propre ou par un autre moyen. Ajoute un
+    /// événement `envoi` de mode `manuel`, sans destinataire ni PDF ; ne modifie rien d'autre.
+    pub fn marquer_envoye(&mut self, document_id: uuid::Uuid, horodatage: &str) -> Result<()> {
+        let type_document: Option<String> = self
+            .conn
+            .query_row(
+                "SELECT type FROM document WHERE id = ?1",
+                [document_id.to_string()],
+                |r| r.get(0),
+            )
+            .optional()?;
+        if type_document.as_deref() != Some("devis") {
+            return Err(Error::Transition {
+                de: type_document.unwrap_or_default(),
+                vers: "envoi manuel".into(),
+            });
+        }
+        let envoi = Envoi {
+            genre: GenreEnvoi::Document,
+            mode: "manuel".into(),
+            destinataires: vec![],
+            objet: String::new(),
+            sha256_pdf: None,
+            penalites: None,
+            horodatage: String::new(),
+        };
+        self.journaliser_envoi(document_id, &envoi, horodatage)
     }
 
     /// Envois d'un document, du plus ancien au plus récent.

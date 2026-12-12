@@ -219,9 +219,9 @@ pub fn TableDocuments(lignes: Vec<ResumeDocument>) -> impl IntoView {
                             let expire = d.type_document == TypeDocument::Devis && d.statut == Statut::Envoye
                                 && d.date_validite.is_some_and(|v| jour > v);
                             let statut = if d.annulee_par_avoir() {
-                                "Annulée par avoir"
+                                "Annulée par avoir".to_string()
                             } else {
-                                libelle_statut(d.type_document, d.statut, expire)
+                                libelle_statut(d.type_document, d.statut, expire, d.envoye_le)
                             };
                             view! {
                                 <tr tabindex="0" on:click=move |_| ouvrir(id) on:keydown=move |ev| touche_ligne(ev, id)>

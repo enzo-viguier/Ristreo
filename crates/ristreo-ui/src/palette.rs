@@ -106,6 +106,13 @@ fn actions(editeur: Option<&crate::etat::InfoEditeur>) -> Vec<Entree> {
                 Cible::Editeur(Commande::EnvoyerEmail),
             ));
         }
+        if devis && i.statut == Statut::Envoye && !i.envoye {
+            v.push(e(
+                "Marquer comme envoyé",
+                "",
+                Cible::Editeur(Commande::MarquerEnvoye),
+            ));
+        }
         if i.statut == Statut::Envoye {
             v.push(e("Marquer accepté", "", Cible::Editeur(Commande::Accepter)));
             v.push(e("Marquer refusé", "", Cible::Editeur(Commande::Refuser)));

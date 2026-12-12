@@ -395,6 +395,25 @@ pub async fn changer_statut(etat: State<'_, Etat>, id: Uuid, statut: Statut) -> 
         .map_err(texte)
 }
 
+/// Date du premier envoi d'un document (« Envoyé le … ») ; aucune : devis à envoyer.
+#[tauri::command]
+pub async fn envoye_le(etat: State<'_, Etat>, id: Uuid) -> R<Option<chrono::NaiveDate>> {
+    base(&etat)?.envoye_le(id).map_err(texte)
+}
+
+/// Devis remis en main propre ou par un autre moyen : envoi `manuel` ajouté au journal.
+#[tauri::command]
+pub async fn marquer_envoye(etat: State<'_, Etat>, id: Uuid) -> R<()> {
+    base(&etat)?
+        .marquer_envoye(id, &horodatage())
+        .map_err(|e| match e {
+            ristreo_stockage::Error::Transition { .. } => {
+                "Seul un devis validé peut être marqué comme envoyé.".to_string()
+            }
+            e => texte(e),
+        })
+}
+
 #[tauri::command]
 pub async fn dupliquer(etat: State<'_, Etat>, id: Uuid) -> R<Document> {
     let mut base = base(&etat)?;

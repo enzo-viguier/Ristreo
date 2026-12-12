@@ -365,24 +365,38 @@ pub fn Modal(
     }
 }
 
-pub fn libelle_statut(t: TypeDocument, s: Statut, expire: bool) -> &'static str {
+/// Libellé d'un statut, le même partout (éditeur, liste, fiche client). Un devis validé garde le
+/// statut stocké `Envoye` (verrouillé, DEVIS §9) : il n'est dit « Envoyé » qu'avec un envoi noté
+/// au journal (`envoye_le`).
+pub fn libelle_statut(
+    t: TypeDocument,
+    s: Statut,
+    expire: bool,
+    envoye_le: Option<chrono::NaiveDate>,
+) -> String {
     match (t, s) {
-        (TypeDocument::Devis, Statut::Envoye) if expire => "Expiré",
-        (TypeDocument::Avoir, Statut::Validee) => "Validé",
-        (TypeDocument::Avoir, Statut::Payee) => "Remboursé",
-        (_, Statut::Brouillon) => "Brouillon",
-        (_, Statut::Envoye) => "Envoyé",
-        (_, Statut::Accepte) => "Accepté",
-        (_, Statut::Refuse) => "Refusé",
-        (_, Statut::Validee) => "Validée",
-        (_, Statut::Payee) => "Payée",
+        (TypeDocument::Devis, Statut::Envoye) if expire => "Expiré".into(),
+        (TypeDocument::Devis, Statut::Envoye) => match envoye_le {
+            Some(d) => format!("Envoyé le {}", crate::util::date_fr(d)),
+            None => A_ENVOYER.into(),
+        },
+        (TypeDocument::Avoir, Statut::Validee) => "Validé".into(),
+        (TypeDocument::Avoir, Statut::Payee) => "Remboursé".into(),
+        (_, Statut::Brouillon) => "Brouillon".into(),
+        (_, Statut::Envoye) => "Envoyé".into(),
+        (_, Statut::Accepte) => "Accepté".into(),
+        (_, Statut::Refuse) => "Refusé".into(),
+        (_, Statut::Validee) => "Validée".into(),
+        (_, Statut::Payee) => "Payée".into(),
     }
 }
 
+pub const A_ENVOYER: &str = "Validé — à envoyer";
+
 #[component]
-pub fn Pastille(#[prop(into)] texte: Signal<&'static str>) -> impl IntoView {
-    let classe = move || match texte.get() {
-        "Brouillon" => "pastille neutre",
+pub fn Pastille(#[prop(into)] texte: Signal<String>) -> impl IntoView {
+    let classe = move || match texte.get().as_str() {
+        "Brouillon" | A_ENVOYER => "pastille neutre",
         "Accepté" | "Payée" | "Remboursé" => "pastille succes",
         "Annulée par avoir" => "pastille neutre",
         "Refusé" | "Expiré" => "pastille erreur",
@@ -393,7 +407,30 @@ pub fn Pastille(#[prop(into)] texte: Signal<&'static str>) -> impl IntoView {
 
 #[cfg(test)]
 mod tests {
-    use super::texte_affiche;
+    use super::{A_ENVOYER, libelle_statut, texte_affiche};
+    use ristreo_domaine::{Statut, TypeDocument};
+
+    #[test]
+    fn dev9_devis_valide_dit_envoye_seulement_apres_un_envoi() {
+        let jour = chrono::NaiveDate::from_ymd_opt(2026, 12, 12);
+        let devis =
+            |envoye, expire| libelle_statut(TypeDocument::Devis, Statut::Envoye, expire, envoye);
+        assert_eq!(devis(None, false), A_ENVOYER);
+        assert!(!devis(None, false).contains("Envoyé"));
+        assert_eq!(devis(jour, false), "Envoyé le 12/12/2026");
+        // La validité dépassée prime, envoyé ou non.
+        assert_eq!(devis(None, true), "Expiré");
+        assert_eq!(devis(jour, true), "Expiré");
+        // Les autres statuts ne dépendent pas des envois.
+        assert_eq!(
+            libelle_statut(TypeDocument::Facture, Statut::Validee, false, None),
+            "Validée"
+        );
+        assert_eq!(
+            libelle_statut(TypeDocument::Devis, Statut::Accepte, false, None),
+            "Accepté"
+        );
+    }
 
     #[test]
     fn la_virgule_tapee_reste_affichee() {

@@ -213,6 +213,30 @@ pub fn Editeur(source: Source) -> impl IntoView {
     let erreur = RwSignal::new(None::<String>);
     let unites = RwSignal::new(Vec::<Unite>::new());
     let brouillon = Memo::new(move |_| doc.with(|d| d.est_brouillon()));
+    // Devis validé : date du premier envoi noté au journal, relue après chaque envoi.
+    let envoye_le = RwSignal::new(None::<chrono::NaiveDate>);
+    let version_envoi = RwSignal::new(0u64);
+    Effect::new(move |_| {
+        version_envoi.track();
+        let (id, verrouille) = doc.with(|d| {
+            (
+                d.id,
+                d.type_document == TypeDocument::Devis && !d.est_brouillon(),
+            )
+        });
+        if id.is_nil() || !verrouille {
+            envoye_le.set(None);
+            return;
+        }
+        leptos::task::spawn_local(async move {
+            if let Ok(e) =
+                appeler::<Option<chrono::NaiveDate>>("envoye_le", serde_json::json!({"id": id}))
+                    .await
+            {
+                let _ = envoye_le.try_set(e);
+            }
+        });
+    });
     provide_context(LectureSeule(Signal::derive(move || !brouillon.get())));
     let est_devis = Memo::new(move |_| doc.with(|d| d.type_document == TypeDocument::Devis));
     let franchise = Memo::new(move |_| {
@@ -332,7 +356,9 @@ pub fn Editeur(source: Source) -> impl IntoView {
 
     // Informations pour la palette.
     Effect::new(move |_| {
+        let envoye = envoye_le.with(Option::is_some);
         let info = doc.with(|d| InfoEditeur {
+            envoye,
             type_document: d.type_document,
             statut: d.statut,
             enregistre: !d.id.is_nil(),
@@ -481,6 +507,23 @@ pub fn Editeur(source: Source) -> impl IntoView {
             }
         });
     };
+    let marquer_envoye = Callback::new(move |()| {
+        let id = doc.with_untracked(|d| d.id);
+        if id.is_nil() || envoye_le.get_untracked().is_some() {
+            return;
+        }
+        leptos::task::spawn_local(async move {
+            match appeler::<()>("marquer_envoye", serde_json::json!({"id": id})).await {
+                Ok(()) => {
+                    let _ = version_envoi.try_update(|v| *v += 1);
+                    c.toast("Devis marqué comme envoyé.");
+                }
+                Err(m) => {
+                    let _ = erreur.try_set(Some(m));
+                }
+            }
+        });
+    });
     let valider = Callback::new(move |()| {
         if !brouillon.get_untracked() {
             return;
@@ -694,6 +737,7 @@ pub fn Editeur(source: Source) -> impl IntoView {
             Commande::SupprimerBrouillon => dialogue_suppression.set(true),
             Commande::Accepter => accepter(),
             Commande::Refuser => statut(Statut::Refuse),
+            Commande::MarquerEnvoye => marquer_envoye.run(()),
             Commande::Payee => statut(Statut::Payee),
             Commande::Encaisser
                 if !brouillon.get_untracked()
@@ -751,7 +795,8 @@ pub fn Editeur(source: Source) -> impl IntoView {
         })
     };
     let expire = move || doc.with(|d| d.est_expire(c.aujourdhui.get()));
-    let statut_txt = move || doc.with(|d| libelle_statut(d.type_document, d.statut, expire()));
+    let statut_txt =
+        move || doc.with(|d| libelle_statut(d.type_document, d.statut, expire(), envoye_le.get()));
 
     view! {
         {move || erreur.get().map(|m| view! {
@@ -772,6 +817,8 @@ pub fn Editeur(source: Source) -> impl IntoView {
                             partir_devis=Callback::new(move |()| dialogue_choix_devis.set(true))
                             avoir=Callback::new(move |()| dialogue_avoir.set(true))
                             envoyer=Callback::new(move |()| dialogue_email.set(true))
+                            envoye=Signal::derive(move || envoye_le.with(Option::is_some))
+                            marquer_envoye
                             encaisser=Callback::new(move |()| dialogue_encaisser.set(true))
                             statut=Callback::new(move |s: Statut| if s == Statut::Accepte { accepter() } else { statut(s) })
                             melange=Callback::new(move |()| dialogue_melange.set(true))
@@ -791,8 +838,12 @@ pub fn Editeur(source: Source) -> impl IntoView {
                 })}
                 {move || (!brouillon.get()).then(|| view! {
                     <p class="bandeau-info" role="note">
-                        {doc.with(|d| format!("{} le {} — non modifiable",
-                            match d.type_document { TypeDocument::Devis => "Envoyé", TypeDocument::Facture => "Validée", TypeDocument::Avoir => "Validé" }, date_fr(d.date_emission)))}
+                        {move || doc.with(|d| match (d.type_document, envoye_le.get()) {
+                            (TypeDocument::Devis, Some(e)) => format!("Envoyé le {} — non modifiable", date_fr(e)),
+                            (TypeDocument::Devis, None) => format!("Validé le {} — non modifiable, pas encore envoyé au client", date_fr(d.date_emission)),
+                            (TypeDocument::Facture, _) => format!("Validée le {} — non modifiable", date_fr(d.date_emission)),
+                            (TypeDocument::Avoir, _) => format!("Validé le {} — non modifiable", date_fr(d.date_emission)),
+                        })}
                         {doc.with(|d| d.facture_origine.as_ref().or(d.avenant_de.as_ref()).map(|r|
                             format!(" · se rapporte à {} du {}", r.numero, date_fr(r.date))))}
                     </p>
@@ -1008,7 +1059,8 @@ pub fn Editeur(source: Source) -> impl IntoView {
         })}
         {move || dialogue_email.get().then(|| view! {
             <crate::ecrans::envoi::DialogueEnvoi id=doc.with_untracked(|d| d.id) relance=false
-                fermer=Callback::new(move |()| dialogue_email.set(false)) />
+                fermer=Callback::new(move |()| dialogue_email.set(false))
+                fait=Callback::new(move |()| version_envoi.update(|v| *v += 1)) />
         })}
         {move || dialogue_encaisser.get().then(|| view! {
             <crate::ecrans::plateforme_doc::DialogueEncaisser
@@ -1057,6 +1109,8 @@ fn ActionsEditeur(
     avoir: Callback<()>,
     statut: Callback<Statut>,
     envoyer: Callback<()>,
+    #[prop(into)] envoye: Signal<bool>,
+    marquer_envoye: Callback<()>,
     encaisser: Callback<()>,
     melange: Callback<()>,
     enreg_melange: Callback<()>,
@@ -1095,6 +1149,9 @@ fn ActionsEditeur(
                     v.push(btn("Marquer accepté", "", Callback::new(move |()| statut.run(Statut::Accepte)), false).into_any());
                     v.push(btn("Marquer refusé", "", Callback::new(move |()| statut.run(Statut::Refuse)), false).into_any());
                     v.push(btn("Envoyer par e-mail", "Ctrl+Maj+M", envoyer, false).into_any());
+                    if !envoye.get() {
+                        v.push(btn("Marquer comme envoyé", "", marquer_envoye, false).into_any());
+                    }
                     v.push(btn("Télécharger le PDF", "Ctrl+E", exporter, true).into_any());
                     v.push(btn("Nouvelle version", "", Callback::new(move |()| derive.run("nouvelle_version")), false).into_any());
                     v.push(btn("Dupliquer", "Ctrl+D", Callback::new(move |()| derive.run("dupliquer")), false).into_any());

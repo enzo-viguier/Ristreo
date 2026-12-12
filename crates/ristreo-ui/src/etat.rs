@@ -74,6 +74,8 @@ pub enum Commande {
     SupprimerBrouillon,
     Accepter,
     Refuser,
+    /// Devis validé remis en main propre ou par un autre moyen.
+    MarquerEnvoye,
     Payee,
     NouvelleVersion,
     Facturer,
@@ -105,6 +107,8 @@ pub struct InfoEditeur {
     pub enregistre: bool,
     /// Le client n'est pas un professionnel : « Marquer payée » au lieu d'« Encaisser ».
     pub particulier: bool,
+    /// Devis validé : au moins un envoi noté au journal.
+    pub envoye: bool,
 }
 
 #[derive(Clone)]
