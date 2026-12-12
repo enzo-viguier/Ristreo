@@ -73,12 +73,12 @@ fn Accent() -> impl IntoView {
 
 /// Sommaire : (section, libellé).
 const SECTIONS: [(Section, &str); 6] = [
-    (Section::Interface, "Interface"),
     (Section::Entreprise, "Entreprise"),
     (Section::Messagerie, "Messagerie"),
-    (Section::Plateforme, "Plateforme agréée"),
     (Section::Sauvegarde, "Sauvegarde"),
     (Section::MisesAJour, "Mises à jour"),
+    (Section::Plateforme, "Plateforme agréée"),
+    (Section::Interface, "Interface"),
 ];
 
 #[component]

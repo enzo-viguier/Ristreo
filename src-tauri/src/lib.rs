@@ -128,6 +128,7 @@ pub fn run() -> tauri::Result<()> {
             facturation::factures_liees,
             facturation::suivi_franchise_annee,
             sauvegarde::sauvegardes,
+            sauvegarde::ouvrir_dossier_sauvegardes,
             sauvegarde::sauvegarder,
             sauvegarde::restaurer,
             sauvegarde::exporter_tout,

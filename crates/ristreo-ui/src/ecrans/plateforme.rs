@@ -1,14 +1,15 @@
 //! Paramètres → Plateforme agréée : réglage, essai, oubli, file d'envoi.
 
 use leptos::prelude::*;
-use ristreo_domaine::{ConfigPa, EtatFile};
+use ristreo_domaine::{ConfigPa, EtatFile, Regles, Taille, ereporting_obligatoire};
 use uuid::Uuid;
 
 use crate::api::appeler;
 use crate::composants::{Modal, Squelette};
+use crate::ecrans::regles::{date_regle, depuis_ou_a_partir, ev_coche};
 use crate::etat::{Route, Source, ctx};
 use crate::pa::{LigneFile, charger_config, nature, rejouer, texte_file};
-use crate::util::{mod_actif, valeur_evt, vide_en_none};
+use crate::util::{mod_actif, pref_ecrire, valeur_evt, vide_en_none};
 
 #[component]
 pub fn Plateforme() -> impl IntoView {
@@ -26,6 +27,35 @@ pub fn Plateforme() -> impl IntoView {
     let rev = RwSignal::new(0u64);
 
     charger_config(c);
+    // Calendrier de la réforme : dates des règles datées, verbe selon le jour (FACTURE §0).
+    let calendrier = move || {
+        let jour = c.aujourdhui.get();
+        let suffixe = c.entreprise.with(|e| match e.as_ref().map(|e| e.taille) {
+            Some(Taille::Eti | Taille::Ge) => "eti_ge",
+            _ => "pme_micro",
+        });
+        c.regles.with(|r| {
+            let reception = date_regle(r, "date.reception_electronique", jour)
+                .map(|d| format!("Réception de vos factures fournisseurs : obligatoire {}.", depuis_ou_a_partir(d, jour)));
+            let emission = date_regle(r, &format!("date.emission_electronique.{suffixe}"), jour)
+                .map(|d| format!("Émission de vos factures en électronique : obligatoire {} pour votre entreprise.", depuis_ou_a_partir(d, jour)));
+            [reception, emission].into_iter().flatten().collect::<Vec<_>>().join(" ")
+        })
+    };
+    let ereporting_deja = move || {
+        let jour = c.aujourdhui.get();
+        c.entreprise.with(|e| {
+            e.as_ref().is_some_and(|e| {
+                ereporting_obligatoire(e, jour, &Regles::new(c.regles.get())).unwrap_or(true)
+            })
+        })
+    };
+    // Masquée seulement sans plateforme et sans rien en attente : un échec ne disparaît jamais.
+    let montrer_file = move || {
+        c.pa.get().is_some_and(|p| p.config.configuree())
+            || file.with(|f| f.as_ref().is_some_and(|f| !f.is_empty()))
+            || erreur_file.with(Option::is_some)
+    };
     // Les champs reprennent le réglage enregistré, une seule fois par chargement.
     Effect::new(move |_| {
         if let Some(p) = c.pa.get()
@@ -129,7 +159,15 @@ pub fn Plateforme() -> impl IntoView {
                 }
             }>
             <h2 id="plateforme-titre" tabindex="-1">"Plateforme agréée"</h2>
-            <p class="doux">"Ristréo dépose vos factures auprès d'une plateforme agréée, qui les transmet à vos clients et vous renvoie leurs statuts. Le secret d'accès est gardé dans le trousseau de votre système, jamais dans la base ni dans les sauvegardes."</p>
+            <p class="doux">{calendrier}</p>
+            {move || (!ereporting_deja()).then(|| view! {
+                <label class="inline"><input type="checkbox" prop:checked=move || c.ereporting_tot.get()
+                    on:change=move |ev| {
+                        let oui = ev_coche(&ev);
+                        c.ereporting_tot.set(oui);
+                        pref_ecrire("ristreo.ereporting_tot", if oui { "oui" } else { "non" });
+                    } />" Afficher E-reporting dans le menu dès maintenant"</label>
+            })}
             {move || if c.pa.get().is_none() { view! { <Squelette /> }.into_any() } else {
                 view! {
                     <fieldset class="choix-radio-groupe">
@@ -175,6 +213,7 @@ pub fn Plateforme() -> impl IntoView {
                     </div>
                 }.into_any()
             }}
+            {move || montrer_file().then(|| view! {
             <h3 class="regles-groupe">"Transmissions en attente ou en échec"</h3>
             <div class="dialogue-actions gauche">
                 <button class="btn" on:click=move |_| rejouer(c, None, "Envois relancés")>"Relancer maintenant"</button>
@@ -232,6 +271,7 @@ pub fn Plateforme() -> impl IntoView {
                     </div>
                 }.into_any(),
             }}
+            })}
         </section>
         {move || confirmation.get().then(|| view! {
             <Modal titre="Oublier la plateforme ?" alerte=true on_fermer=Callback::new(move |()| confirmation.set(false))>

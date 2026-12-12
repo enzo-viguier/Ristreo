@@ -154,7 +154,6 @@ pub fn date_regle(regles: &[Regle], cle: &str, jour: NaiveDate) -> Option<NaiveD
 }
 
 /// « depuis le 1er septembre 2026 » ou « à partir du 1er septembre 2027 », selon le jour.
-#[allow(dead_code)] // utilisée par Paramètres > Plateforme (tâche suivante)
 pub fn depuis_ou_a_partir(date: NaiveDate, jour: NaiveDate) -> String {
     if date <= jour {
         format!("depuis le {}", date_longue(date))
@@ -556,7 +555,7 @@ pub fn Regles(ouvrir: Option<(String, NaiveDate)>) -> impl IntoView {
     }
 }
 
-fn ev_coche(ev: &web_sys::Event) -> bool {
+pub fn ev_coche(ev: &web_sys::Event) -> bool {
     use wasm_bindgen::JsCast;
     ev.target()
         .and_then(|t| t.dyn_into::<web_sys::HtmlInputElement>().ok())

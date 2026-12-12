@@ -375,3 +375,6 @@ tr.selection { background: var(--surface-2); box-shadow: inset 3px 0 0 var(--acc
 .replie .nav-plus .nav-nom { display: none; }
 .replie .nav-plus-icone { display: inline; }
 .nav-badge.nav-date { background: var(--avertissement-fond); color: var(--avertissement-texte); font-weight: 600; white-space: nowrap; }
+
+/* J7 : boutons radio et cases à la couleur d'accent */
+input[type="radio"], input[type="checkbox"] { accent-color: var(--accent); }

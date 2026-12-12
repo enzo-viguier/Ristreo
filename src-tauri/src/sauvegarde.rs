@@ -105,6 +105,16 @@ pub async fn sauvegardes(app: AppHandle) -> R<EtatSauvegardes> {
     })
 }
 
+/// Ouvre le dossier des sauvegardes dans le gestionnaire de fichiers.
+#[tauri::command]
+pub async fn ouvrir_dossier_sauvegardes(app: AppHandle) -> R<()> {
+    use tauri_plugin_opener::OpenerExt;
+    let d = dossier(&app)?;
+    app.opener()
+        .open_path(d.display().to_string(), None::<&str>)
+        .map_err(texte)
+}
+
 #[tauri::command]
 pub async fn sauvegarder(app: AppHandle) -> R<String> {
     tauri::async_runtime::spawn_blocking(move || {
