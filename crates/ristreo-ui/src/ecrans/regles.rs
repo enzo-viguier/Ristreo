@@ -130,7 +130,6 @@ pub fn date_longue(d: NaiveDate) -> String {
 }
 
 /// « 1er janv. », « 15 mars » : badge de la barre latérale.
-#[allow(dead_code)] // branchée par la barre latérale (tâche suivante du J7)
 pub fn date_courte(d: NaiveDate) -> String {
     use chrono::Datelike;
     let mois = MOIS[d.month0() as usize];

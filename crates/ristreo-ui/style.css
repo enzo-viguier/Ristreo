@@ -367,3 +367,11 @@ tr.selection { background: var(--surface-2); box-shadow: inset 3px 0 0 var(--acc
 .ligne-regles.orange .lien { color: var(--avertissement-texte); }
 .ligne-regles.bloque { background: var(--avertissement-fond); color: var(--avertissement-texte); border: 2px solid var(--erreur); font-weight: 600; }
 .ligne-regles .btn { color: var(--texte); }
+/* J7 : barre latérale, groupe « Plus… » */
+.lateral ul + ul { margin-top: 0; }
+.nav-plus { color: var(--texte-doux); }
+.nav-plus:disabled { cursor: default; opacity: 1; }
+.nav-plus-icone { display: none; }
+.replie .nav-plus .nav-nom { display: none; }
+.replie .nav-plus-icone { display: inline; }
+.nav-badge.nav-date { background: var(--avertissement-fond); color: var(--avertissement-texte); font-weight: 600; white-space: nowrap; }

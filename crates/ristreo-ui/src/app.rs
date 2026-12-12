@@ -2,15 +2,16 @@
 
 use chrono::NaiveDate;
 use leptos::prelude::*;
-use ristreo_domaine::{Entreprise, Regle, TypeDocument};
+use ristreo_domaine::{Entreprise, Regle, Regles, TypeDocument, ereporting_visible};
 use serde::Deserialize;
 
 use crate::api::appeler;
 use crate::composants::{Bandeau, IndicateurSauvegarde, Modal, Squelette, Toasts};
 use crate::ecrans;
+use crate::ecrans::regles::{date_courte, etat_ligne, ligne_masquee};
 use crate::etat::{
     Commande, Ctx, Route, Section, Source, appliquer_preferences, ctx, entrees_navigation,
-    meme_ecran,
+    groupes_navigation, meme_ecran,
 };
 use crate::palette::Palette;
 use crate::util::{document_html, en_saisie, focus_sel, mod_actif, pref_ecrire};
@@ -187,9 +188,98 @@ fn Coque() -> impl IntoView {
     }
 }
 
+fn actif(c: Ctx, route: &Route) -> bool {
+    c.route.with(|cur| {
+        meme_ecran(cur, route)
+            || (matches!(route, Route::Documents) && matches!(cur, Route::Editeur(_)))
+    })
+}
+
+/// Une entrée de la barre latérale. Badge : nombre dans le nom accessible, pastille visuelle
+/// masquée aux lecteurs d'écran.
+fn entree(
+    c: Ctx,
+    (nom, route, touche): crate::etat::EntreeNav,
+    badge_regles: Memo<Option<String>>,
+) -> impl IntoView {
+    let r2 = route.clone();
+    let genre = match route {
+        Route::Relances => 1u8,
+        Route::Recues => 2,
+        Route::Regles(_) => 3,
+        _ => 0,
+    };
+    let compte = move || match genre {
+        1 => c.echues.get(),
+        2 => c.a_traiter.get(),
+        _ => 0,
+    };
+    let texte_badge = move || match genre {
+        3 => badge_regles.get(),
+        _ => Some(compte()).filter(|n| *n > 0).map(|n| n.to_string()),
+    };
+    let nom_acc = move || match (genre, compte(), badge_regles.get()) {
+        (1, n, _) if n > 0 => format!(
+            "{nom}, {n} {}",
+            if n > 1 {
+                "factures échues"
+            } else {
+                "facture échue"
+            }
+        ),
+        (2, n, _) if n > 0 => format!("{nom}, {n} à traiter"),
+        (3, _, Some(d)) => format!("{nom}, des valeurs légales changent le {d}"),
+        _ => nom.to_string(),
+    };
+    view! {
+        <li>
+            <button class="nav-entree" title=format!("{nom} (Ctrl+{touche})")
+                aria-keyshortcuts=format!("Control+{touche}")
+                aria-label=nom_acc
+                aria-current=move || actif(c, &r2).then_some("page")
+                on:click=move |_| c.aller(route.clone())>
+                <span class="nav-nom" aria-hidden="true">{nom}</span>
+                {move || texte_badge().map(|t| view! {
+                    <span class="nav-badge" class:nav-date=genre == 3 aria-hidden="true">{t}</span>
+                })}
+                <kbd class="nav-touche" aria-hidden="true">{format!("Ctrl+{touche}")}</kbd>
+            </button>
+        </li>
+    }
+}
+
 #[component]
 fn Navigation() -> impl IntoView {
     let c = ctx();
+    let echues = Memo::new(move |_| c.echues.get() > 0);
+    let ereporting = Memo::new(move |_| {
+        let jour = c.aujourdhui.get();
+        c.entreprise.with(|e| match e {
+            Some(e) => ereporting_visible(
+                e,
+                jour,
+                &Regles::new(c.regles.get()),
+                c.ereporting_tot.get(),
+            ),
+            None => c.ereporting_tot.get(),
+        })
+    });
+    // Date courte du prochain changement de règle ; aucune tant que la ligne du bandeau la dit
+    // déjà sur l'écran affiché (Documents).
+    let badge_regles = Memo::new(move |_| {
+        let jour = c.aujourdhui.get();
+        let e = c.renouveler.with(|l| etat_ligne(l, jour))?;
+        let ligne_visible = matches!(c.route.get(), Route::Documents)
+            && !ligne_masquee(&e, &c.regles_masquees.get(), jour);
+        (!ligne_visible).then(|| date_courte(e.date))
+    });
+    // Le groupe s'ouvre de lui-même quand l'écran affiché en fait partie.
+    let ouvert = move || {
+        c.nav_plus.get() || {
+            let (_, plus) = groupes_navigation(echues.get(), ereporting.get());
+            plus.iter().any(|e| actif(c, &e.1))
+        }
+    };
     view! {
         <nav class="lateral" aria-label="Navigation principale">
             <div class="logo">
@@ -198,55 +288,39 @@ fn Navigation() -> impl IntoView {
                 <img class="logo-petit logo-clair" src="ristreo-symbole-principal.svg" alt="Ristréo" />
                 <img class="logo-petit logo-sombre" src="ristreo-symbole-blanc.svg" alt="" />
             </div>
-            <ul>
-                {entrees_navigation().into_iter().enumerate().map(|(i, (nom, route, touche))| {
-                    let r2 = route.clone();
-                    let r3 = route.clone();
-                    let genre = match route {
-                        Route::Relances => 1u8,
-                        Route::Recues => 2,
-                        Route::Regles(_) => 3,
-                        _ => 0,
-                    };
-                    // Badge : nombre dans le nom accessible, pastille visuelle masquée aux lecteurs d'écran.
-                    let badge = move || match genre {
-                        1 => c.echues.get(),
-                        2 => c.a_traiter.get(),
-                        3 => c.renouveler.with(|r| r.len()),
-                        _ => 0,
-                    };
-                    let nom_acc = move || {
-                        let n = badge();
-                        match (nom, n) {
-                            (_, 0) => nom.to_string(),
-                            ("Relances", n) => format!("{nom}, {n} {}", if n > 1 { "factures échues" } else { "facture échue" }),
-                            ("Factures reçues", n) => format!("{nom}, {n} à traiter"),
-                            (_, _) => format!("{nom}, règles à renouveler"),
-                        }
-                    };
-                    view! {
-                        <li class:separe=move || i == 3 || i == 6>
-                            <button class="nav-entree" title=format!("{nom} (Ctrl+{touche})")
-                                aria-keyshortcuts=format!("Control+{touche}")
-                                aria-label=nom_acc
-                                aria-current=move || {
-                                    let actif = c.route.with(|cur| meme_ecran(cur, &r2)
-                                        || (matches!(r2, Route::Documents) && matches!(cur, Route::Editeur(_))));
-                                    actif.then_some("page")
+            {move || {
+                let (haut, plus) = groupes_navigation(echues.get(), ereporting.get());
+                let plus_actif = plus.iter().any(|e| actif(c, &e.1));
+                view! {
+                    <ul>{haut.into_iter().map(|e| entree(c, e, badge_regles)).collect_view()}</ul>
+                    <ul>
+                        <li class="separe">
+                            <button class="nav-entree nav-plus" aria-label=move || match badge_regles.get() {
+                                    Some(d) if !ouvert() => format!("Plus d'écrans, des valeurs légales changent le {d}"),
+                                    _ => "Plus d'écrans".to_string(),
                                 }
-                                on:click=move |_| c.aller(r3.clone())>
-                                <span class="nav-nom" aria-hidden="true">{nom}</span>
-                                {move || (badge() > 0).then(|| view! {
-                                    <span class="nav-badge" aria-hidden="true">
-                                        {move || if matches!(nom, "Règles") { "!".to_string() } else { badge().to_string() }}
-                                    </span>
+                                aria-expanded=move || ouvert().to_string() aria-controls="nav-plus"
+                                disabled=plus_actif title=plus_actif.then_some("L'écran ouvert est dans ce groupe")
+                                on:click=move |_| {
+                                    let o = !c.nav_plus.get_untracked();
+                                    c.nav_plus.set(o);
+                                    pref_ecrire("ristreo.nav_plus", if o { "oui" } else { "non" });
+                                }>
+                                <span class="nav-nom" aria-hidden="true">
+                                    {move || if ouvert() { "▾ Plus…" } else { "▸ Plus…" }}
+                                </span>
+                                <span class="nav-plus-icone" aria-hidden="true">"⋯"</span>
+                                {move || (!ouvert()).then(|| badge_regles.get()).flatten().map(|d| view! {
+                                    <span class="nav-badge nav-date" aria-hidden="true">{d}</span>
                                 })}
-                                <kbd class="nav-touche" aria-hidden="true">{format!("Ctrl+{touche}")}</kbd>
                             </button>
                         </li>
-                    }
-                }).collect_view()}
-            </ul>
+                    </ul>
+                    <ul id="nav-plus" hidden=move || !ouvert()>
+                        {plus.into_iter().map(|e| entree(c, e, badge_regles)).collect_view()}
+                    </ul>
+                }
+            }}
         </nav>
     }
 }
@@ -274,7 +348,7 @@ fn Aide() -> impl IntoView {
         ("Alt+N", "Nouveau client"),
         (
             "Ctrl+1 … Ctrl+9",
-            "Documents, Relances, Factures reçues, Clients, Carte, Mélanges, E-reporting, Règles, Paramètres",
+            "Documents, Relances, Factures reçues, Clients, Carte, Mélanges, E-reporting, Règles, Paramètres (même repliés dans « Plus… »)",
         ),
         ("/", "Aller à la recherche de l'écran"),
         ("Ctrl+B", "Replier la barre latérale"),

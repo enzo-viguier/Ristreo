@@ -45,7 +45,10 @@ pub enum Section {
 
 /// Ordre des entrées de la barre latérale (Ctrl+1 à Ctrl+9) : ce qui est « à traiter », puis ce
 /// qu'on prépare, puis l'administratif.
-pub fn entrees_navigation() -> Vec<(&'static str, Route, &'static str)> {
+/// Entrée de la barre latérale : nom, écran, chiffre du raccourci Ctrl.
+pub type EntreeNav = (&'static str, Route, &'static str);
+
+pub fn entrees_navigation() -> Vec<EntreeNav> {
     vec![
         ("Documents", Route::Documents, "1"),
         ("Relances", Route::Relances, "2"),
@@ -55,8 +58,34 @@ pub fn entrees_navigation() -> Vec<(&'static str, Route, &'static str)> {
         ("Mélanges", Route::Melanges, "6"),
         ("E-reporting", Route::Ereporting, "7"),
         ("Règles", Route::Regles(None), "8"),
-        ("Paramètres", Route::Parametres(Section::Interface), "9"),
+        ("Paramètres", Route::Parametres(Section::Entreprise), "9"),
     ]
+}
+
+/// Barre latérale (J7) : écrans essentiels en haut, les autres dans « Plus… ». Les entrées
+/// conditionnelles vont en bas du bloc du haut, pour ne pas faire bouger les autres.
+/// Les numéros Ctrl+1 à Ctrl+9 restent ceux de `entrees_navigation`.
+pub fn groupes_navigation(echues: bool, ereporting: bool) -> (Vec<EntreeNav>, Vec<EntreeNav>) {
+    let haut_si = |r: &Route| match r {
+        Route::Documents | Route::Clients(_) | Route::Carte | Route::Recues => true,
+        Route::Relances => echues,
+        Route::Ereporting => ereporting,
+        _ => false,
+    };
+    let rang = |r: &Route| match r {
+        Route::Documents => 0,
+        Route::Clients(_) => 1,
+        Route::Carte => 2,
+        Route::Recues => 3,
+        Route::Relances => 4,
+        Route::Ereporting => 5,
+        _ => 6,
+    };
+    let (mut haut, plus): (Vec<_>, Vec<_>) = entrees_navigation()
+        .into_iter()
+        .partition(|e| haut_si(&e.1));
+    haut.sort_by_key(|e| rang(&e.1));
+    (haut, plus)
 }
 
 pub fn meme_ecran(a: &Route, b: &Route) -> bool {
@@ -160,6 +189,10 @@ pub struct Ctx {
     pub maj_plus_tard: RwSignal<bool>,
     /// Jour (`AAAA-MM-JJ`) où la ligne des règles à renouveler a été masquée ; vide sinon.
     pub regles_masquees: RwSignal<String>,
+    /// Groupe « Plus… » de la barre latérale ouvert.
+    pub nav_plus: RwSignal<bool>,
+    /// E-reporting dans le menu avant la date d'obligation.
+    pub ereporting_tot: RwSignal<bool>,
 }
 
 impl Ctx {
@@ -195,6 +228,8 @@ impl Ctx {
             maj: RwSignal::new(None),
             maj_plus_tard: RwSignal::new(false),
             regles_masquees: RwSignal::new(pref("ristreo.bandeau_regles", "")),
+            nav_plus: RwSignal::new(pref("ristreo.nav_plus", "non") == "oui"),
+            ereporting_tot: RwSignal::new(pref("ristreo.ereporting_tot", "non") == "oui"),
         }
     }
 
@@ -444,4 +479,53 @@ pub fn appliquer_preferences(ctx: Ctx) {
             }
         }
     });
+}
+
+#[cfg(test)]
+mod tests_navigation {
+    use super::*;
+
+    fn noms(l: &[EntreeNav]) -> Vec<&'static str> {
+        l.iter().map(|e| e.0).collect()
+    }
+
+    #[test]
+    fn essentiel_en_haut_conditionnels_en_bas() {
+        let (haut, plus) = groupes_navigation(false, false);
+        assert_eq!(
+            noms(&haut),
+            ["Documents", "Clients", "Carte", "Factures reçues"]
+        );
+        assert_eq!(
+            noms(&plus),
+            [
+                "Relances",
+                "Mélanges",
+                "E-reporting",
+                "Règles",
+                "Paramètres"
+            ]
+        );
+        let (haut, plus) = groupes_navigation(true, true);
+        assert_eq!(
+            noms(&haut),
+            [
+                "Documents",
+                "Clients",
+                "Carte",
+                "Factures reçues",
+                "Relances",
+                "E-reporting"
+            ]
+        );
+        assert_eq!(noms(&plus), ["Mélanges", "Règles", "Paramètres"]);
+    }
+
+    #[test]
+    fn chaque_ecran_garde_son_raccourci() {
+        let (haut, plus) = groupes_navigation(true, false);
+        let mut touches: Vec<_> = haut.iter().chain(&plus).map(|e| e.2).collect();
+        touches.sort();
+        assert_eq!(touches, ["1", "2", "3", "4", "5", "6", "7", "8", "9"]);
+    }
 }
