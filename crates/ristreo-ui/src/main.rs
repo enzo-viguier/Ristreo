@@ -13,6 +13,9 @@ mod pa;
 mod palette;
 mod util;
 
+#[cfg(test)]
+mod garde_fous;
+
 fn main() {
     // Une panique (bogue) fige l'interface : on l'écrit dans la console de la webview et on
     // propose de recharger la fenêtre plutôt que de laisser l'utilisateur bloqué.
