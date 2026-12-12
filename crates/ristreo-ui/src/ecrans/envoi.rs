@@ -59,7 +59,7 @@ fn texte_piece_jointe(smtp: bool) -> &'static str {
     if smtp {
         "Le PDF du document est joint automatiquement."
     } else {
-        "Le PDF va être téléchargé dans Documents › Ristréo : joignez-le à votre message."
+        "Le PDF sera enregistré dans Documents › Ristréo : joignez-le à votre message."
     }
 }
 
@@ -262,7 +262,7 @@ pub fn DialogueEnvoi(
                             <div class="aide">{texte_piece_jointe(smtp)}</div>
                         </div>
                         {(!smtp).then(|| view! {
-                            <p class="doux">"Messagerie non configurée : « Ouvrir dans ma messagerie » prépare le message ; pour envoyer d'ici, configurez le serveur dans "
+                            <p class="doux">"Pour envoyer directement depuis Ristréo, configurez votre messagerie dans "
                                 <button class="lien" on:click=move |_| { fermer.run(()); c.aller(Route::Parametres(Section::Messagerie)); }>"Paramètres, Messagerie"</button>"."</p>
                         })}
                         {move || erreur_envoi.get().map(|m| view! { <p class="erreur-champ" role="alert">{m}</p> })}
@@ -378,7 +378,7 @@ mod tests {
     #[test]
     fn sans_smtp_le_dialogue_ne_promet_pas_de_piece_jointe() {
         assert!(!texte_piece_jointe(false).contains("joint automatiquement"));
-        assert!(texte_piece_jointe(false).contains("téléchargé"));
+        assert!(texte_piece_jointe(false).contains("enregistré dans Documents"));
         assert!(texte_piece_jointe(true).contains("joint automatiquement"));
     }
 }

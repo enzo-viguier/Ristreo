@@ -109,6 +109,8 @@ pub struct InfoEditeur {
     pub particulier: bool,
     /// Devis validé : au moins un envoi noté au journal.
     pub envoye: bool,
+    /// Devis dont la date de validité est dépassée.
+    pub expire: bool,
 }
 
 #[derive(Clone)]
@@ -295,16 +297,19 @@ where
         let sauver = sauver.clone();
         leptos::task::spawn_local(async move {
             en_vol.set(true);
+            // Une écriture suivie d'un passage sans changement reste « Enregistré ».
+            let mut ecrit_total = false;
             loop {
                 attente.set(false);
                 match sauver().await {
                     Ok(ecrit) => {
+                        ecrit_total |= ecrit;
                         if attente.try_get_untracked().unwrap_or(false)
                             && vivant.try_get_value().is_some()
                         {
                             continue;
                         }
-                        ctx.indicateur.set(if ecrit {
+                        ctx.indicateur.set(if ecrit_total {
                             Indicateur::Ok
                         } else {
                             Indicateur::Rien

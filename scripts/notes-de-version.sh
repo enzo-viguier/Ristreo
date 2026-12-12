@@ -17,6 +17,9 @@ if [ "${1:-}" = "--exiger" ]; then
   shift
 fi
 arg="${1:-HEAD}"
+case "$arg" in
+  -*) echo "Option inconnue : $arg (seule --exiger existe)." >&2; exit 2 ;;
+esac
 if git rev-parse -q --verify "$arg^{commit}" >/dev/null; then fin="$arg"; else fin=HEAD; fi
 case "$arg" in
   v[0-9]*) version="${arg#v}" ;;
@@ -25,7 +28,7 @@ esac
 
 # Section « ## X.Y.Z » de NOUVEAUTES.md (jusqu'à la suivante), sans les lignes vides du début.
 section=$({ git show "$fin:NOUVEAUTES.md" 2>/dev/null || true; } | awk -v v="$version" '
-  /^## / { dedans = ($2 == v); next }
+  /^## / { t = $2; sub(/^v/, "", t); dedans = (t == v); next }
   dedans { print }' | sed -e '/./,$!d')
 if [ -z "$section" ] && $exiger; then
   echo "::error::NOUVEAUTES.md n'a pas de section « ## $version » : écrivez les nouveautés pour l'utilisateur avant de publier (docs/publier-une-version.md)." >&2

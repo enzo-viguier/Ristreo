@@ -27,8 +27,8 @@ pub struct ResumeDocument {
     /// Facture ou avoir : état vis-à-vis de la plateforme agréée (J4).
     #[serde(default)]
     pub pa: Option<crate::EtatPa>,
-    /// Devis : date du premier envoi noté au journal (e-mail, messagerie ou « marqué envoyé »).
-    /// Calculé à la lecture, jamais stocké : un devis validé non envoyé n'en a pas.
+    /// Date du premier envoi noté au journal (e-mail, messagerie ou « marqué envoyé »), pour tout
+    /// document ; seul le libellé des devis s'en sert. Calculé à la lecture, jamais stocké.
     #[serde(default)]
     pub envoye_le: Option<NaiveDate>,
 }

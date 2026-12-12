@@ -108,6 +108,19 @@ fn marquer_envoye_refuse_brouillon_et_facture() {
 }
 
 #[test]
+fn marquer_envoye_refuse_un_devis_deja_envoye_ou_accepte() {
+    let mut base = base(&sas());
+    let id = devis_valide(&mut base);
+    base.journaliser_envoi(id, &envoi("smtp"), H).unwrap();
+    assert!(base.marquer_envoye(id, H).is_err());
+    let accepte = devis_valide(&mut base);
+    base.changer_statut(accepte, Statut::Accepte, H).unwrap();
+    assert!(base.marquer_envoye(accepte, H).is_err());
+    assert_eq!(base.envois(id).unwrap().len(), 1);
+    assert!(base.envois(accepte).unwrap().is_empty());
+}
+
+#[test]
 fn une_relance_ne_rend_pas_un_document_envoye() {
     let mut base = base(&sas());
     let id = devis_valide(&mut base);

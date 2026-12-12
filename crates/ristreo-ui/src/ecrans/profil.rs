@@ -140,6 +140,9 @@ fn SectionEntreprise(
     surligne: RwSignal<bool>,
     /// Pré-remplissage sans forme sûre : le choix est vidé jusqu'à ce que l'utilisateur choisisse.
     forme_a_choisir: RwSignal<bool>,
+    /// Le message « à choisir » est une erreur (après une tentative de continuer, ou dans Profil)
+    /// plutôt qu'une aide neutre.
+    insister: RwSignal<bool>,
 ) -> impl IntoView {
     let numero = RwSignal::new(String::new());
     let en_cours = RwSignal::new(false);
@@ -233,8 +236,8 @@ fn SectionEntreprise(
             <div class="champ">
                 <label for="profil-forme">"Forme juridique"<span class="requis" aria-hidden="true">" *"</span></label>
                 <select id="profil-forme" aria-required="true"
-                    aria-invalid=move || forme_a_choisir.get().then_some("true")
-                    aria-describedby=move || forme_a_choisir.get().then_some("profil-forme-aide")
+                    aria-invalid=move || (forme_a_choisir.get() && insister.get()).then_some("true")
+                    aria-describedby="profil-forme-aide"
                     prop:value=move || if forme_a_choisir.get() { String::new() } else { ent.with(|e| forme_cle(&e.forme).to_string()) }
                     on:change=move |ev| {
                         let v = valeur_evt(&ev);
@@ -245,16 +248,23 @@ fn SectionEntreprise(
                         forme_a_choisir.set(false);
                         if let Some(m) = modif { m.0.update(|n| *n += 1); }
                     }>
-                    {move || forme_a_choisir.get().then(|| view! { <option value="" selected>"À choisir…"</option> })}
+                    {move || forme_a_choisir.get().then(|| view! { <option value="" selected disabled>"À choisir…"</option> })}
                     {[("micro", "Micro-entrepreneur"), ("ei", "Entreprise individuelle au réel"), ("eurl", "EURL"),
                       ("sarl", "SARL"), ("sas", "SAS"), ("sasu", "SASU"), ("sa", "SA"), ("autre", "Autre")]
                         .into_iter().map(|(v, l)| view! {
                             <option value=v selected=move || !forme_a_choisir.get() && ent.with(|e| forme_cle(&e.forme) == v)>{l}</option>
                         }).collect_view()}
                 </select>
-                {move || forme_a_choisir.get().then(|| view! {
-                    <div id="profil-forme-aide" class="erreur-champ" role="alert">{FORME_A_CHOISIR}</div>
-                })}
+                <div id="profil-forme-aide">
+                    {move || match (forme_a_choisir.get(), insister.get()) {
+                        (true, true) => view! { <div class="erreur-champ" role="alert">{FORME_A_CHOISIR}</div> }.into_any(),
+                        (true, false) => view! { <div class="aide">{FORME_A_CHOISIR}</div> }.into_any(),
+                        // Une EURL est une SARL et une SASU une SAS : l'INSEE ne les distingue plus.
+                        _ if ent.with(|e| matches!(e.forme, FormeJuridique::Sarl | FormeJuridique::Sas)) =>
+                            view! { <div class="aide">"Seul associé ? Choisissez EURL ou SASU."</div> }.into_any(),
+                        _ => ().into_any(),
+                    }}
+                </div>
             </div>
             {move || autre.get().then(|| view! {
                 <Champ label="Forme juridique (précisez)" etat=ent
@@ -622,6 +632,7 @@ fn preparer(
     ent: RwSignal<Entreprise>,
     pret: RwSignal<bool>,
     erreur: RwSignal<Option<String>>,
+    forme_a_choisir: RwSignal<bool>,
 ) -> impl Fn() + Clone + 'static {
     let c = ctx();
     let modif = RwSignal::new(0u64);
@@ -630,7 +641,13 @@ fn preparer(
     let reference = StoredValue::new(None::<Entreprise>);
     autosave(c, modif, move || async move {
         let e = ent.get_untracked();
-        if reference.get_value().as_ref() == Some(&e) {
+        // Forme non déduite du SIREN : rien n'est enregistré tant qu'elle n'est pas choisie,
+        // sinon l'ancienne forme (micro-entrepreneur par défaut) partirait avec le reste.
+        if !a_enregistrer(
+            &e,
+            reference.get_value().as_ref(),
+            forme_a_choisir.get_untracked(),
+        ) {
             return Ok(false);
         }
         appeler::<()>(
@@ -734,7 +751,8 @@ pub fn Profil() -> impl IntoView {
     let pret = RwSignal::new(false);
     let erreur = RwSignal::new(None::<String>);
     let surligne = RwSignal::new(false);
-    let charger = preparer(ent, pret, erreur);
+    let forme_a_choisir = RwSignal::new(false);
+    let charger = preparer(ent, pret, erreur, forme_a_choisir);
     charger();
     let c = ctx();
     let aller = Callback::new(move |id: String| focus_id(cible_anomalie(&id).1.to_string()));
@@ -759,7 +777,7 @@ pub fn Profil() -> impl IntoView {
             view! {
                 <Recap on_aller=aller />
                 <div id="profil-activite"></div>
-                <SectionEntreprise ent surligne forme_a_choisir=RwSignal::new(false) />
+                <SectionEntreprise ent surligne forme_a_choisir insister=RwSignal::new(true) />
                 <SectionTva ent periode_libre=false />
                 <SectionCoordonnees ent />
                 <SectionActivite ent />
@@ -779,10 +797,13 @@ pub fn Assistant() -> impl IntoView {
     let surligne = RwSignal::new(false);
     let etape = RwSignal::new(1u8);
     let forme_a_choisir = RwSignal::new(false);
-    let charger = preparer(ent, pret, erreur);
+    // « Continuer » essayé sans forme : le message devient une erreur.
+    let insister = RwSignal::new(false);
+    let charger = preparer(ent, pret, erreur, forme_a_choisir);
     charger();
     let suivant = move || {
         if let Some(champ) = etape_bloquee(etape.get_untracked(), forme_a_choisir.get_untracked()) {
+            insister.set(true);
             focus_id(champ.into());
             return;
         }
@@ -856,7 +877,7 @@ pub fn Assistant() -> impl IntoView {
                 </p>
                 <div class="etape" on:keydown=touche>
                     {move || match etape.get() {
-                        1 => view! { <SectionEntreprise ent surligne forme_a_choisir /> }.into_any(),
+                        1 => view! { <SectionEntreprise ent surligne forme_a_choisir insister /> }.into_any(),
                         2 => view! { <SectionTva ent periode_libre=true /> }.into_any(),
                         3 => view! { <SectionCoordonnees ent /> }.into_any(),
                         4 => view! { <div id="profil-activite"></div><SectionActivite ent /> }.into_any(),
@@ -889,7 +910,12 @@ struct Preremplissage {
     forme_trouvee: bool,
 }
 
-const FORME_A_CHOISIR: &str = "Forme juridique à choisir : nous n'avons pas pu la déduire.";
+const FORME_A_CHOISIR: &str = "Choisissez votre forme juridique : le numéro SIREN ne suffit pas à la connaître. Elle détermine les mentions de vos devis et factures.";
+
+/// Profil à écrire : changé depuis la référence, et pas de forme juridique encore à choisir.
+fn a_enregistrer(e: &Entreprise, reference: Option<&Entreprise>, forme_a_choisir: bool) -> bool {
+    !forme_a_choisir && reference != Some(e)
+}
 
 /// Assistant : champ qui empêche de quitter l'étape (son identifiant), ou `None`. Une forme
 /// juridique non déduite du SIREN doit être choisie : elle décide des mentions (EI, capital, RCS).
@@ -903,7 +929,27 @@ fn focus_etape() {
 
 #[cfg(test)]
 mod tests {
-    use super::etape_bloquee;
+    use super::{a_enregistrer, etape_bloquee};
+    use ristreo_domaine::{Entreprise, FormeJuridique};
+
+    #[test]
+    fn forme_a_choisir_rien_n_est_enregistre() {
+        // Pré-remplissage sans forme : la forme par défaut (micro) ne doit pas partir.
+        let vierge = Entreprise::default();
+        let prerempli = Entreprise {
+            denomination: "Société européenne".into(),
+            ..Entreprise::default()
+        };
+        assert!(!a_enregistrer(&prerempli, Some(&vierge), true));
+        assert!(a_enregistrer(&prerempli, Some(&vierge), false));
+        // Rien de changé : rien à écrire.
+        assert!(!a_enregistrer(&vierge, Some(&vierge), false));
+        let sas = Entreprise {
+            forme: FormeJuridique::Sas,
+            ..prerempli
+        };
+        assert!(a_enregistrer(&sas, None, false));
+    }
 
     #[test]
     fn assistant_refuse_d_avancer_sans_forme_juridique() {

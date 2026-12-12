@@ -216,22 +216,32 @@ pub fn Editeur(source: Source) -> impl IntoView {
     // Devis validé : date du premier envoi noté au journal, relue après chaque envoi.
     let envoye_le = RwSignal::new(None::<chrono::NaiveDate>);
     let version_envoi = RwSignal::new(0u64);
-    Effect::new(move |_| {
-        version_envoi.track();
-        let (id, verrouille) = doc.with(|d| {
+    // Relu seulement quand le document ouvert ou son verrouillage change, pas à chaque frappe.
+    let devis_verrouille = Memo::new(move |_| {
+        doc.with(|d| {
             (
                 d.id,
                 d.type_document == TypeDocument::Devis && !d.est_brouillon(),
             )
-        });
+        })
+    });
+    let lecture_envoi = StoredValue::new(0u64);
+    Effect::new(move |_| {
+        version_envoi.track();
+        let (id, verrouille) = devis_verrouille.get();
+        lecture_envoi.update_value(|n| *n += 1);
+        let moi = lecture_envoi.get_value();
         if id.is_nil() || !verrouille {
             envoye_le.set(None);
             return;
         }
         leptos::task::spawn_local(async move {
-            if let Ok(e) =
+            let e =
                 appeler::<Option<chrono::NaiveDate>>("envoye_le", serde_json::json!({"id": id}))
-                    .await
+                    .await;
+            // Une réponse plus ancienne qu'une lecture suivante est ignorée.
+            if let Ok(e) = e
+                && lecture_envoi.try_get_value() == Some(moi)
             {
                 let _ = envoye_le.try_set(e);
             }
@@ -357,8 +367,10 @@ pub fn Editeur(source: Source) -> impl IntoView {
     // Informations pour la palette.
     Effect::new(move |_| {
         let envoye = envoye_le.with(Option::is_some);
+        let expire = doc.with(|d| d.est_expire(c.aujourdhui.get()));
         let info = doc.with(|d| InfoEditeur {
             envoye,
+            expire,
             type_document: d.type_document,
             statut: d.statut,
             enregistre: !d.id.is_nil(),
@@ -516,7 +528,11 @@ pub fn Editeur(source: Source) -> impl IntoView {
             match appeler::<()>("marquer_envoye", serde_json::json!({"id": id})).await {
                 Ok(()) => {
                     let _ = version_envoi.try_update(|v| *v += 1);
-                    c.toast("Devis marqué comme envoyé.");
+                    c.toast("Devis noté comme envoyé aujourd'hui.");
+                    // Le bouton disparaît : le focus passe à l'action principale qui le remplace.
+                    crate::util::dans(150, || {
+                        crate::util::focus_sel(".entete-actions .btn.principal")
+                    });
                 }
                 Err(m) => {
                     let _ = erreur.try_set(Some(m));
@@ -839,10 +855,10 @@ pub fn Editeur(source: Source) -> impl IntoView {
                 {move || (!brouillon.get()).then(|| view! {
                     <p class="bandeau-info" role="note">
                         {move || doc.with(|d| match (d.type_document, envoye_le.get()) {
-                            (TypeDocument::Devis, Some(e)) => format!("Envoyé le {} — non modifiable", date_fr(e)),
-                            (TypeDocument::Devis, None) => format!("Validé le {} — non modifiable, pas encore envoyé au client", date_fr(d.date_emission)),
-                            (TypeDocument::Facture, _) => format!("Validée le {} — non modifiable", date_fr(d.date_emission)),
-                            (TypeDocument::Avoir, _) => format!("Validé le {} — non modifiable", date_fr(d.date_emission)),
+                            (TypeDocument::Devis, Some(e)) => format!("Envoyé le {} : non modifiable.", date_fr(e)),
+                            (TypeDocument::Devis, None) => format!("Validé le {} : non modifiable. Pas encore envoyé au client.", date_fr(d.date_emission)),
+                            (TypeDocument::Facture, _) => format!("Validée le {} : non modifiable.", date_fr(d.date_emission)),
+                            (TypeDocument::Avoir, _) => format!("Validé le {} : non modifiable.", date_fr(d.date_emission)),
                         })}
                         {doc.with(|d| d.facture_origine.as_ref().or(d.avenant_de.as_ref()).map(|r|
                             format!(" · se rapporte à {} du {}", r.numero, date_fr(r.date))))}
@@ -1145,14 +1161,22 @@ fn ActionsEditeur(
                         v.push(btn("Supprimer le brouillon", "", supprimer, false).into_any());
                     }
                 }
-                (true, Statut::Envoye) if !expire.get() => {
+                (true, Statut::Envoye) if !expire.get() && !envoye.get() => {
+                    // À envoyer : l'envoi est l'étape suivante.
+                    v.push(btn("Envoyer par e-mail", "Ctrl+Maj+M", envoyer, true).into_any());
+                    v.push(btn("Marquer comme envoyé", "", marquer_envoye, false).into_any());
+                    v.push(btn("Télécharger le PDF", "Ctrl+E", exporter, false).into_any());
                     v.push(btn("Marquer accepté", "", Callback::new(move |()| statut.run(Statut::Accepte)), false).into_any());
                     v.push(btn("Marquer refusé", "", Callback::new(move |()| statut.run(Statut::Refuse)), false).into_any());
+                    v.push(btn("Nouvelle version", "", Callback::new(move |()| derive.run("nouvelle_version")), false).into_any());
+                    v.push(btn("Dupliquer", "Ctrl+D", Callback::new(move |()| derive.run("dupliquer")), false).into_any());
+                }
+                (true, Statut::Envoye) if !expire.get() => {
+                    // Envoyé : on attend la réponse du client.
+                    v.push(btn("Marquer accepté", "", Callback::new(move |()| statut.run(Statut::Accepte)), true).into_any());
+                    v.push(btn("Marquer refusé", "", Callback::new(move |()| statut.run(Statut::Refuse)), false).into_any());
                     v.push(btn("Envoyer par e-mail", "Ctrl+Maj+M", envoyer, false).into_any());
-                    if !envoye.get() {
-                        v.push(btn("Marquer comme envoyé", "", marquer_envoye, false).into_any());
-                    }
-                    v.push(btn("Télécharger le PDF", "Ctrl+E", exporter, true).into_any());
+                    v.push(btn("Télécharger le PDF", "Ctrl+E", exporter, false).into_any());
                     v.push(btn("Nouvelle version", "", Callback::new(move |()| derive.run("nouvelle_version")), false).into_any());
                     v.push(btn("Dupliquer", "Ctrl+D", Callback::new(move |()| derive.run("dupliquer")), false).into_any());
                 }

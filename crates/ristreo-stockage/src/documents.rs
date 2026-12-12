@@ -14,8 +14,9 @@ use ristreo_domaine::{
 use crate::journal::{self, sha256_hex};
 use crate::{Base, Error, Result, code, date, depuis_code, lire_regles};
 
-/// Date (JJ locale, `AAAA-MM-JJ`) du premier envoi d'un document `d` noté au journal. Un devis
-/// validé reste au statut `envoye` (verrouillé, DEVIS §9) : seul ce calcul dit s'il est parti.
+/// Date (`AAAA-MM-JJ`) du premier envoi d'un document `d` noté au journal. Un devis validé reste
+/// au statut `envoye` (verrouillé, DEVIS §9) : seul ce calcul dit s'il est parti. L'horodatage est
+/// l'heure locale avec son décalage (RFC 3339) : le jour retenu est celui du fuseau de l'envoi.
 const ENVOYE_LE: &str = "(SELECT MIN(substr(j.horodatage, 1, 10)) FROM journal j
     WHERE j.document_id = d.id AND j.evenement = 'envoi'
       AND json_extract(j.donnees, '$.genre') = 'document')";

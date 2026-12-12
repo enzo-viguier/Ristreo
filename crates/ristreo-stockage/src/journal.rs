@@ -206,22 +206,29 @@ impl Base {
         Ok(())
     }
 
-    /// « Marquer comme envoyé » : devis remis en main propre ou par un autre moyen. Ajoute un
-    /// événement `envoi` de mode `manuel`, sans destinataire ni PDF ; ne modifie rien d'autre.
+    /// « Marquer comme envoyé » : devis validé, pas encore envoyé, remis en main propre ou par un
+    /// autre moyen. Ajoute un événement `envoi` de mode `manuel`, sans destinataire ni PDF ; ne
+    /// modifie rien d'autre.
     pub fn marquer_envoye(&mut self, document_id: uuid::Uuid, horodatage: &str) -> Result<()> {
-        let type_document: Option<String> = self
+        let etat: Option<(String, String)> = self
             .conn
             .query_row(
-                "SELECT type FROM document WHERE id = ?1",
+                "SELECT type, statut FROM document WHERE id = ?1",
                 [document_id.to_string()],
-                |r| r.get(0),
+                |r| Ok((r.get(0)?, r.get(1)?)),
             )
             .optional()?;
-        if type_document.as_deref() != Some("devis") {
-            return Err(Error::Transition {
-                de: type_document.unwrap_or_default(),
-                vers: "envoi manuel".into(),
-            });
+        let refus = |de: String| Error::Transition {
+            de,
+            vers: "envoi manuel".into(),
+        };
+        match etat {
+            Some((t, s)) if t == "devis" && s == "envoye" => {}
+            Some((t, s)) => return Err(refus(format!("{t} {s}"))),
+            None => return Err(refus(String::new())),
+        }
+        if self.envoye_le(document_id)?.is_some() {
+            return Err(refus("devis déjà envoyé".into()));
         }
         let envoi = Envoi {
             genre: GenreEnvoi::Document,

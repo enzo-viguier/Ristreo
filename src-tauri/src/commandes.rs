@@ -408,7 +408,8 @@ pub async fn marquer_envoye(etat: State<'_, Etat>, id: Uuid) -> R<()> {
         .marquer_envoye(id, &horodatage())
         .map_err(|e| match e {
             ristreo_stockage::Error::Transition { .. } => {
-                "Seul un devis validé peut être marqué comme envoyé.".to_string()
+                "Seul un devis validé et pas encore envoyé peut être marqué comme envoyé."
+                    .to_string()
             }
             e => texte(e),
         })
