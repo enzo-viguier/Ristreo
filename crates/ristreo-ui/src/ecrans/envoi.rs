@@ -53,6 +53,16 @@ fn PenalitesIndicatives(
     }
 }
 
+/// Un lien `mailto:` ne peut rien joindre : sans messagerie configurée, le PDF est enregistré
+/// dans Documents › Ristréo (commande `envoyer`, mode `messagerie`) pour être joint à la main.
+fn texte_piece_jointe(smtp: bool) -> &'static str {
+    if smtp {
+        "Le PDF du document est joint automatiquement."
+    } else {
+        "Le PDF va être téléchargé dans Documents › Ristréo : joignez-le à votre message."
+    }
+}
+
 fn separer(destinataires: &str) -> Vec<String> {
     destinataires
         .split([',', ';', ' ', '\n'])
@@ -247,7 +257,7 @@ pub fn DialogueEnvoi(
                         <div class="champ">
                             <label for="envoi-corps">"Message"</label>
                             <textarea id="envoi-corps" rows="9" prop:value=move || corps.get() on:input=move |e| corps.set(valeur_evt(&e))></textarea>
-                            <div class="aide">"Le PDF du document est joint automatiquement."</div>
+                            <div class="aide">{texte_piece_jointe(smtp)}</div>
                         </div>
                         {(!smtp).then(|| view! {
                             <p class="doux">"Messagerie non configurée : « Ouvrir dans ma messagerie » prépare le message ; pour envoyer d'ici, configurez le serveur dans "
@@ -356,5 +366,17 @@ pub fn Relances() -> impl IntoView {
             <DialogueEnvoi id relance=true fermer=Callback::new(move |()| relancer.set(None))
                 fait=Callback::new(move |()| version.update(|v| *v += 1)) />
         })}
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::texte_piece_jointe;
+
+    #[test]
+    fn sans_smtp_le_dialogue_ne_promet_pas_de_piece_jointe() {
+        assert!(!texte_piece_jointe(false).contains("joint automatiquement"));
+        assert!(texte_piece_jointe(false).contains("téléchargé"));
+        assert!(texte_piece_jointe(true).contains("joint automatiquement"));
     }
 }
