@@ -266,6 +266,9 @@ pub fn Toasts() -> impl IntoView {
 }
 
 /// Dialogue modal : focus piégé, Échap annule, Entrée active `.confirmer`, focus rendu à la fermeture.
+/// À l'ouverture, le focus va au premier élément actif (`[data-autofocus]`, `.confirmer`, puis
+/// champ ou bouton) ; s'il n'y en a pas encore (contenu en chargement), au dialogue lui-même, pour
+/// qu'Échap le ferme toujours.
 #[component]
 pub fn Modal(
     #[prop(into)] titre: Signal<String>,
@@ -278,15 +281,16 @@ pub fn Modal(
     let precedent = StoredValue::new_local(element_actif());
     Effect::new(move |_| {
         if let Some(r) = racine.get() {
-            let cible = r
-                .query_selector("[data-autofocus]")
-                .ok()
-                .flatten()
-                .or_else(|| r.query_selector(".confirmer").ok().flatten())
-                .or_else(|| r.query_selector("input, button").ok().flatten());
-            if let Some(h) = cible.and_then(|e| e.dyn_into::<web_sys::HtmlElement>().ok()) {
-                let _ = h.focus();
-            }
+            let cible = [
+                "[data-autofocus]:not([disabled])",
+                ".confirmer:not([disabled])",
+                "input:not([disabled]), select:not([disabled]), textarea:not([disabled]), button:not([disabled])",
+            ]
+            .into_iter()
+            .find_map(|sel| r.query_selector(sel).ok().flatten())
+            .and_then(|e| e.dyn_into::<web_sys::HtmlElement>().ok());
+            let racine: &web_sys::HtmlElement = &r;
+            let _ = cible.as_ref().unwrap_or(racine).focus();
         }
     });
     on_cleanup(move || {
@@ -354,8 +358,10 @@ pub fn Modal(
     };
     let titre_aria = move || titre.get();
     view! {
-        <div class=if palette { "voile haut" } else { "voile" }>
-            <div class=if palette { "dialogue palette" } else { "dialogue" } node_ref=racine
+        // Un clic sur le voile ne sort pas le focus du dialogue (Échap et Tab y restent actifs).
+        <div class=if palette { "voile haut" } else { "voile" }
+            on:mousedown=|e: web_sys::MouseEvent| if e.target() == e.current_target() { e.prevent_default() }>
+            <div class=if palette { "dialogue palette" } else { "dialogue" } node_ref=racine tabindex="-1"
                 role=if alerte { "alertdialog" } else { "dialog" }
                 aria-modal="true" aria-label=titre_aria on:keydown=touche>
                 <h2 class=if palette { "sr-only" } else { "" }>{move || titre.get()}</h2>

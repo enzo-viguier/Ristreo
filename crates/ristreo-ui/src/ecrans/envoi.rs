@@ -146,6 +146,8 @@ pub fn DialogueEnvoi(
                         charger_pa(c, id, etat, phrase_pa, operation);
                     }
                     let _ = prep.try_set(Some(p));
+                    // Contenu arrivé après l'ouverture : le focus passe du dialogue au premier champ.
+                    crate::util::focus_id("envoi-destinataires".into());
                 }
                 Err(m) => {
                     let _ = erreur.try_set(Some(m));

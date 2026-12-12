@@ -126,6 +126,7 @@ legend { font: 600 1rem var(--police-titre); padding: 0 0.4rem; }
 .voile { position: fixed; inset: 0; background: rgb(30 18 12 / 0.55); display: grid; place-items: center; z-index: 50; }
 .voile.haut { place-items: start center; padding-top: 12vh; }
 .dialogue { background: var(--surface); border: 1px solid var(--bordure); border-radius: 10px; padding: 1.25rem; width: min(520px, 92vw); max-height: 85vh; overflow: auto; box-shadow: 0 12px 40px rgb(0 0 0 / 0.3); animation: entree 120ms ease-out; }
+.dialogue:focus { outline: none; } /* focus de repli à l'ouverture (contenu en chargement) : pas de cadre sur tout le dialogue */
 .dialogue h2 { margin-bottom: 0.75rem; }
 .dialogue p { margin: 0 0 0.75rem; }
 .dialogue-actions { display: flex; justify-content: flex-end; gap: 0.5rem; margin-top: 1rem; }
