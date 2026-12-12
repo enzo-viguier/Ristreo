@@ -170,7 +170,8 @@ pub fn Melanges() -> impl IntoView {
         <TitreEcran titre="Mélanges">
             <button class="btn principal" on:click=move |_| ouvrir(Melange::default())>"Nouveau Mélange"</button>
         </TitreEcran>
-        <p class="doux">"Mélange : modèle réutilisable de lignes et conditions. Appliquer un Mélange copie son contenu dans le document. Modifier le document ne change pas le Mélange."</p>
+        <crate::composants::Intro phrase="Modèles de lignes et de conditions à appliquer à un devis ou une facture."
+            detail="Appliquer un Mélange copie son contenu dans le document. Modifier ensuite le document ne change pas le Mélange." />
         <Bandeau erreur reessayer=Callback::new(move |()| version.update(|v| *v += 1)) />
         <div class="deux-col">
             <div>

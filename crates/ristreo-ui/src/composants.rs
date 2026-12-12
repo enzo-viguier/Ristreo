@@ -203,6 +203,22 @@ pub fn Vide(
     }
 }
 
+/// Message d'en-tête d'écran : une phrase, le reste derrière « En savoir plus ».
+#[component]
+pub fn Intro(
+    #[prop(into)] phrase: String,
+    #[prop(optional, into)] detail: Option<String>,
+) -> impl IntoView {
+    view! {
+        <div class="intro-ecran">
+            <p class="doux">{phrase}</p>
+            {detail.map(|d| view! {
+                <details class="en-savoir"><summary>"En savoir plus"</summary><p class="doux">{d}</p></details>
+            })}
+        </div>
+    }
+}
+
 #[component]
 pub fn TitreEcran(
     #[prop(into)] titre: String,

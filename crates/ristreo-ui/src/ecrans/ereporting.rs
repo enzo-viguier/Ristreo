@@ -264,7 +264,8 @@ pub fn Ereporting() -> impl IntoView {
 
     view! {
         <TitreEcran titre="E-reporting" />
-        <p class="doux">"Les ventes et encaissements qui ne passent pas par une facture électronique, à transmettre par la plateforme."</p>
+        <crate::composants::Intro phrase="Ventes aux particuliers ou à l'étranger, et encaissements, à déclarer par votre plateforme."
+            detail="Ce sont les opérations qui ne passent pas par une facture électronique entre entreprises françaises. Ristréo les prépare ; la plateforme agréée les transmet à l'administration." />
         <Bandeau erreur reessayer=Callback::new(move |()| { version.update(|v| *v += 1); proposer(); }) />
         <div role="tablist" aria-label="Genre de déclaration" class="onglets-tablist">
             <button role="tab" id="onglet-transactions" aria-controls="panneau-ereporting"

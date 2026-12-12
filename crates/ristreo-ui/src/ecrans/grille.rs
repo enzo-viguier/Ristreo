@@ -163,6 +163,9 @@ pub fn GrilleVue(
     /// Mélanges à variables : colonne « Formule » et vérification sous le champ.
     #[prop(optional)]
     variables: Option<Signal<Vec<Variable>>>,
+    /// Masque la ligne d'aide des raccourcis (elle reste dans l'aide `?`).
+    #[prop(optional)]
+    sans_aide: bool,
 ) -> impl IntoView {
     let c = ctx();
     let requete = RwSignal::new((0u64, String::new()));
@@ -644,7 +647,9 @@ pub fn GrilleVue(
                 <button class="btn petit" on:click=move |_| ajouter(GenreLigne::Section)>"+ Titre de section " <kbd>"Alt+S"</kbd></button>
             </div>
         })}
-        <p class="aide">"Entrée : ligne suivante · Alt+↑/↓ : déplacer · Ctrl+Suppr : supprimer · Alt+S : section · Alt+T : texte"</p>
+        {(!sans_aide).then(|| view! {
+            <p class="aide">"Entrée : ligne suivante · Alt+↑/↓ : déplacer · Ctrl+Suppr : supprimer · Alt+S : section · Alt+T : texte · ? : toutes les touches"</p>
+        })}
     }
 }
 

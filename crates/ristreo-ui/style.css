@@ -378,3 +378,8 @@ tr.selection { background: var(--surface-2); box-shadow: inset 3px 0 0 var(--acc
 
 /* J7 : boutons radio et cases à la couleur d'accent */
 input[type="radio"], input[type="checkbox"] { accent-color: var(--accent); }
+/* J7 : message d'en-tête court, détail repliable */
+.intro-ecran { margin-bottom: 1rem; }
+.intro-ecran > p { margin: 0; }
+.en-savoir > summary { cursor: pointer; color: var(--texte-doux); font-size: 0.875rem; width: fit-content; }
+.en-savoir > p { margin: 0.35rem 0 0; max-width: 50rem; }

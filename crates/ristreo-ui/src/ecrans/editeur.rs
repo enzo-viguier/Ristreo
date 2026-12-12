@@ -204,6 +204,15 @@ fn parse_date(s: &str) -> Option<chrono::NaiveDate> {
 #[component]
 pub fn Editeur(source: Source) -> impl IntoView {
     let c = ctx();
+    // Aide des raccourcis sous la grille : aux 3 premières ouvertures de l'éditeur, puis par `?`.
+    let ouvertures = crate::util::pref_lire("ristreo.aide_grille")
+        .and_then(|n| n.parse::<u32>().ok())
+        .unwrap_or(0);
+    crate::util::pref_ecrire(
+        "ristreo.aide_grille",
+        &ouvertures.saturating_add(1).to_string(),
+    );
+    let sans_aide = ouvertures >= 3;
     let doc = RwSignal::new(Document::default());
     let grille = Grille::nouvelle();
     let locaux = Locaux::nouveau();
@@ -924,7 +933,7 @@ pub fn Editeur(source: Source) -> impl IntoView {
                             })}
                         </div>
                         <GrilleVue grille lecture_seule=Signal::derive(move || !brouillon.get()) franchise=Signal::derive(move || franchise.get())
-                            taux=Signal::derive(move || c.taux_tva()) unites=unites modif=notifier prefixe="ed" options=est_devis.get_untracked() />
+                            taux=Signal::derive(move || c.taux_tva()) unites=unites modif=notifier prefixe="ed" options=est_devis.get_untracked() sans_aide />
                         <Sous locaux doc grille franchise=Signal::derive(move || franchise.get()) />
                         <section class="repliable">
                             <h2>

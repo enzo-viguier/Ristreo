@@ -183,7 +183,7 @@ pub fn Carte() -> impl IntoView {
 
     view! {
         <TitreEcran titre="La Carte" />
-        <p class="doux">"La Carte : vos articles et prestations habituels. Ils se complètent tout seuls dans vos devis et factures."</p>
+        <crate::composants::Intro phrase="Vos articles et prestations habituels, proposés pendant la saisie." />
         <Bandeau erreur reessayer=Callback::new(move |()| version.update(|v| *v += 1)) />
         <div class="outils">
             <input type="search" data-recherche aria-label="Rechercher dans la Carte" placeholder="Rechercher (/)"

@@ -320,7 +320,8 @@ pub fn Relances() -> impl IntoView {
     });
     view! {
         <TitreEcran titre="Relances" />
-        <p class="doux">"Factures validées dont l'échéance est dépassée et qui ne sont pas payées. Les pénalités affichées sont indicatives : elles ne sont jamais facturées automatiquement."</p>
+        <crate::composants::Intro phrase="Factures échues et non payées."
+            detail="Factures validées dont l'échéance est dépassée et qui ne sont pas payées. Les pénalités affichées sont indicatives : elles ne sont jamais facturées automatiquement." />
         <Bandeau erreur reessayer=Callback::new(move |()| version.update(|v| *v += 1)) />
         {move || match liste.get() {
             None if erreur.get().is_none() => view! { <Squelette /> }.into_any(),
