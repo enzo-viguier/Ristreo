@@ -626,21 +626,29 @@ fn preparer(
     let c = ctx();
     let modif = RwSignal::new(0u64);
     provide_context(Modif(modif));
+    // Profil tel que chargé ou dernièrement enregistré : rien à écrire s'il n'a pas changé.
+    let reference = StoredValue::new(None::<Entreprise>);
     autosave(c, modif, move || async move {
         let e = ent.get_untracked();
+        if reference.get_value().as_ref() == Some(&e) {
+            return Ok(false);
+        }
         appeler::<()>(
             "enregistrer_entreprise",
             serde_json::json!({ "entreprise": e }),
         )
         .await?;
+        reference.set_value(Some(e.clone()));
         c.entreprise.set(Some(e));
-        Ok(())
+        Ok(true)
     });
     move || {
         leptos::task::spawn_local(async move {
             match appeler::<Option<Entreprise>>("lire_entreprise", serde_json::json!({})).await {
                 Ok(e) => {
-                    ent.set(e.unwrap_or_else(entreprise_vierge));
+                    let e = e.unwrap_or_else(entreprise_vierge);
+                    reference.set_value(Some(e.clone()));
+                    ent.set(e);
                     erreur.set(None);
                     pret.set(true);
                 }

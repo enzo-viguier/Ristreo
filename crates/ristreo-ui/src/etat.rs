@@ -277,10 +277,12 @@ pub struct Modif(pub RwSignal<u64>);
 
 /// Enregistrement automatique : 600 ms après la dernière modification, immédiat à la sortie de
 /// l'écran (`flush`) ou sur « Réessayer ». Une seule requête en vol ; la suivante part à la fin.
+/// `sauver` renvoie `Ok(true)` s'il a écrit, `Ok(false)` sinon (rien n'a changé, nom manquant) :
+/// « Enregistré » ne s'affiche qu'après une écriture réelle.
 pub fn autosave<F, Fut>(ctx: Ctx, modif: RwSignal<u64>, sauver: F)
 where
     F: Fn() -> Fut + Clone + Send + Sync + 'static,
-    Fut: Future<Output = Result<(), String>> + 'static,
+    Fut: Future<Output = Result<bool, String>> + 'static,
 {
     let en_vol = RwSignal::new(false);
     let attente = RwSignal::new(false);
@@ -296,13 +298,17 @@ where
             loop {
                 attente.set(false);
                 match sauver().await {
-                    Ok(()) => {
+                    Ok(ecrit) => {
                         if attente.try_get_untracked().unwrap_or(false)
                             && vivant.try_get_value().is_some()
                         {
                             continue;
                         }
-                        ctx.indicateur.set(Indicateur::Ok);
+                        ctx.indicateur.set(if ecrit {
+                            Indicateur::Ok
+                        } else {
+                            Indicateur::Rien
+                        });
                     }
                     Err(e) => ctx.indicateur.set(Indicateur::Echec(e)),
                 }

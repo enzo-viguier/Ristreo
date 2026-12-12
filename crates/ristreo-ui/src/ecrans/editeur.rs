@@ -301,9 +301,9 @@ pub fn Editeur(source: Source) -> impl IntoView {
             .try_with_untracked(|d| d.est_brouillon())
             .unwrap_or(false)
         {
-            return Ok(());
+            return Ok(false);
         }
-        enregistrer(doc, grille, locaux).await.map(|_| ())
+        enregistrer(doc, grille, locaux).await.map(|_| true)
     });
     let notifier = Callback::new(move |()| modif.update(|n| *n += 1));
 

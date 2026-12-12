@@ -64,42 +64,9 @@ pub fn Melanges() -> impl IntoView {
         charger();
     });
 
-    let afficher = move |m: Melange| {
-        pct.set(
-            m.acompte
-                .as_ref()
-                .map(|a| saisie(a.pourcentage))
-                .unwrap_or_default(),
-        );
-        qual.set(
-            match m.acompte.as_ref().map(|a| a.qualification) {
-                Some(QualificationAcompte::Acompte) => "acompte",
-                Some(QualificationAcompte::Arrhes) => "arrhes",
-                None => "",
-            }
-            .into(),
-        );
-        validite.set(m.validite_jours.map(|j| j.to_string()).unwrap_or_default());
-        grille.charger(m.lignes.clone());
-        variables.set(m.variables.iter().map(var_vers_edit).collect());
-        erreur_enreg.set(None);
-        erreur_nom.set(None);
-        courant.set(m);
-        ouvert.set(true);
-        focus_id("melange-nom".into());
-    };
-    let ouvrir = move |m: Melange| {
-        c.flush.update(|n| *n += 1);
-        dans(0, move || afficher(m));
-    };
-
-    autosave(c, modif, move || async move {
+    // Mélange tel qu'affiché, depuis les champs de l'écran.
+    let construire = move || {
         let mut m = courant.get_untracked();
-        if m.nom.trim().is_empty() {
-            erreur_nom.set(Some("Le Mélange doit avoir un nom.".into()));
-            return Ok(());
-        }
-        erreur_nom.set(None);
         m.lignes = grille.lignes();
         m.validite_jours = validite.get_untracked().trim().parse().ok();
         m.acompte = match (decimal(&pct.get_untracked()), qual.get_untracked().as_str()) {
@@ -123,6 +90,50 @@ pub fn Melanges() -> impl IntoView {
                 defaut: decimal(&d.get_untracked()),
             })
             .collect();
+        m
+    };
+    // Mélange tel qu'ouvert ou dernièrement enregistré : rien à écrire s'il n'a pas changé.
+    let reference = StoredValue::new(None::<Melange>);
+    let afficher = move |m: Melange| {
+        pct.set(
+            m.acompte
+                .as_ref()
+                .map(|a| saisie(a.pourcentage))
+                .unwrap_or_default(),
+        );
+        qual.set(
+            match m.acompte.as_ref().map(|a| a.qualification) {
+                Some(QualificationAcompte::Acompte) => "acompte",
+                Some(QualificationAcompte::Arrhes) => "arrhes",
+                None => "",
+            }
+            .into(),
+        );
+        validite.set(m.validite_jours.map(|j| j.to_string()).unwrap_or_default());
+        grille.charger(m.lignes.clone());
+        variables.set(m.variables.iter().map(var_vers_edit).collect());
+        erreur_enreg.set(None);
+        erreur_nom.set(None);
+        courant.set(m);
+        reference.set_value(Some(construire()));
+        ouvert.set(true);
+        focus_id("melange-nom".into());
+    };
+    let ouvrir = move |m: Melange| {
+        c.flush.update(|n| *n += 1);
+        dans(0, move || afficher(m));
+    };
+
+    autosave(c, modif, move || async move {
+        if courant.with_untracked(|m| m.nom.trim().is_empty()) {
+            erreur_nom.set(Some("Le Mélange doit avoir un nom.".into()));
+            return Ok(false);
+        }
+        erreur_nom.set(None);
+        let m = construire();
+        if reference.get_value().as_ref() == Some(&m) {
+            return Ok(false);
+        }
         let r: Melange =
             match appeler("enregistrer_melange", serde_json::json!({"melange": m})).await {
                 Ok(r) => r,
@@ -134,8 +145,9 @@ pub fn Melanges() -> impl IntoView {
             };
         let _ = erreur_enreg.try_set(None);
         let _ = courant.try_update(|x| x.id = r.id);
+        reference.try_set_value(Some(Melange { id: r.id, ..m }));
         let _ = version.try_update(|v| *v += 1);
-        Ok(())
+        Ok(true)
     });
 
     let supprimer = move |_| {

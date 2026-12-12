@@ -329,7 +329,10 @@ pub fn Clients(ouvrir: Option<Option<Client>>) -> impl IntoView {
             }
         });
     };
+    // Fiche telle qu'ouverte ou dernièrement enregistrée : rien à écrire si elle n'a pas changé.
+    let reference = StoredValue::new(Client::default());
     let afficher = move |cl: Client, focus: bool| {
+        reference.set_value(cl.clone());
         charger_historique(cl.id);
         c.client_fiche.set((!cl.id.is_nil()).then(|| cl.clone()));
         erreur_nom.set(None);
@@ -357,19 +360,23 @@ pub fn Clients(ouvrir: Option<Option<Client>>) -> impl IntoView {
         let cl = courant.get_untracked();
         if cl.nom.trim().is_empty() {
             erreur_nom.set(Some("Le client doit avoir un nom.".into()));
-            return Ok(());
+            return Ok(false);
         }
         erreur_nom.set(None);
+        if reference.try_get_value().as_ref() == Some(&cl) {
+            return Ok(false);
+        }
         let r: Client = appeler("enregistrer_client", serde_json::json!({"client": cl})).await?;
         let nouveau = cl.id.is_nil();
         let _ = courant.try_update(|x| x.id = r.id);
+        reference.try_set_value(Client { id: r.id, ..cl });
         if nouveau {
             let _ = c.client_fiche.try_set(Some(r));
             let _ = version.try_update(|v| *v += 1);
         } else {
             let _ = version.try_update(|v| *v += 1);
         }
-        Ok(())
+        Ok(true)
     });
 
     let nouveau_nom = move |nom: String| {
