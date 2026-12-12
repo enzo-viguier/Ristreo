@@ -187,7 +187,7 @@ pub async fn a_un_logo(etat: State<'_, Etat>) -> R<bool> {
 }
 
 #[tauri::command]
-pub async fn rechercher_entreprise(numero: String) -> R<Entreprise> {
+pub async fn rechercher_entreprise(numero: String) -> R<crate::recherche::Preremplissage> {
     crate::recherche::rechercher(&numero).await
 }
 

@@ -135,7 +135,12 @@ fn entreprise_vierge() -> Entreprise {
 // --- Sections -----------------------------------------------------------------------------
 
 #[component]
-fn SectionEntreprise(ent: RwSignal<Entreprise>, surligne: RwSignal<bool>) -> impl IntoView {
+fn SectionEntreprise(
+    ent: RwSignal<Entreprise>,
+    surligne: RwSignal<bool>,
+    /// Pré-remplissage sans forme sûre : le choix est vidé jusqu'à ce que l'utilisateur choisisse.
+    forme_a_choisir: RwSignal<bool>,
+) -> impl IntoView {
     let numero = RwSignal::new(String::new());
     let en_cours = RwSignal::new(false);
     let echec = RwSignal::new(None::<String>);
@@ -150,13 +155,22 @@ fn SectionEntreprise(ent: RwSignal<Entreprise>, surligne: RwSignal<bool>) -> imp
         en_cours.set(true);
         echec.set(None);
         leptos::task::spawn_local(async move {
-            match appeler::<Entreprise>("rechercher_entreprise", serde_json::json!({"numero": n}))
-                .await
+            match appeler::<Preremplissage>(
+                "rechercher_entreprise",
+                serde_json::json!({"numero": n}),
+            )
+            .await
             {
-                Ok(r) => {
+                Ok(Preremplissage {
+                    entreprise: r,
+                    forme_trouvee,
+                }) => {
+                    forme_a_choisir.set(!forme_trouvee);
                     ent.update(|e| {
                         e.denomination = r.denomination;
-                        e.forme = r.forme;
+                        if forme_trouvee {
+                            e.forme = r.forme;
+                        }
                         e.adresse_siege = r.adresse_siege;
                         e.siren = r.siren;
                         e.siret = r.siret;
@@ -216,14 +230,32 @@ fn SectionEntreprise(ent: RwSignal<Entreprise>, surligne: RwSignal<bool>) -> imp
                     {move || echec.get().map(|m| view! { <span class="erreur-champ" role="alert">{m}</span> })}
                 </div>
             </div>
-            <Choix label="Forme juridique" etat=ent id="profil-forme"
-                lire=|e: &Entreprise| forme_cle(&e.forme).to_string()
-                ecrire=|e: &mut Entreprise, v: String| e.forme = forme_depuis(&v, &e.forme)
-                options=vec![
-                    ("micro".into(), "Micro-entrepreneur".into()), ("ei".into(), "Entreprise individuelle au réel".into()),
-                    ("eurl".into(), "EURL".into()), ("sarl".into(), "SARL".into()), ("sas".into(), "SAS".into()),
-                    ("sasu".into(), "SASU".into()), ("sa".into(), "SA".into()), ("autre".into(), "Autre".into()),
-                ] />
+            <div class="champ">
+                <label for="profil-forme">"Forme juridique"<span class="requis" aria-hidden="true">" *"</span></label>
+                <select id="profil-forme" aria-required="true"
+                    aria-invalid=move || forme_a_choisir.get().then_some("true")
+                    aria-describedby=move || forme_a_choisir.get().then_some("profil-forme-aide")
+                    prop:value=move || if forme_a_choisir.get() { String::new() } else { ent.with(|e| forme_cle(&e.forme).to_string()) }
+                    on:change=move |ev| {
+                        let v = valeur_evt(&ev);
+                        if v.is_empty() {
+                            return;
+                        }
+                        ent.update(|e| e.forme = forme_depuis(&v, &e.forme));
+                        forme_a_choisir.set(false);
+                        if let Some(m) = modif { m.0.update(|n| *n += 1); }
+                    }>
+                    {move || forme_a_choisir.get().then(|| view! { <option value="" selected>"À choisir…"</option> })}
+                    {[("micro", "Micro-entrepreneur"), ("ei", "Entreprise individuelle au réel"), ("eurl", "EURL"),
+                      ("sarl", "SARL"), ("sas", "SAS"), ("sasu", "SASU"), ("sa", "SA"), ("autre", "Autre")]
+                        .into_iter().map(|(v, l)| view! {
+                            <option value=v selected=move || !forme_a_choisir.get() && ent.with(|e| forme_cle(&e.forme) == v)>{l}</option>
+                        }).collect_view()}
+                </select>
+                {move || forme_a_choisir.get().then(|| view! {
+                    <div id="profil-forme-aide" class="erreur-champ" role="alert">{FORME_A_CHOISIR}</div>
+                })}
+            </div>
             {move || autre.get().then(|| view! {
                 <Champ label="Forme juridique (précisez)" etat=ent
                     lire=|e: &Entreprise| match &e.forme { FormeJuridique::Autre(t) => t.clone(), _ => String::new() }
@@ -719,7 +751,7 @@ pub fn Profil() -> impl IntoView {
             view! {
                 <Recap on_aller=aller />
                 <div id="profil-activite"></div>
-                <SectionEntreprise ent surligne />
+                <SectionEntreprise ent surligne forme_a_choisir=RwSignal::new(false) />
                 <SectionTva ent periode_libre=false />
                 <SectionCoordonnees ent />
                 <SectionActivite ent />
@@ -738,9 +770,14 @@ pub fn Assistant() -> impl IntoView {
     let erreur = RwSignal::new(None::<String>);
     let surligne = RwSignal::new(false);
     let etape = RwSignal::new(1u8);
+    let forme_a_choisir = RwSignal::new(false);
     let charger = preparer(ent, pret, erreur);
     charger();
     let suivant = move || {
+        if let Some(champ) = etape_bloquee(etape.get_untracked(), forme_a_choisir.get_untracked()) {
+            focus_id(champ.into());
+            return;
+        }
         etape.update(|e| *e = (*e + 1).min(5));
         focus_etape();
     };
@@ -811,7 +848,7 @@ pub fn Assistant() -> impl IntoView {
                 </p>
                 <div class="etape" on:keydown=touche>
                     {move || match etape.get() {
-                        1 => view! { <SectionEntreprise ent surligne /> }.into_any(),
+                        1 => view! { <SectionEntreprise ent surligne forme_a_choisir /> }.into_any(),
                         2 => view! { <SectionTva ent periode_libre=true /> }.into_any(),
                         3 => view! { <SectionCoordonnees ent /> }.into_any(),
                         4 => view! { <div id="profil-activite"></div><SectionActivite ent /> }.into_any(),
@@ -836,6 +873,35 @@ pub fn Assistant() -> impl IntoView {
     }
 }
 
+/// Réponse de la commande `rechercher_entreprise`.
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Preremplissage {
+    entreprise: Entreprise,
+    forme_trouvee: bool,
+}
+
+const FORME_A_CHOISIR: &str = "Forme juridique à choisir : nous n'avons pas pu la déduire.";
+
+/// Assistant : champ qui empêche de quitter l'étape (son identifiant), ou `None`. Une forme
+/// juridique non déduite du SIREN doit être choisie : elle décide des mentions (EI, capital, RCS).
+fn etape_bloquee(etape: u8, forme_a_choisir: bool) -> Option<&'static str> {
+    (etape == 1 && forme_a_choisir).then_some("profil-forme")
+}
+
 fn focus_etape() {
     focus_sel(".etape input, .etape select, .etape h2");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::etape_bloquee;
+
+    #[test]
+    fn assistant_refuse_d_avancer_sans_forme_juridique() {
+        assert_eq!(etape_bloquee(1, true), Some("profil-forme"));
+        assert_eq!(etape_bloquee(1, false), None);
+        // Les étapes suivantes ne dépendent pas de la forme (on ne les atteint pas sans elle).
+        assert_eq!(etape_bloquee(2, true), None);
+    }
 }

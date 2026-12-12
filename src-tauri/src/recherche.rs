@@ -45,21 +45,46 @@ pub fn normaliser(numero: &str) -> Result<String, String> {
     }
 }
 
-/// Codes de catégorie juridique INSEE les plus courants ; les autres restent à choisir.
+/// Forme juridique déduite de la catégorie juridique INSEE (niveau III, 4 chiffres).
+///
+/// Source : nomenclature des catégories juridiques de l'INSEE, version du 01/09/2022,
+/// https://www.insee.fr/fr/information/2028129 (fichier `cj_septembre_2022.xls`).
+/// - `1000` (entrepreneur individuel) : aucune, l'INSEE ne distingue pas micro-entrepreneur et
+///   entreprise individuelle au réel.
+/// - `5498` (EURL) et `5720` (SASU) ne figurent plus dans la nomenclature (fondues dans `5499` et
+///   `5710`) ; gardés pour les fiches anciennes. Une EURL est une SARL et une SASU une SAS :
+///   `5499` et `5710` restent exacts, l'utilisateur précise s'il est seul associé.
+/// - Sociétés d'exercice libéral (`5485`, `5585`, `5685`, `5785`), SPFPL (`5470`, `5570`,
+///   `5670`, `5770`), fonds à forme sociétale (`5520`, `5620`) et société européenne (`5800`) :
+///   aucune, leur sigle n'est pas celui de la variante la plus proche.
+///
+/// Tout code non couvert donne `None` : la forme est à choisir, jamais devinée.
 fn forme(code: Option<&str>) -> Option<FormeJuridique> {
-    Some(match code? {
-        "1000" => FormeJuridique::EiReel,
+    let code = code?;
+    Some(match code {
         "5498" => FormeJuridique::Eurl,
-        "5499" => FormeJuridique::Sarl,
-        "5710" => FormeJuridique::Sas,
         "5720" => FormeJuridique::Sasu,
-        c if c.starts_with("55") || c.starts_with("56") => FormeJuridique::Sa,
+        "5710" => FormeJuridique::Sas,
+        "5470" | "5485" | "5520" | "5570" | "5585" | "5620" | "5670" | "5685" => return None,
+        // 54 : SARL (nationale, d'économie mixte, coopératives…, et 5499 sans autre indication).
+        c if c.len() == 4 && c.starts_with("54") => FormeJuridique::Sarl,
+        // 55 : SA à conseil d'administration ; 56 : SA à directoire.
+        c if c.len() == 4 && (c.starts_with("55") || c.starts_with("56")) => FormeJuridique::Sa,
         _ => return None,
     })
 }
 
+/// Résultat du pré-remplissage : `forme_trouvee` est faux quand la catégorie INSEE ne donne pas
+/// de forme sûre ; l'interface demande alors de la choisir (la forme de `entreprise` est ignorée).
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Preremplissage {
+    pub entreprise: Entreprise,
+    pub forme_trouvee: bool,
+}
+
 /// Profil pré-rempli (champs trouvés seulement) ; message d'erreur actionnable sinon.
-pub async fn rechercher(numero: &str) -> Result<Entreprise, String> {
+pub async fn rechercher(numero: &str) -> Result<Preremplissage, String> {
     let numero = normaliser(numero)?;
     let indisponible = |e: reqwest::Error| {
         format!(
@@ -103,9 +128,10 @@ pub async fn rechercher(numero: &str) -> Result<Entreprise, String> {
         Some(c) if !c.is_empty() => format!("{c}, {voie}"),
         _ => voie,
     };
-    Ok(Entreprise {
+    let forme = forme(r.nature_juridique.as_deref());
+    let entreprise = Entreprise {
         denomination: r.nom_raison_sociale.or(r.nom_complet).unwrap_or_default(),
-        forme: forme(r.nature_juridique.as_deref()).unwrap_or_default(),
+        forme: forme.clone().unwrap_or_default(),
         adresse_siege: Adresse {
             ligne,
             code_postal: s.code_postal.unwrap_or_default(),
@@ -119,6 +145,10 @@ pub async fn rechercher(numero: &str) -> Result<Entreprise, String> {
             s.siret
         },
         ..Entreprise::default()
+    };
+    Ok(Preremplissage {
+        entreprise,
+        forme_trouvee: forme.is_some(),
     })
 }
 
@@ -135,17 +165,36 @@ mod tests {
     }
 
     #[test]
-    fn formes_courantes() {
+    fn un_code_connu_par_forme() {
+        assert_eq!(forme(Some("5499")), Some(FormeJuridique::Sarl));
+        assert_eq!(forme(Some("5458")), Some(FormeJuridique::Sarl));
+        assert_eq!(forme(Some("5498")), Some(FormeJuridique::Eurl));
         assert_eq!(forme(Some("5710")), Some(FormeJuridique::Sas));
+        assert_eq!(forme(Some("5720")), Some(FormeJuridique::Sasu));
         assert_eq!(forme(Some("5599")), Some(FormeJuridique::Sa));
-        assert_eq!(forme(Some("7120")), None);
+        assert_eq!(forme(Some("5699")), Some(FormeJuridique::Sa));
+    }
+
+    #[test]
+    fn code_inconnu_ou_ambigu_donne_none() {
+        // Entrepreneur individuel : micro ou réel, l'INSEE ne le dit pas.
+        assert_eq!(forme(Some("1000")), None);
+        // Société européenne (essai de la revue 0.2.0), SEL, SPFPL, fonds, associations.
+        for code in [
+            "5800", "5485", "5785", "5470", "5770", "5520", "7120", "9220", "54", "",
+        ] {
+            assert_eq!(forme(Some(code)), None, "{code}");
+        }
+        assert_eq!(forme(None), None);
     }
 
     /// Appel réseau réel : `cargo test -p ristreo -- --ignored`.
     #[test]
     #[ignore]
     fn recherche_reelle_par_siren() {
-        let e = tauri::async_runtime::block_on(rechercher("130025265")).unwrap();
+        let e = tauri::async_runtime::block_on(rechercher("130025265"))
+            .unwrap()
+            .entreprise;
         assert_eq!(e.siren.as_deref(), Some("130025265"));
         assert_eq!(e.adresse_siege.code_postal, "75007");
     }
