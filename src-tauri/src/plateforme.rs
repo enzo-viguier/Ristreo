@@ -395,10 +395,14 @@ pub async fn ereportings(etat: State<'_, Etat>) -> R<Vec<DeclarationEnregistree>
 pub async fn regles_a_renouveler_bientot(etat: State<'_, Etat>) -> R<Vec<(String, NaiveDate)>> {
     let base = base(&etat)?;
     let regles = base.regles().map_err(texte)?;
-    let entreprise = base.entreprise().map_err(texte)?.unwrap_or_default();
     let jour = aujourdhui();
-    Ok(regles_a_renouveler(&regles, jour, PREAVIS_JOURS)
-        .into_iter()
-        .filter(|(cle, _)| regle_concerne(&entreprise, cle, jour))
-        .collect())
+    let liste = regles_a_renouveler(&regles, jour, PREAVIS_JOURS);
+    // Sans profil, rien n'est filtré : en cas de doute, la règle concerne l'entreprise.
+    Ok(match base.entreprise().map_err(texte)? {
+        Some(e) => liste
+            .into_iter()
+            .filter(|(cle, _)| regle_concerne(&e, cle, jour))
+            .collect(),
+        None => liste,
+    })
 }

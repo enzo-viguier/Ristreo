@@ -528,4 +528,16 @@ mod tests_navigation {
         touches.sort();
         assert_eq!(touches, ["1", "2", "3", "4", "5", "6", "7", "8", "9"]);
     }
+
+    #[test]
+    fn relances_et_ereporting_independants_dans_le_groupe_du_haut() {
+        let (haut, plus) = groupes_navigation(true, false);
+        assert!(noms(&haut).contains(&"Relances") && !noms(&haut).contains(&"E-reporting"));
+        assert!(noms(&plus).contains(&"E-reporting"));
+        let (haut, plus) = groupes_navigation(false, true);
+        assert!(noms(&haut).contains(&"E-reporting") && !noms(&haut).contains(&"Relances"));
+        assert!(noms(&plus).contains(&"Relances"));
+        // Paramètres et Règles ne montent jamais.
+        assert!(!noms(&haut).contains(&"Paramètres") && !noms(&haut).contains(&"Règles"));
+    }
 }

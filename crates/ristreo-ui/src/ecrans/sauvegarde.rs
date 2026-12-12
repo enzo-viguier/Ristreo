@@ -54,7 +54,7 @@ fn libelle_sauvegarde(nom: &str) -> String {
     ) else {
         return nom.to_string();
     };
-    let quand = format!("{} à {}", date_longue(d), h.format("%H h %M"));
+    let quand = format!("{} à {}", date_longue(d), h.format("%-H h %M"));
     let reste = base.get(17..).unwrap_or("");
     if reste.starts_with("-avant-migration") {
         format!("Avant une mise à jour de Ristréo — {quand}")
@@ -133,7 +133,12 @@ pub fn Sauvegardes() -> impl IntoView {
         leptos::task::spawn_local(async move {
             match appeler::<usize>("verifier_journal", serde_json::json!({})).await {
                 Ok(n) => c.toast(format!(
-                    "Historique intact : {n} entrée(s) du journal vérifiée(s)."
+                    "Historique intact : {n} {}.",
+                    if n > 1 {
+                        "opérations vérifiées"
+                    } else {
+                        "opération vérifiée"
+                    }
                 )),
                 Err(m) => erreur_action.set(Some(m)),
             }
@@ -169,7 +174,7 @@ pub fn Sauvegardes() -> impl IntoView {
             <button class="btn principal" disabled=move || occupe.get() on:click=sauvegarder>"Sauvegarder maintenant"</button>
             <button class="btn" disabled=move || occupe.get() on:click=exporter>"Exporter tout"</button>
             <button class="btn" disabled=move || occupe.get() on:click=verifier
-                title="Contrôle le journal d'audit chaîné des documents émis">"Vérifier que l'historique n'a pas été modifié"</button>
+                title="Contrôle que les factures et devis émis n'ont pas été modifiés depuis leur validation">"Vérifier que l'historique n'a pas été modifié"</button>
             <button class="btn" on:click=ouvrir_dossier>"Ouvrir le dossier"</button>
         </TitreEcran>
         <Bandeau erreur reessayer=Callback::new(move |()| version.update(|v| *v += 1)) />
@@ -256,8 +261,26 @@ mod tests {
         );
         assert_eq!(
             libelle_sauvegarde("2026-12-01-090500-avant-migration-v12.sqlite3"),
-            "Avant une mise à jour de Ristréo — 1er décembre 2026 à 09 h 05"
+            "Avant une mise à jour de Ristréo — 1er décembre 2026 à 9 h 05"
         );
         assert_eq!(libelle_sauvegarde("copie.sqlite3"), "copie.sqlite3");
+    }
+
+    #[test]
+    fn noms_inattendus_et_suffixes_inconnus_gardes_tels_quels() {
+        for nom in [
+            "auto-2026-13-40.sqlite3",
+            "2026-12-11-250000.sqlite3",
+            "2026-12-11-143000-autre.sqlite3",
+            "",
+            "é",
+        ] {
+            assert_eq!(libelle_sauvegarde(nom), nom, "{nom}");
+        }
+        // Sans extension : même résultat.
+        assert_eq!(
+            libelle_sauvegarde("auto-2026-12-11"),
+            "Automatique — 11 décembre 2026"
+        );
     }
 }

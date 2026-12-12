@@ -648,7 +648,7 @@ pub fn GrilleVue(
             </div>
         })}
         {(!sans_aide).then(|| view! {
-            <p class="aide">"Entrée : ligne suivante · Alt+↑/↓ : déplacer · Ctrl+Suppr : supprimer · Alt+S : section · Alt+T : texte · ? : toutes les touches"</p>
+            <p class="aide">"Entrée : ligne suivante · Alt+↑/↓ : déplacer · Ctrl+Suppr : supprimer · Alt+S : section · Alt+T : texte · ? (hors d'une case) : toutes les touches"</p>
         })}
     }
 }

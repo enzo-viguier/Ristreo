@@ -9,7 +9,7 @@ use wasm_bindgen::JsCast;
 
 use crate::api::appeler;
 use crate::composants::{Bandeau, Modal, Squelette, TitreEcran, Vide};
-use crate::ecrans::regles::{date_longue, date_regle};
+use crate::ecrans::regles::{date_regle, depuis_ou_a_partir};
 use crate::etat::{Route, Section, ctx};
 use crate::pa::{Frise, ResumeRecue, StatutHistorise, jour, libelle};
 use crate::util::{norm, valeur_evt};
@@ -110,16 +110,13 @@ pub fn Recues() -> impl IntoView {
             .regles
             .with(|r| date_regle(r, "date.reception_electronique", jour))
             .map(|d| {
-                let date = date_longue(d);
-                if d <= jour {
-                    format!("Depuis le {date}, toutes les entreprises doivent pouvoir recevoir leurs factures fournisseurs par une plateforme agréée. ")
-                } else {
-                    format!("À partir du {date}, toutes les entreprises devront pouvoir recevoir leurs factures fournisseurs par une plateforme agréée. ")
-                }
+                let quand = depuis_ou_a_partir(d, jour);
+                let verbe = if d <= jour { "doivent" } else { "devront" };
+                format!("Toutes les entreprises {verbe} pouvoir recevoir leurs factures fournisseurs par une plateforme agréée {quand}. ")
             })
             .unwrap_or_default();
         format!(
-            "{obligation}Ristréo propose pour l'instant une plateforme d'essai, qui ne transmet rien. Le raccordement à une plateforme réelle arrive dans une prochaine version."
+            "{obligation}Ristréo propose pour l'instant une plateforme d'essai, qui ne transmet rien. Le raccordement à une plateforme réelle n'est pas encore disponible."
         )
     };
     view! {

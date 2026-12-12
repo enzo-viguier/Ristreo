@@ -216,7 +216,7 @@ pub fn BandeauRegles() -> impl IntoView {
         let maj = c.maj.get();
         let suite = match &maj {
             Some(m) if e.ton == Ton::Rouge => format!(
-                " La version {} de Ristréo les apporte peut-être : voyez ses nouveautés.",
+                " La version {} de Ristréo est disponible : ses nouveautés indiquent si elle les apporte.",
                 m.version
             ),
             Some(m) => format!(" La version {} de Ristréo est disponible.", m.version),
@@ -714,6 +714,33 @@ mod tests_ligne {
             "Facturation bloquée : 2 valeurs légales manquent depuis le 1er janvier 2027."
         );
         assert!(etat_ligne(&[], d(2026, 12, 12)).is_none());
+    }
+
+    /// Seuil orange à 7 jours inclus, neutre à 8 jours, rouge le jour même du changement.
+    #[test]
+    fn ligne_8_jours_neutre_7_jours_orange_jour_du_changement_rouge() {
+        let l = liste(1, d(2026, 12, 31)); // changement le 01/01/2027
+        let e = etat_ligne(&l, d(2026, 12, 24)).unwrap();
+        assert_eq!((e.ton, e.jours), (Ton::Neutre, 8));
+        assert_eq!(
+            texte_ligne(&e),
+            "1 valeur légale change le 1er janvier 2027."
+        );
+        let e = etat_ligne(&l, d(2026, 12, 25)).unwrap();
+        assert_eq!((e.ton, e.jours), (Ton::Orange, 7));
+        assert_eq!(
+            texte_ligne(&e),
+            "1 valeur légale change dans 7 jours, le 1er janvier 2027."
+        );
+        // Dernier jour de validité : « demain » ; jour du changement : valeur manquante.
+        let e = etat_ligne(&l, d(2026, 12, 31)).unwrap();
+        assert_eq!((e.ton, e.jours), (Ton::Orange, 1));
+        let e = etat_ligne(&l, d(2027, 1, 1)).unwrap();
+        assert_eq!((e.ton, e.jours), (Ton::Rouge, 0));
+        assert_eq!(
+            texte_ligne(&e),
+            "Facturation bloquée : 1 valeur légale manque depuis le 1er janvier 2027."
+        );
     }
 
     #[test]

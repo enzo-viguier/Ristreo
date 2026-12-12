@@ -8,7 +8,7 @@ use serde::Deserialize;
 use crate::api::appeler;
 use crate::composants::{Bandeau, IndicateurSauvegarde, Modal, Squelette, Toasts};
 use crate::ecrans;
-use crate::ecrans::regles::{date_courte, etat_ligne, ligne_masquee};
+use crate::ecrans::regles::{Ton, date_courte, date_longue, etat_ligne, ligne_masquee};
 use crate::etat::{
     Commande, Ctx, Route, Section, Source, appliquer_preferences, ctx, entrees_navigation,
     groupes_navigation, meme_ecran,
@@ -200,7 +200,7 @@ fn actif(c: Ctx, route: &Route) -> bool {
 fn entree(
     c: Ctx,
     (nom, route, touche): crate::etat::EntreeNav,
-    badge_regles: Memo<Option<String>>,
+    badge_regles: Memo<Option<(String, String)>>,
 ) -> impl IntoView {
     let r2 = route.clone();
     let genre = match route {
@@ -215,7 +215,7 @@ fn entree(
         _ => 0,
     };
     let texte_badge = move || match genre {
-        3 => badge_regles.get(),
+        3 => badge_regles.get().map(|(d, _)| d),
         _ => Some(compte()).filter(|n| *n > 0).map(|n| n.to_string()),
     };
     let nom_acc = move || match (genre, compte(), badge_regles.get()) {
@@ -228,7 +228,7 @@ fn entree(
             }
         ),
         (2, n, _) if n > 0 => format!("{nom}, {n} à traiter"),
-        (3, _, Some(d)) => format!("{nom}, des valeurs légales changent le {d}"),
+        (3, _, Some((_, quand))) => format!("{nom}, {quand}"),
         _ => nom.to_string(),
     };
     view! {
@@ -261,7 +261,8 @@ fn Navigation() -> impl IntoView {
                 &Regles::new(c.regles.get()),
                 c.ereporting_tot.get(),
             ),
-            None => c.ereporting_tot.get(),
+            // Profil pas encore chargé : en cas de doute, on montre.
+            None => true,
         })
     });
     // Date courte du prochain changement de règle ; aucune tant que la ligne du bandeau la dit
@@ -271,15 +272,20 @@ fn Navigation() -> impl IntoView {
         let e = c.renouveler.with(|l| etat_ligne(l, jour))?;
         let ligne_visible = matches!(c.route.get(), Route::Documents)
             && !ligne_masquee(&e, &c.regles_masquees.get(), jour);
-        (!ligne_visible).then(|| date_courte(e.date))
+        let quand = if e.ton == Ton::Rouge {
+            format!("facturation bloquée depuis le {}", date_longue(e.date))
+        } else {
+            format!("des valeurs légales changent le {}", date_longue(e.date))
+        };
+        (!ligne_visible).then(|| (date_courte(e.date), quand))
     });
-    // Le groupe s'ouvre de lui-même quand l'écran affiché en fait partie.
-    let ouvert = move || {
-        c.nav_plus.get() || {
-            let (_, plus) = groupes_navigation(echues.get(), ereporting.get());
-            plus.iter().any(|e| actif(c, &e.1))
-        }
+    // Réactif à part : la liste ne se reconstruit pas à chaque changement d'écran (focus gardé).
+    let plus_actif = move || {
+        let (_, plus) = groupes_navigation(echues.get(), ereporting.get());
+        plus.iter().any(|e| actif(c, &e.1))
     };
+    // Le groupe s'ouvre de lui-même quand l'écran affiché en fait partie.
+    let ouvert = move || c.nav_plus.get() || plus_actif();
     view! {
         <nav class="lateral" aria-label="Navigation principale">
             <div class="logo">
@@ -290,18 +296,20 @@ fn Navigation() -> impl IntoView {
             </div>
             {move || {
                 let (haut, plus) = groupes_navigation(echues.get(), ereporting.get());
-                let plus_actif = plus.iter().any(|e| actif(c, &e.1));
                 view! {
                     <ul>{haut.into_iter().map(|e| entree(c, e, badge_regles)).collect_view()}</ul>
-                    <ul>
-                        <li class="separe">
+                    <div class="separe">
                             <button class="nav-entree nav-plus" aria-label=move || match badge_regles.get() {
-                                    Some(d) if !ouvert() => format!("Plus d'écrans, des valeurs légales changent le {d}"),
+                                    Some((_, quand)) if !ouvert() => format!("Plus d'écrans, {quand}"),
                                     _ => "Plus d'écrans".to_string(),
                                 }
                                 aria-expanded=move || ouvert().to_string() aria-controls="nav-plus"
-                                disabled=plus_actif title=plus_actif.then_some("L'écran ouvert est dans ce groupe")
+                                aria-disabled=move || plus_actif().then_some("true")
+                                title=move || plus_actif().then_some("L'écran ouvert est dans ce groupe")
                                 on:click=move |_| {
+                                    if plus_actif() {
+                                        return;
+                                    }
                                     let o = !c.nav_plus.get_untracked();
                                     c.nav_plus.set(o);
                                     pref_ecrire("ristreo.nav_plus", if o { "oui" } else { "non" });
@@ -310,12 +318,11 @@ fn Navigation() -> impl IntoView {
                                     {move || if ouvert() { "▾ Plus…" } else { "▸ Plus…" }}
                                 </span>
                                 <span class="nav-plus-icone" aria-hidden="true">"⋯"</span>
-                                {move || (!ouvert()).then(|| badge_regles.get()).flatten().map(|d| view! {
+                                {move || (!ouvert()).then(|| badge_regles.get()).flatten().map(|(d, _)| view! {
                                     <span class="nav-badge nav-date" aria-hidden="true">{d}</span>
                                 })}
                             </button>
-                        </li>
-                    </ul>
+                    </div>
                     <ul id="nav-plus" hidden=move || !ouvert()>
                         {plus.into_iter().map(|e| entree(c, e, badge_regles)).collect_view()}
                     </ul>

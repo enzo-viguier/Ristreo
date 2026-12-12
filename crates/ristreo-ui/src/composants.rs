@@ -206,7 +206,7 @@ pub fn Vide(
 /// Message d'en-tête d'écran : une phrase, le reste derrière « En savoir plus ».
 #[component]
 pub fn Intro(
-    #[prop(into)] phrase: String,
+    #[prop(into)] phrase: Signal<String>,
     #[prop(optional, into)] detail: Option<String>,
 ) -> impl IntoView {
     view! {

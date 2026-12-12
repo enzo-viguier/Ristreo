@@ -159,7 +159,8 @@ pub fn Plateforme() -> impl IntoView {
                 }
             }>
             <h2 id="plateforme-titre" tabindex="-1">"Plateforme agréée"</h2>
-            <p class="doux">{calendrier}</p>
+            <crate::composants::Intro phrase=Signal::derive(calendrier)
+                detail="Ristréo dépose vos factures auprès d'une plateforme agréée, qui les transmet à vos clients et vous renvoie leurs statuts. Le secret d'accès est gardé dans le trousseau de votre système, jamais dans la base ni dans les sauvegardes." />
             {move || (!ereporting_deja()).then(|| view! {
                 <label class="inline"><input type="checkbox" prop:checked=move || c.ereporting_tot.get()
                     on:change=move |ev| {
