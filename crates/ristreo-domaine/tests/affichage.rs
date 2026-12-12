@@ -96,3 +96,30 @@ fn date_de_reception_obligatoire_livree() {
         date(2026, 9, 1)
     );
 }
+
+/// FACTURE §0 : pour une ETI, l'obligation d'e-reporting suit `date.ereporting.eti_ge` ([C]) :
+/// 31/08/2026 masqué, 01/09/2026 visible.
+#[test]
+fn ereporting_masque_la_veille_et_visible_le_jour_pour_une_eti() {
+    let r = regles();
+    let eti = Entreprise {
+        taille: Taille::Eti,
+        ..sas()
+    };
+    assert!(!ereporting_visible(&eti, date(2026, 8, 31), &r, false));
+    assert!(ereporting_visible(&eti, date(2026, 9, 1), &r, false));
+    assert!(ereporting_visible(&eti, date(2026, 8, 31), &r, true));
+}
+
+/// Une règle de réception (toutes tailles) n'est filtrée par aucune taille ni régime.
+#[test]
+fn regle_concerne_date_reception_pour_toutes_les_tailles() {
+    for taille in [Taille::Pme, Taille::Eti, Taille::Ge] {
+        let e = Entreprise { taille, ..sas() };
+        assert!(regle_concerne(
+            &e,
+            "date.reception_electronique",
+            date(2026, 12, 12)
+        ));
+    }
+}
