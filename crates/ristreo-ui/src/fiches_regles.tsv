@@ -105,6 +105,7 @@ date.nouvelles_mentions.pme_micro	Nouvelles mentions : date pour les PME et micr
 date.nouvelles_mentions.eti_ge	Nouvelles mentions : date pour les ETI et grandes entreprises
 date.emission_electronique.pme_micro	Factures électroniques : date pour les PME et micro-entreprises
 date.emission_electronique.eti_ge	Factures électroniques : date pour les ETI et grandes entreprises
+date.reception_electronique	Factures électroniques reçues : date d'obligation	À partir de cette date, toutes les entreprises doivent pouvoir recevoir leurs factures fournisseurs par une plateforme agréée, quelle que soit leur taille.	https://www.impots.gouv.fr/professionnel/je-decouvre-la-facturation-electronique
 date.ereporting.pme_micro	E-reporting : date pour les PME et micro-entreprises
 date.ereporting.eti_ge	E-reporting : date pour les ETI et grandes entreprises
 ereporting.paiements.periodicite_mois.franchise	E-reporting des encaissements : rythme en franchise (mois)

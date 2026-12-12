@@ -129,6 +129,18 @@ pub fn ereporting_obligatoire(
     Ok(date >= date_ereporting(vendeur, date, regles)?)
 }
 
+/// L'écran E-reporting figure dans le menu : à partir de la date d'obligation selon la taille
+/// (FACTURE §0), ou plus tôt si l'utilisateur l'a demandé. Date introuvable : visible (en cas de
+/// doute, on montre).
+pub fn ereporting_visible(
+    vendeur: &Entreprise,
+    jour: NaiveDate,
+    regles: &Regles,
+    afficher_tot: bool,
+) -> bool {
+    afficher_tot || ereporting_obligatoire(vendeur, jour, regles).unwrap_or(true)
+}
+
 fn date_ereporting(
     vendeur: &Entreprise,
     date: NaiveDate,

@@ -51,6 +51,9 @@ pub const LOT_0011: &str = include_str!("../regles/0011-j4-decisions.tsv");
 /// Correction du taux d'intérêt légal des professionnels (2e semestre 2026) : migration 0012.
 pub const LOT_0012: &str = include_str!("../regles/0012-correction-interet-legal.tsv");
 
+/// Date d'obligation de réception des factures électroniques (FACTURE §0) : migration 0013.
+pub const LOT_0013: &str = include_str!("../regles/0013-reception.tsv");
+
 /// Variables admises par gabarit ; toute autre clé n'en admet aucune.
 const VARIABLES: &[(&str, &[&str])] = &[
     ("mention.F-12.siret", &["numero"]),
@@ -149,6 +152,7 @@ impl Regles {
         lignes.extend(lire_lot(LOT_0009)?);
         lignes.extend(lire_lot(LOT_0011)?);
         lignes.extend(lire_lot(LOT_0012)?);
+        lignes.extend(lire_lot(LOT_0013)?);
         Ok(Regles::new(lignes))
     }
 
@@ -252,6 +256,44 @@ pub fn regles_a_renouveler(
                 .map(|fin| (cle.to_string(), fin))
         })
         .collect()
+}
+
+/// La règle `cle` concerne-t-elle cette entreprise ? Sert à filtrer les alertes de l'interface
+/// (règles à renouveler), jamais les mentions d'un document. En cas de doute : oui, mieux vaut une
+/// alerte de trop qu'une valeur manquante sans prévenir.
+/// - franchise (seuils, mention, catégorie et motif de TVA, alertes) : seulement si l'entreprise
+///   est en franchise à `jour`, y passe plus tard, ou n'a encore déclaré aucun régime ;
+/// - bâtiment : seulement pour une activité du bâtiment ;
+/// - dates selon la taille (`….pme_micro`, `….eti_ge`) : seulement pour la taille correspondante.
+///
+/// Les taux de pénalités et d'intérêt légal restent concernés : le profil ne dit pas si
+/// l'entreprise facture des professionnels ou des particuliers.
+pub fn regle_concerne(entreprise: &crate::Entreprise, cle: &str, jour: NaiveDate) -> bool {
+    use crate::{RegimeTva, Taille};
+    let franchise = cle.starts_with("franchise.")
+        || cle.starts_with("alerte.franchise.")
+        || cle.starts_with("tva.franchise.")
+        || cle == "mention.tva.franchise"
+        || cle == "ereporting.paiements.periodicite_mois.franchise";
+    if franchise {
+        return entreprise.regimes_tva.is_empty()
+            || entreprise.en_franchise_au(jour)
+            || entreprise
+                .regimes_tva
+                .iter()
+                .any(|p| p.regime == RegimeTva::Franchise && p.depuis > jour);
+    }
+    if cle.starts_with("mention.batiment.") {
+        return entreprise.activite_batiment;
+    }
+    let grande = matches!(entreprise.taille, Taille::Eti | Taille::Ge);
+    if cle.ends_with(".pme_micro") {
+        return !grande;
+    }
+    if cle.ends_with(".eti_ge") {
+        return grande;
+    }
+    true
 }
 
 /// Vérifie qu'une règle n'utilise que les variables admises par sa clé.
@@ -372,7 +414,7 @@ mod tests {
         let regles = Regles::initiales().unwrap();
         assert_eq!(lire_lot(LOT_INITIAL).unwrap().len(), 79);
         assert_eq!(lire_lot(LOT_0004).unwrap().len(), 7);
-        assert_eq!(regles.lignes().len(), 125);
+        assert_eq!(regles.lignes().len(), 126);
     }
 
     #[test]

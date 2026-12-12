@@ -17,7 +17,7 @@ use uuid::Uuid;
 
 use ristreo_domaine::{
     Article, Client, Entreprise, LOT_0003, LOT_0004, LOT_0005, LOT_0006, LOT_0007, LOT_0009,
-    LOT_0011, LOT_0012, LOT_INITIAL, Melange, Regle, Regles, Source, Unite, lire_lot,
+    LOT_0011, LOT_0012, LOT_0013, LOT_INITIAL, Melange, Regle, Regles, Source, Unite, lire_lot,
     verifier_regle,
 };
 
@@ -100,7 +100,7 @@ const UNITES: [(&str, &str); 8] = [
     ("kg", "KGM"),
 ];
 
-pub(crate) const MIGRATIONS: i64 = 12;
+pub(crate) const MIGRATIONS: i64 = 13;
 
 pub struct Base {
     conn: Connection,
@@ -221,6 +221,12 @@ impl Base {
             // 0012 : taux d'intérêt légal des professionnels corrigé (même période, remplace 0002).
             for regle in lire_lot(LOT_0012)? {
                 inserer_regle(&tx, &regle, "0012-correction-interet-legal")?;
+            }
+        }
+        if version < 13 {
+            // 0013 : date d'obligation de réception des factures électroniques (ajout seul).
+            for regle in lire_lot(LOT_0013)? {
+                inserer_regle(&tx, &regle, "0013-reception")?;
             }
         }
         tx.pragma_update(None, "user_version", MIGRATIONS)?;

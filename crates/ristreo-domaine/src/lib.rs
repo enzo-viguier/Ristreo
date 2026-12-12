@@ -36,8 +36,8 @@ pub use entreprise::{
 pub use ereporting::{
     EReporting, Encaissement, Flux, GenreEReporting, LigneEReporting, MontantEncaisse, Periode,
     depot_obligatoire, encaissement_a_transmettre, ereporting_obligatoire, ereporting_paiements,
-    ereporting_transactions, flux, periode_calendaire, periode_paiements, statuts_finaux, ventiler,
-    verifier_periodes,
+    ereporting_transactions, ereporting_visible, flux, periode_calendaire, periode_paiements,
+    statuts_finaux, ventiler, verifier_periodes,
 };
 pub use error::Error;
 pub use expression::{ErreurExpression, GenreErreur, evaluer, variables_citees};
@@ -57,8 +57,9 @@ pub use pa::{
     EtatFile, EtatPa, FactureRecue, FormatFacture, PlateformeAgreee, StatutEmis, StatutRecu,
 };
 pub use regle::{
-    LOT_0003, LOT_0004, LOT_0005, LOT_0006, LOT_0007, LOT_0009, LOT_0011, LOT_0012, LOT_INITIAL,
-    Regle, Regles, Source, lire_lot, regles_a_renouveler, verifier as verifier_regle,
+    LOT_0003, LOT_0004, LOT_0005, LOT_0006, LOT_0007, LOT_0009, LOT_0011, LOT_0012, LOT_0013,
+    LOT_INITIAL, Regle, Regles, Source, lire_lot, regle_concerne, regles_a_renouveler,
+    verifier as verifier_regle,
 };
 pub use relance::{
     ConfigSmtp, Courriel, Penalites, PeriodePenalite, Securite, courriel_document,

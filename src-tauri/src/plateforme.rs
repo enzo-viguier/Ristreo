@@ -6,7 +6,7 @@ use chrono::{Datelike, Days, NaiveDate};
 use ristreo_domaine::{
     CodeStatut, ConfigPa, EReporting, Encaissement, EntreeAnnuaire, GenreEReporting, Periode,
     encaissement_a_transmettre, ereporting_paiements, ereporting_transactions, periode_calendaire,
-    periode_paiements, regles_a_renouveler, ventiler,
+    periode_paiements, regle_concerne, regles_a_renouveler, ventiler,
 };
 use ristreo_stockage::{DeclarationEnregistree, LigneFile, ResumeRecue, StatutHistorise};
 use rust_decimal::Decimal;
@@ -391,7 +391,14 @@ pub async fn ereportings(etat: State<'_, Etat>) -> R<Vec<DeclarationEnregistree>
 /// Règles dont la dernière période s'achève bientôt (taux semestriels) : sans elles, les
 /// documents concernés seront bloqués.
 #[tauri::command]
+/// Seules les règles qui concernent l'entreprise sont gardées (`regle_concerne`, J7).
 pub async fn regles_a_renouveler_bientot(etat: State<'_, Etat>) -> R<Vec<(String, NaiveDate)>> {
-    let regles = base(&etat)?.regles().map_err(texte)?;
-    Ok(regles_a_renouveler(&regles, aujourdhui(), PREAVIS_JOURS))
+    let base = base(&etat)?;
+    let regles = base.regles().map_err(texte)?;
+    let entreprise = base.entreprise().map_err(texte)?.unwrap_or_default();
+    let jour = aujourdhui();
+    Ok(regles_a_renouveler(&regles, jour, PREAVIS_JOURS)
+        .into_iter()
+        .filter(|(cle, _)| regle_concerne(&entreprise, cle, jour))
+        .collect())
 }

@@ -1,0 +1,4 @@
+# Lot 0013 (migration 13) : date d'obligation de réception des factures électroniques (FACTURE §0, [V]). Ne jamais modifier ce fichier : ajouter un nouveau lot.
+# Toutes les entreprises assujetties doivent pouvoir recevoir des factures électroniques depuis le 01/09/2026, quelle que soit leur taille.
+# Source : docs/rules/FACTURE.md §0 ; https://www.impots.gouv.fr/professionnel/je-decouvre-la-facturation-electronique
+date.reception_electronique	2000-01-01		V	2026-09-01
